@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Projects/Thesis/2026/SafeWatch/scripts/dataset/1/**)",
+      "Read(//d/Projects-Shem/Thesis/2026/SafeWatch/scripts/dataset/1/**)",
+      "Read(//c/Projects/Thesis/2026/SafeWatch/scripts/**)",
+      "Read(//c/Projects/Thesis/2026/SafeWatch/scripts/dataset/2/**)",
+      "Read(//d/Projects-Shem/Thesis/2026/SafeWatch/scripts/dataset/2/**)",
+      "Read(//c/Projects/Thesis/2026/SafeWatch/scripts/dataset/3/**)",
+      "Read(//d/Projects-Shem/Thesis/2026/SafeWatch/scripts/dataset/3/**)",
+      "Read(//d/Projects-Shem/Thesis/2026/RoadSentinel/**)",
+      "Read(//c/Projects/Thesis/2026/RoadSentinel/**)",
+      "Read(//c/Projects/Thesis/2026/RoadSentinel/client/web/**)",
+      "Read(//d/Projects-Shem/Thesis/2026/RoadSentinel/client/web/**)",
+      "Bash(cp -r \"c:/Projects/Thesis/2026/SafeWatch/ai-server/.\" \"c:/Projects/Thesis/2026/SafeWatch/server/AIserver/\")",
+      "Bash(cp -r \"c:/Projects/Thesis/2026/SafeWatch/training/.\" \"c:/Projects/Thesis/2026/SafeWatch/scripts/yoloTraining/\")"
+    ],
+    "additionalDirectories": [
+      "c:\\Projects\\Thesis\\2026\\SafeWatch\\scripts",
+      "D:\\Projects-Shem\\Thesis\\2026\\SafeWatch\\scripts",
+      "c:\\Projects\\Thesis\\2026\\SafeWatch"
+    ]
+  }
+}

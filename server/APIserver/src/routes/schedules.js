@@ -1,0 +1,63 @@
+const router = require('express').Router();
+const { query } = require('../db');
+const { requireAuth } = require('../middleware/auth');
+
+// GET /api/schedules — admin sees all, teacher sees only their own
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
+  try {
+    let sql = `
+      SELECT sc.*, t.name AS teacher_name
+      FROM schedules sc
+      JOIN teachers t ON t.id = sc.teacher_id
+      WHERE 1=1`;
+    const params = [];
+
+    if (req.user.role === 'teacher') {
+      sql += ' AND sc.teacher_id = ?';
+      params.push(req.user.id);
+    }
+    sql += ' ORDER BY sc.session_date DESC, sc.start_time';
+
+    res.json(await query(sql, params));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// GET /api/schedules/:id
+router.get('/:id', requireAuth(['admin', 'teacher']), async (req, res) => {
+  try {
+    const [row] = await query('SELECT * FROM schedules WHERE id = ?', [req.params.id]);
+    if (!row) return res.status(404).json({ error: 'Schedule not found' });
+    res.json(row);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// POST /api/schedules — admin only
+router.post('/', requireAuth(['admin']), async (req, res) => {
+  try {
+    const { teacher_id, class_name, session_date, start_time, end_time, camera_ids } = req.body;
+    const result = await query(
+      `INSERT INTO schedules (teacher_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [teacher_id, class_name, session_date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
+    );
+    res.status(201).json({ id: result.insertId });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// DELETE /api/schedules/:id — admin only
+router.delete('/:id', requireAuth(['admin']), async (req, res) => {
+  try {
+    await query('DELETE FROM schedules WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+module.exports = router;

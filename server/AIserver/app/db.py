@@ -1,0 +1,133 @@
+"""
+MySQL connection pool (Aiven).
+All face embeddings are loaded from here so recognition is shared across cameras.
+"""
+
+import os
+import json
+import logging
+import mysql.connector
+from mysql.connector.pooling import MySQLConnectionPool
+
+logger = logging.getLogger(__name__)
+
+_pool: MySQLConnectionPool | None = None
+
+
+def get_pool() -> MySQLConnectionPool:
+    global _pool
+    if _pool is None:
+        _pool = MySQLConnectionPool(
+            pool_name="safewatch",
+            pool_size=5,
+            host=os.environ["DB_HOST"],
+            port=int(os.environ.get("DB_PORT", 3306)),
+            user=os.environ["DB_USER"],
+            password=os.environ["DB_PASSWORD"],
+            database=os.environ["DB_NAME"],
+            ssl_ca=os.environ.get("DB_SSL_CA"),        # Aiven CA cert path
+            ssl_disabled=False,
+        )
+        logger.info("MySQL pool connected (Aiven)")
+    return _pool
+
+
+def fetch_all_embeddings() -> list[dict]:
+    """
+    Load every face embedding from the DB.
+    Called on startup and after any new enrollment.
+    Returns: [{"student_id": int, "embedding": list[float]}, ...]
+    """
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT student_id, embedding FROM face_embeddings")
+        rows = cur.fetchall()
+        return [{"student_id": r["student_id"], "embedding": json.loads(r["embedding"])} for r in rows]
+    finally:
+        conn.close()
+
+
+def save_embedding(student_id: int, embedding: list[float], source_url: str | None = None) -> int:
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO face_embeddings (student_id, embedding, source_url) VALUES (%s, %s, %s)",
+            (student_id, json.dumps(embedding), source_url),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def create_unknown_detection(
+    camera_id: int,
+    schedule_id: int | None,
+    clip_url: str,
+    embedding: list[float],
+) -> int:
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """INSERT INTO unknown_detections
+               (camera_id, schedule_id, clip_url, embedding)
+               VALUES (%s, %s, %s, %s)""",
+            (camera_id, schedule_id, clip_url, json.dumps(embedding)),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def log_attendance(
+    student_id: int,
+    schedule_id: int,
+    camera_id: int,
+    entry_type: str,
+    ppe_status: str,
+    violations: list[str],
+    thumbnail_url: str | None,
+) -> int:
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """INSERT INTO attendance_logs
+               (student_id, schedule_id, camera_id, entry_type, ppe_status, violations, thumbnail_url)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (student_id, schedule_id, camera_id, entry_type, ppe_status,
+             json.dumps(violations), thumbnail_url),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_active_schedule(camera_id: int) -> dict | None:
+    """Return the currently active schedule for a camera (if any)."""
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            """SELECT id, teacher_id, class_name, session_date, start_time, end_time
+               FROM schedules
+               WHERE session_date = CURDATE()
+                 AND start_time <= CURTIME()
+                 AND end_time   >= CURTIME()
+                 AND JSON_CONTAINS(camera_ids, CAST(%s AS JSON))
+               LIMIT 1""",
+            (camera_id,),
+        )
+        return cur.fetchone()
+    finally:
+        conn.close()

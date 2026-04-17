@@ -1,0 +1,83 @@
+# SafeWatch — Render deployment (render.com)
+# Commit this file to the repo root then connect the repo in the Render dashboard.
+# https://render.com/docs/blueprint-spec
+
+services:
+
+  # ── 1. API Server (Express + MySQL Aiven + Socket.IO) ─────────────────────
+  - type: web
+    name: safewatch-api
+    runtime: node
+    rootDir: server/APIserver
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      # Aiven MySQL — paste values from Aiven dashboard
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: 3306
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: safewatch
+      # Aiven CA cert: base64-encode your ca.pem and paste here
+      # base64 command:  base64 -w 0 ca.pem   (Linux/Mac)
+      #                  [Convert]::ToBase64String([IO.File]::ReadAllBytes('ca.pem'))  (PowerShell)
+      - key: DB_SSL_CERT
+        sync: false
+      # Supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      # JWT
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      # AI Server URL (your Cloudflare tunnel or Render AI service URL)
+      - key: AI_SERVER_URL
+        sync: false
+
+  # ── 2. Admin Console (Next.js — port 3000) ────────────────────────────────
+  - type: web
+    name: safewatch-admin
+    runtime: node
+    rootDir: client/adminConsole
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      # URL of safewatch-api service on Render
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_APP_NAME
+        value: SafeWatch Admin Console
+
+  # ── 3. Teacher Portal (Next.js — port 3002) ───────────────────────────────
+  - type: web
+    name: safewatch-teacher
+    runtime: node
+    rootDir: client/teacherPortal
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3002
+      # URL of safewatch-api service on Render
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_APP_NAME
+        value: SafeWatch Teacher Portal

@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 10
+names: ['eyeshield_improper', 'eyeshield_proper', 'head', 'legs_improper', 'legs_proper', 'person', 'steel-toe_improper', 'steel-toe_proper', 'torso_improper', 'torso_proper']
+
+roboflow:
+  workspace: angelo-gabutin
+  project: angelo-gabutin
+  version: dataset
+  license: Private
+  url: https://app.roboflow.com/angelo-gabutin/angelo-gabutin/dataset

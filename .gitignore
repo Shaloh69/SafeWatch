@@ -1,0 +1,134 @@
+# ============================================================
+# SafeWatch — .gitignore
+# Stack: Python (FastAPI, YOLO26, InsightFace), Node.js/Next.js, MySQL (Aiven), Supabase
+# ============================================================
+
+
+# ------------------------------------------------------------
+# Secrets & environment
+# ------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+!.env.example
+
+
+# ------------------------------------------------------------
+# Cloudflare tunnel credentials (never commit these)
+# ------------------------------------------------------------
+cloudflare/config.yml
+# Allow package.json but block credential JSON files in .cloudflared
+.cloudflared/*.json
+
+
+# ------------------------------------------------------------
+# Python
+# ------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+.Python
+pip-log.txt
+.mypy_cache/
+.dmypy.json
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# InsightFace downloaded model cache
+.insightface/
+
+
+# ------------------------------------------------------------
+# YOLO / ML training artifacts
+# ------------------------------------------------------------
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.pb
+*.mlmodel
+
+runs/
+
+# Dataset images & labels (large, sourced from Roboflow)
+scripts/dataset/*/train/images/
+scripts/dataset/*/train/labels/
+scripts/dataset/*/valid/images/
+scripts/dataset/*/valid/labels/
+scripts/dataset/*/test/images/
+scripts/dataset/*/test/labels/
+scripts/dataset/merged/
+
+# Video input/output for frame extraction
+scripts/exrtract_Frames/input/
+scripts/exrtract_Frames/output/
+
+
+# ------------------------------------------------------------
+# Node.js / Next.js
+# ------------------------------------------------------------
+node_modules/
+.next/
+out/
+.cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.vercel/
+
+
+# ------------------------------------------------------------
+# Docker
+# ------------------------------------------------------------
+.dockerignore
+
+
+# ------------------------------------------------------------
+# IDE & editors
+# ------------------------------------------------------------
+.vscode/
+.idea/
+*.iml
+*.suo
+*.user
+.vs/
+*.swp
+*.swo
+*~
+
+
+# ------------------------------------------------------------
+# OS
+# ------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+ehthumbs.db
+[Dd]esktop.ini
+Thumbs.db
+$RECYCLE.BIN/
+
+
+# ------------------------------------------------------------
+# Logs
+# ------------------------------------------------------------
+*.log
+logs/

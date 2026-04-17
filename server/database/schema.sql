@@ -1,0 +1,144 @@
+-- ============================================================
+-- SafeWatch — MySQL Schema (Aiven)
+-- Run this once to initialise the database
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS safewatch CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE safewatch;
+
+-- ------------------------------------------------------------
+-- cameras
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS cameras (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(100)  NOT NULL,
+    location    VARCHAR(255)  NOT NULL,
+    stream_url  VARCHAR(500)  DEFAULT NULL,
+    status      ENUM('online','offline','error') NOT NULL DEFAULT 'offline',
+    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- ------------------------------------------------------------
+-- admin_users
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin_users (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(150)  NOT NULL,
+    email         VARCHAR(255)  NOT NULL UNIQUE,
+    password_hash VARCHAR(255)  NOT NULL,
+    created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ------------------------------------------------------------
+-- teachers
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS teachers (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(150)  NOT NULL,
+    email         VARCHAR(255)  NOT NULL UNIQUE,
+    password_hash VARCHAR(255)  NOT NULL,
+    created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ------------------------------------------------------------
+-- students
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS students (
+    id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name                VARCHAR(150)  NOT NULL DEFAULT 'Unknown',
+    student_number      VARCHAR(50)   DEFAULT NULL UNIQUE,
+    enrolled_by         INT UNSIGNED  DEFAULT NULL,  -- teacher who named them
+    first_seen_camera   INT UNSIGNED  DEFAULT NULL,
+    thumbnail_url       VARCHAR(500)  DEFAULT NULL,  -- Supabase URL
+    is_enrolled         TINYINT(1)    NOT NULL DEFAULT 0,
+    created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (enrolled_by)       REFERENCES teachers(id) ON DELETE SET NULL,
+    FOREIGN KEY (first_seen_camera) REFERENCES cameras(id)  ON DELETE SET NULL
+);
+
+-- ------------------------------------------------------------
+-- face_embeddings
+-- Stores InsightFace 512-dim vectors as JSON.
+-- Shared across all cameras — one student, many embeddings
+-- (multiple angles improve recognition accuracy).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS face_embeddings (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    student_id  INT UNSIGNED NOT NULL,
+    embedding   JSON         NOT NULL,   -- float[512]
+    source_url  VARCHAR(500) DEFAULT NULL, -- Supabase clip/frame URL used for enrollment
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+    INDEX idx_student (student_id)
+);
+
+-- ------------------------------------------------------------
+-- schedules
+-- Created by admin, assigned to a teacher.
+-- camera_ids: JSON array of camera IDs active for this session.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS schedules (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    teacher_id  INT UNSIGNED  NOT NULL,
+    class_name  VARCHAR(150)  NOT NULL,
+    session_date DATE         NOT NULL,
+    start_time  TIME          NOT NULL,
+    end_time    TIME          NOT NULL,
+    camera_ids  JSON          NOT NULL,  -- e.g. [1, 2, 3]
+    created_by  INT UNSIGNED  DEFAULT NULL,
+    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by) REFERENCES admin_users(id) ON DELETE SET NULL,
+    INDEX idx_teacher_date (teacher_id, session_date)
+);
+
+-- ------------------------------------------------------------
+-- attendance_logs
+-- One row per camera appearance per student per schedule.
+-- Multiple rows if student leaves and re-enters.
+-- ppe_status mirrors AIserver response.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS attendance_logs (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    student_id   INT UNSIGNED NOT NULL,
+    schedule_id  INT UNSIGNED NOT NULL,
+    camera_id    INT UNSIGNED NOT NULL,
+    entry_type   ENUM('entry','re-entry') NOT NULL DEFAULT 'entry',
+    ppe_status   ENUM('COMPLIANT','NON_COMPLIANT','UNKNOWN') NOT NULL DEFAULT 'UNKNOWN',
+    violations   JSON         DEFAULT NULL,   -- e.g. ["eyeshield_improper"]
+    thumbnail_url VARCHAR(500) DEFAULT NULL,  -- Supabase frame URL
+    detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (student_id)  REFERENCES students(id)   ON DELETE CASCADE,
+    FOREIGN KEY (schedule_id) REFERENCES schedules(id)  ON DELETE CASCADE,
+    FOREIGN KEY (camera_id)   REFERENCES cameras(id)    ON DELETE CASCADE,
+    INDEX idx_schedule  (schedule_id),
+    INDEX idx_student   (student_id),
+    INDEX idx_detected  (detected_at)
+);
+
+-- ------------------------------------------------------------
+-- unknown_detections
+-- Flagged when a face is not recognised.
+-- Teacher names the person → student record created/linked → enrolled.
+-- clip_url: Supabase Storage (short video or frame sequence).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS unknown_detections (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    camera_id    INT UNSIGNED NOT NULL,
+    schedule_id  INT UNSIGNED DEFAULT NULL,
+    clip_url     VARCHAR(500) NOT NULL,   -- Supabase Storage URL
+    embedding    JSON         NOT NULL,   -- float[512] so enrollment is instant
+    status       ENUM('pending','enrolled','dismissed') NOT NULL DEFAULT 'pending',
+    student_id   INT UNSIGNED DEFAULT NULL,  -- filled after teacher names them
+    reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
+    reviewed_at  DATETIME     DEFAULT NULL,
+    detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (camera_id)   REFERENCES cameras(id)   ON DELETE CASCADE,
+    FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL,
+    FOREIGN KEY (student_id)  REFERENCES students(id)  ON DELETE SET NULL,
+    FOREIGN KEY (reviewed_by) REFERENCES teachers(id)  ON DELETE SET NULL,
+    INDEX idx_status    (status),
+    INDEX idx_detected  (detected_at)
+);
