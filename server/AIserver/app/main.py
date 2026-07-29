@@ -1,4 +1,4 @@
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
@@ -36,6 +36,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ── Shared-secret auth ────────────────────────────────────────────────────────
+# AIserver is reachable over the public internet via the Cloudflare Tunnel and
+# handles frame uploads + biometric embeddings for minors, but every route was
+# unauthenticated. Every caller (APIserver, camera-ingestion agents) sends the
+# same shared secret as a header; only /health is exempt (used for plain
+# uptime checks). One shared secret for now — a single key can't distinguish
+# which camera actually sent a frame, but that's fine until there's a real
+# fleet of per-camera Pi agents (SAFEWATCH_CAMERA_AGENT.md), not something to
+# over-build on day one.
+@app.middleware("http")
+async def require_internal_key(request: Request, call_next):
+    if request.url.path == "/health":
+        return await call_next(request)
+
+    expected = os.getenv("INTERNAL_API_KEY")
+    if not expected:
+        logger.error("INTERNAL_API_KEY is not set — refusing all non-/health requests")
+        return JSONResponse(status_code=503, content={"error": "Server auth not configured"})
+
+    if request.headers.get("x-internal-key") != expected:
+        return JSONResponse(status_code=401, content={"error": "Invalid or missing internal key"})
+
+    return await call_next(request)
+
 
 _ppe_detector: Optional[PPEDetector] = None
 _face_recognizer: Optional[FaceRecognizer] = None

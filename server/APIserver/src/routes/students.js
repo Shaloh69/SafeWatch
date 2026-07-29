@@ -71,7 +71,9 @@ router.post('/:id/enroll-face', requireAuth(['teacher', 'admin']), upload.single
     form.append('student_id', req.params.id);
     form.append('image', new Blob([req.file.buffer], { type: 'image/jpeg' }), 'face.jpg');
 
-    const aiRes = await axios.post(`${process.env.AI_SERVER_URL}/api/faces/enroll`, form);
+    const aiRes = await axios.post(`${process.env.AI_SERVER_URL}/api/faces/enroll`, form, {
+      headers: { 'x-internal-key': process.env.INTERNAL_API_KEY },
+    });
     res.json(aiRes.data);
   } catch (e) {
     res.status(500).json({ error: e.message });

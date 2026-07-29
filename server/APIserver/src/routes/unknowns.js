@@ -55,7 +55,9 @@ router.post('/:id/enroll', requireAuth(['teacher', 'admin']), async (req, res) =
     );
 
     // Refresh AIserver embedding cache
-    await axios.post(`${process.env.AI_SERVER_URL}/api/faces/refresh-cache`).catch(() => {});
+    await axios.post(`${process.env.AI_SERVER_URL}/api/faces/refresh-cache`, null, {
+      headers: { 'x-internal-key': process.env.INTERNAL_API_KEY },
+    }).catch(() => {});
 
     // Mark unknown as enrolled
     await query(
