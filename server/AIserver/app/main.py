@@ -43,6 +43,12 @@ _face_recognizer: Optional[FaceRecognizer] = None
 # In-memory cache of all face embeddings — refreshed on enrollment
 _embeddings_cache: list[dict] = []
 
+# A known face re-detected within this many seconds of their last attendance_logs
+# row (same student+schedule) is treated as the same sighting, not a new one — a
+# continuously-posting camera would otherwise flood attendance_logs with one row
+# per frame. Past this gap, it's logged as a genuine 're-entry'.
+RE_ENTRY_GAP_SECONDS = 300
+
 
 # ── Lazy loaders ────────────────────────────────────────────────────────────
 
@@ -242,6 +248,13 @@ async def process_frame(
             active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id)
             if active_schedule:
                 for person in known:
+                    gap_seconds = await run_in_threadpool(
+                        db.get_last_attendance_gap_seconds,
+                        person["student_id"], active_schedule["id"],
+                    )
+                    if gap_seconds is not None and gap_seconds < RE_ENTRY_GAP_SECONDS:
+                        continue  # same sighting as their last logged row — not a new one
+
                     thumb_url = await run_in_threadpool(
                         storage.upload_attendance_thumbnail,
                         image_bytes, person["student_id"], camera_id,
@@ -251,7 +264,7 @@ async def process_frame(
                         person["student_id"],
                         active_schedule["id"],
                         camera_id,
-                        "entry",
+                        "re-entry" if gap_seconds is not None else "entry",
                         ppe_result["compliance_status"],
                         ppe_result["violations"],
                         thumb_url,

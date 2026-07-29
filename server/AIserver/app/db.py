@@ -112,6 +112,29 @@ def log_attendance(
         conn.close()
 
 
+def get_last_attendance_gap_seconds(student_id: int, schedule_id: int) -> int | None:
+    """
+    Seconds since this student's most recent attendance_logs row for this
+    schedule, or None if they have no row yet this session. Computed by MySQL
+    (TIMESTAMPDIFF against NOW()) rather than in Python, so this isn't thrown
+    off by any clock skew between the AIserver host and the DB server.
+    """
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            """SELECT TIMESTAMPDIFF(SECOND, MAX(detected_at), NOW()) AS gap_seconds
+               FROM attendance_logs
+               WHERE student_id = %s AND schedule_id = %s""",
+            (student_id, schedule_id),
+        )
+        row = cur.fetchone()
+        return row["gap_seconds"] if row and row["gap_seconds"] is not None else None
+    finally:
+        conn.close()
+
+
 def get_active_schedule(camera_id: int) -> dict | None:
     """Return the currently active schedule for a camera (if any)."""
     pool = get_pool()
