@@ -3,10 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 import uvicorn
+import asyncio
 import os
 import time
 import logging
 from typing import Optional
+import httpx
 from dotenv import load_dotenv
 
 from app.models.ppe_detector import PPEDetector
@@ -66,6 +68,47 @@ def refresh_embeddings_cache():
     global _embeddings_cache
     _embeddings_cache = db.fetch_all_embeddings()
     logger.info(f"Embeddings cache refreshed — {len(_embeddings_cache)} entries")
+
+
+# ── Real-time event bridge ───────────────────────────────────────────────────
+# AIserver has no Socket.IO of its own — APIserver owns it entirely
+# (Documentation.md §4.2). After a DB write here, this pushes the corresponding
+# event to APIserver's POST /api/internal/events, which does the actual
+# req.io.emit(...). Short retry-with-backoff rather than fire-and-forget: the
+# DB row is already committed either way, so a dropped push only costs the
+# *live* update (a dashboard querying the REST API directly still sees it) —
+# but that live update is the entire point of this bridge, so a restart of
+# APIserver shouldn't be able to silently eat it.
+NOTIFY_RETRY_DELAYS = (0.5, 1.0, 2.0)
+# Connect timeout capped well below the overall timeout: on a dual-stack
+# "localhost" (or a host with a slow/no route), a plain connection-refused can
+# otherwise take 2s+ to surface (observed while testing this), which would
+# make each retry attempt as slow as the backoff itself.
+NOTIFY_TIMEOUT = httpx.Timeout(2.5, connect=1.0)
+
+
+async def notify_apiserver(event: str, payload: dict) -> None:
+    api_url = os.getenv("API_SERVER_URL")
+    internal_key = os.getenv("INTERNAL_API_KEY")
+    if not api_url or not internal_key:
+        return
+
+    async with httpx.AsyncClient(timeout=NOTIFY_TIMEOUT) as client:
+        for attempt, delay in enumerate((0.0,) + NOTIFY_RETRY_DELAYS):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                resp = await client.post(
+                    f"{api_url}/api/internal/events",
+                    json={"event": event, "payload": payload},
+                    headers={"x-internal-key": internal_key},
+                )
+                resp.raise_for_status()
+                return
+            except Exception as e:
+                logger.warning(f"notify_apiserver: attempt {attempt + 1} failed for {event}: {e}")
+
+    logger.error(f"notify_apiserver: giving up on {event} after {len(NOTIFY_RETRY_DELAYS) + 1} attempts")
 
 
 # ── Startup ──────────────────────────────────────────────────────────────────
@@ -178,6 +221,12 @@ async def process_frame(
                         db.create_unknown_detection,
                         camera_id, schedule_id, clip_url, face["embedding"],
                     )
+                    await notify_apiserver("unknown:detected", {
+                        "unknown_detection_id": unknown_id,
+                        "camera_id": camera_id,
+                        "clip_url": clip_url,
+                        "detected_at": time.time(),
+                    })
                 else:
                     unknown_id = None
 
@@ -197,7 +246,7 @@ async def process_frame(
                         storage.upload_attendance_thumbnail,
                         image_bytes, person["student_id"], camera_id,
                     )
-                    await run_in_threadpool(
+                    attendance_id = await run_in_threadpool(
                         db.log_attendance,
                         person["student_id"],
                         active_schedule["id"],
@@ -207,6 +256,14 @@ async def process_frame(
                         ppe_result["violations"],
                         thumb_url,
                     )
+                    await notify_apiserver("attendance:marked", {
+                        "attendance_log_id": attendance_id,
+                        "student_id": person["student_id"],
+                        "schedule_id": active_schedule["id"],
+                        "camera_id": camera_id,
+                        "ppe_status": ppe_result["compliance_status"],
+                        "violations": ppe_result["violations"],
+                    })
 
         processing_ms = round((time.time() - start) * 1000, 2)
         logger.info(
