@@ -80,7 +80,7 @@ router.get('/summary/:schedule_id', requireAuth(['admin', 'teacher']), async (re
               MIN(al.detected_at) AS first_seen
        FROM students s
        LEFT JOIN attendance_logs al
-         ON al.student_id = al.student_id AND al.schedule_id = ?
+         ON al.student_id = s.id AND al.schedule_id = ?
        WHERE s.is_enrolled = 1
        GROUP BY s.id`,
       [req.params.schedule_id]
