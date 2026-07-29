@@ -35,6 +35,7 @@ dist/
 build/
 .eggs/
 .venv/
+.venv*/
 venv/
 env/
 .Python
