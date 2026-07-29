@@ -64,6 +64,24 @@ def save_embedding(student_id: int, embedding: list[float], source_url: str | No
         conn.close()
 
 
+def get_pending_unknown_embeddings() -> list[dict]:
+    """
+    Every pending unknown_detections embedding, so a repeatedly-seen
+    not-yet-named face can be matched against the existing review queue
+    instead of creating a new row (and re-uploading a clip) every time.
+    Returns: [{"id": int, "embedding": list[float]}, ...]
+    """
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id, embedding FROM unknown_detections WHERE status = 'pending'")
+        rows = cur.fetchall()
+        return [{"id": r["id"], "embedding": json.loads(r["embedding"])} for r in rows]
+    finally:
+        conn.close()
+
+
 def create_unknown_detection(
     camera_id: int,
     schedule_id: int | None,

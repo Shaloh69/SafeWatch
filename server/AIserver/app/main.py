@@ -12,7 +12,7 @@ import httpx
 from dotenv import load_dotenv
 
 from app.models.ppe_detector import PPEDetector
-from app.models.face_recognizer import FaceRecognizer
+from app.models.face_recognizer import FaceRecognizer, SIMILARITY_THRESHOLD
 from app import db, storage
 
 load_dotenv()
@@ -117,6 +117,24 @@ async def notify_apiserver(event: str, payload: dict) -> None:
     logger.error(f"notify_apiserver: giving up on {event} after {len(NOTIFY_RETRY_DELAYS) + 1} attempts")
 
 
+def find_matching_pending_unknown(embedding: list[float], pending: list[dict]) -> Optional[int]:
+    """
+    Same cosine-distance comparison used for known-face identification, but
+    against the pending unknown_detections queue — so a face that's already
+    been flagged and is simply still in view doesn't get a second (or
+    twentieth) row and clip upload before a teacher has even reviewed the first.
+    Returns the matching unknown_detections.id, or None if this is a new face.
+    """
+    best_id = None
+    best_dist = float("inf")
+    for entry in pending:
+        dist = FaceRecognizer.cosine_distance(embedding, entry["embedding"])
+        if dist < best_dist:
+            best_dist = dist
+            best_id = entry["id"]
+    return best_id if best_dist <= SIMILARITY_THRESHOLD else None
+
+
 # ── Startup ──────────────────────────────────────────────────────────────────
 
 @app.on_event("startup")
@@ -217,24 +235,34 @@ async def process_frame(
                     "face_confidence": face["confidence"],
                 })
             else:
-                # Upload clip to Supabase
-                clip_url = await run_in_threadpool(
-                    storage.upload_unknown_clip, image_bytes, camera_id
-                )
-                # Persist unknown detection in DB
+                existing_unknown_id = None
                 if os.getenv("DB_HOST"):
-                    unknown_id = await run_in_threadpool(
-                        db.create_unknown_detection,
-                        camera_id, schedule_id, clip_url, face["embedding"],
-                    )
-                    await notify_apiserver("unknown:detected", {
-                        "unknown_detection_id": unknown_id,
-                        "camera_id": camera_id,
-                        "clip_url": clip_url,
-                        "detected_at": time.time(),
-                    })
+                    pending = await run_in_threadpool(db.get_pending_unknown_embeddings)
+                    existing_unknown_id = find_matching_pending_unknown(face["embedding"], pending)
+
+                if existing_unknown_id is not None:
+                    # Same not-yet-named face already queued for review — don't
+                    # re-upload a clip or add a duplicate row for every frame
+                    # they're still in view.
+                    unknown_id = existing_unknown_id
+                    clip_url = None
                 else:
-                    unknown_id = None
+                    clip_url = await run_in_threadpool(
+                        storage.upload_unknown_clip, image_bytes, camera_id
+                    )
+                    if os.getenv("DB_HOST"):
+                        unknown_id = await run_in_threadpool(
+                            db.create_unknown_detection,
+                            camera_id, schedule_id, clip_url, face["embedding"],
+                        )
+                        await notify_apiserver("unknown:detected", {
+                            "unknown_detection_id": unknown_id,
+                            "camera_id": camera_id,
+                            "clip_url": clip_url,
+                            "detected_at": time.time(),
+                        })
+                    else:
+                        unknown_id = None
 
                 unknowns.append({
                     "unknown_detection_id": unknown_id,
