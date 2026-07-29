@@ -22,6 +22,18 @@ CLASSES = [
 # Any class with "improper" is a violation
 VIOLATION_CLASSES = {c for c in CLASSES if "improper" in c}
 
+# The 4 PPE categories the model can judge proper/improper for ("head" has no
+# improper counterpart in this model, so it isn't part of the compliance
+# verdict — see the note in the fix this constant belongs to). A category with
+# neither label detected (occluded, out of frame) can't be judged either way —
+# that's a genuinely different case from "detected and worn correctly."
+REQUIRED_CATEGORIES = {
+    "eyeshield": ("eyeshield_proper", "eyeshield_improper"),
+    "torso":     ("torso_proper", "torso_improper"),
+    "legs":      ("legs_proper", "legs_improper"),
+    "steel-toe": ("steel-toe_proper", "steel-toe_improper"),
+}
+
 
 class PPEDetector:
     def __init__(self, model_path: str, device: str = "cpu", confidence: float = 0.5):
@@ -76,10 +88,32 @@ class PPEDetector:
                 if det["is_violation"]:
                     violations.append(label)
 
+        detected_labels = {d["class"] for d in detections}
+        undetermined = [
+            category
+            for category, (proper, improper) in REQUIRED_CATEGORIES.items()
+            if proper not in detected_labels and improper not in detected_labels
+        ]
+
+        # Policy (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.6): a category the model
+        # never saw at all (occluded, out of frame) is not the same thing as
+        # "seen and worn correctly" — it must not silently read as COMPLIANT.
+        # An explicit violation always wins (we do know something is wrong);
+        # otherwise, any undetermined category makes the frame's status
+        # UNKNOWN rather than COMPLIANT. This reuses attendance_logs.ppe_status'
+        # existing UNKNOWN enum value, which nothing previously ever set.
+        if violations:
+            compliance_status = "NON_COMPLIANT"
+        elif undetermined:
+            compliance_status = "UNKNOWN"
+        else:
+            compliance_status = "COMPLIANT"
+
         return {
             "detections": detections,
             "total_detections": len(detections),
             "violations": violations,
             "has_violations": len(violations) > 0,
-            "compliance_status": "NON_COMPLIANT" if violations else "COMPLIANT",
+            "undetermined_categories": undetermined,
+            "compliance_status": compliance_status,
         }
