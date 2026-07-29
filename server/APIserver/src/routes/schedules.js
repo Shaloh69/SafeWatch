@@ -39,6 +39,25 @@ router.get('/:id', requireAuth(['admin', 'teacher']), async (req, res) => {
 router.post('/', requireAuth(['admin']), async (req, res) => {
   try {
     const { teacher_id, class_name, session_date, start_time, end_time, camera_ids } = req.body;
+
+    // Reject two schedules that share a camera with overlapping time windows —
+    // without this, AIserver's get_active_schedule has no reliable way to know
+    // which schedule a frame belongs to (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.4).
+    const overlapping = await query(
+      `SELECT id, class_name FROM schedules
+       WHERE session_date = ?
+         AND start_time < ?
+         AND end_time   > ?
+         AND JSON_OVERLAPS(camera_ids, CAST(? AS JSON))
+       LIMIT 1`,
+      [session_date, end_time, start_time, JSON.stringify(camera_ids)]
+    );
+    if (overlapping.length) {
+      return res.status(409).json({
+        error: `Overlaps with existing schedule "${overlapping[0].class_name}" (id ${overlapping[0].id}) on a shared camera`,
+      });
+    }
+
     const result = await query(
       `INSERT INTO schedules (teacher_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,

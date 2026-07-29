@@ -153,12 +153,44 @@ def get_last_attendance_gap_seconds(student_id: int, schedule_id: int) -> int | 
         conn.close()
 
 
-def get_active_schedule(camera_id: int) -> dict | None:
-    """Return the currently active schedule for a camera (if any)."""
+def get_active_schedule(camera_id: int, schedule_id: int | None = None) -> dict | None:
+    """
+    Return the currently active schedule for a camera, if any.
+
+    POST /api/schedules now rejects overlapping schedules on a shared camera
+    (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.4), so in steady state there should
+    only ever be one match here — but this stays defensive on two fronts:
+      - If the caller already knows which schedule this frame belongs to
+        (schedule_id), honor that one directly rather than re-deriving a
+        possibly different match.
+      - If falling back to a plain camera+time lookup, resolve ties
+        deterministically (most recently started, then highest id) instead
+        of relying on MySQL's arbitrary LIMIT 1 order.
+    """
     pool = get_pool()
     conn = pool.get_connection()
     try:
         cur = conn.cursor(dictionary=True)
+
+        if schedule_id is not None:
+            cur.execute(
+                """SELECT id, teacher_id, class_name, session_date, start_time, end_time
+                   FROM schedules
+                   WHERE id = %s
+                     AND session_date = CURDATE()
+                     AND start_time <= CURTIME()
+                     AND end_time   >= CURTIME()
+                     AND JSON_CONTAINS(camera_ids, CAST(%s AS JSON))""",
+                (schedule_id, camera_id),
+            )
+            row = cur.fetchone()
+            if row:
+                return row
+            logger.warning(
+                f"schedule_id {schedule_id} given for camera {camera_id} but not "
+                f"currently active for it — falling back to camera+time lookup"
+            )
+
         cur.execute(
             """SELECT id, teacher_id, class_name, session_date, start_time, end_time
                FROM schedules
@@ -166,6 +198,7 @@ def get_active_schedule(camera_id: int) -> dict | None:
                  AND start_time <= CURTIME()
                  AND end_time   >= CURTIME()
                  AND JSON_CONTAINS(camera_ids, CAST(%s AS JSON))
+               ORDER BY start_time DESC, id DESC
                LIMIT 1""",
             (camera_id,),
         )

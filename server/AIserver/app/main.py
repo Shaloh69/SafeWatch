@@ -273,7 +273,7 @@ async def process_frame(
 
         # 3 — Log attendance for known faces
         if os.getenv("DB_HOST") and schedule_id:
-            active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id)
+            active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id, schedule_id)
             if active_schedule:
                 for person in known:
                     gap_seconds = await run_in_threadpool(
