@@ -1,0 +1,6 @@
+# Shell scripts and systemd units run on Linux (the host PC's services and
+# raspi-camera-agent's Pi deployment) — force LF regardless of a
+# contributor's local core.autocrlf, since CRLF breaks bash's shebang
+# handling and is a plain footgun for anything systemd reads.
+*.sh text eol=lf
+*.service text eol=lf
