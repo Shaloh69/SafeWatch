@@ -13,6 +13,7 @@ const camerasRoutes    = require('./routes/cameras');
 const unknownsRoutes   = require('./routes/unknowns');
 const teachersRoutes   = require('./routes/teachers');
 const internalRoutes   = require('./routes/internal');
+const alertsRoutes     = require('./routes/alerts');
 
 // ── Logger ────────────────────────────────────────────────────────────────
 const logger = winston.createLogger({
@@ -42,6 +43,7 @@ app.use('/api/cameras',    camerasRoutes);
 app.use('/api/unknowns',   unknownsRoutes);
 app.use('/api/teachers',   teachersRoutes);
 app.use('/api/internal',   internalRoutes);
+app.use('/api/alerts',     alertsRoutes);
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
 
@@ -50,6 +52,7 @@ app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.
 //   unknown:enrolled   — routes/unknowns.js, when a teacher names an unknown face
 //   unknown:detected   — routes/internal.js, relayed from AIserver: { unknown_detection_id, camera_id, clip_url, detected_at }
 //   attendance:marked  — routes/internal.js, relayed from AIserver: { attendance_log_id, student_id, student_name, schedule_id, camera_id, ppe_status, violations }
+//   safety:unsupervised_alert — routes/internal.js, relayed from AIserver: { alert_id, camera_id, student_id, student_name, ppe_status, violations, detected_at }
 io.on('connection', (socket) => {
   logger.info(`Socket connected: ${socket.id}`);
   socket.on('disconnect', () => logger.info(`Socket disconnected: ${socket.id}`));

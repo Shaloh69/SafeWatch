@@ -150,3 +150,30 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     INDEX idx_status    (status),
     INDEX idx_detected  (detected_at)
 );
+
+-- ------------------------------------------------------------
+-- unsupervised_alerts
+-- Policy decision (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8): a NON_COMPLIANT
+-- frame with no active schedule (after hours, a scheduling gap) used to be
+-- silently dropped — nothing persisted or surfaced it. For a PPE-safety
+-- system, someone unsupervised and non-compliant is a *more* important
+-- signal than one during a supervised session, not a less important one, so
+-- it's recorded here rather than folded into attendance_logs (which is
+-- schedule-scoped by design — this explicitly is not).
+-- student_id is nullable: the person may be a recognised student caught
+-- outside class hours, or nobody the system can identify at all.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS unsupervised_alerts (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    camera_id     INT UNSIGNED NOT NULL,
+    student_id    INT UNSIGNED DEFAULT NULL,
+    ppe_status    ENUM('NON_COMPLIANT','UNKNOWN') NOT NULL,
+    violations    JSON         DEFAULT NULL,
+    thumbnail_url VARCHAR(500) DEFAULT NULL,
+    detected_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_unsupervised_camera
+        FOREIGN KEY (camera_id)  REFERENCES cameras(id)  ON DELETE RESTRICT,
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL,
+    INDEX idx_camera    (camera_id),
+    INDEX idx_detected  (detected_at)
+);

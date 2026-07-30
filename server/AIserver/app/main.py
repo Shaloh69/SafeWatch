@@ -75,6 +75,11 @@ _embeddings_cache: list[dict] = []
 # per frame. Past this gap, it's logged as a genuine 're-entry'.
 RE_ENTRY_GAP_SECONDS = 300
 
+# Same idea, scoped to unsupervised_alerts (fix 2.8) — an off-schedule
+# non-compliant sighting re-detected within this window is the same ongoing
+# incident, not a fresh alert.
+UNSUPERVISED_ALERT_GAP_SECONDS = 300
+
 
 # ── Lazy loaders ────────────────────────────────────────────────────────────
 
@@ -297,8 +302,9 @@ async def process_frame(
                     "face_confidence": face["confidence"],
                 })
 
-        # 3 — Log attendance for known faces
-        if os.getenv("DB_HOST") and schedule_id:
+        # 3 — Log attendance for known faces, or flag a non-compliant sighting
+        # that isn't covered by any active schedule at all.
+        if os.getenv("DB_HOST"):
             active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id, schedule_id)
             if active_schedule:
                 for person in known:
@@ -330,6 +336,42 @@ async def process_frame(
                         "camera_id": camera_id,
                         "ppe_status": ppe_result["compliance_status"],
                         "violations": ppe_result["violations"],
+                    })
+            elif ppe_result["compliance_status"] == "NON_COMPLIANT":
+                # Policy (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8): someone
+                # non-compliant with no supervising session running is a
+                # *more* important safety signal than one during a scheduled
+                # session, not a less important one — record and flag it
+                # rather than silently dropping it because there's no
+                # schedule to attach it to.
+                alert_targets = known if known else [{"student_id": None}]
+                for person in alert_targets:
+                    gap_seconds = await run_in_threadpool(
+                        db.get_last_unsupervised_alert_gap_seconds,
+                        camera_id, person["student_id"],
+                    )
+                    if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
+                        continue  # same ongoing sighting, not a new alert
+
+                    thumb_url = await run_in_threadpool(
+                        storage.upload_attendance_thumbnail,
+                        image_bytes, person["student_id"] or 0, camera_id,
+                    )
+                    alert_id = await run_in_threadpool(
+                        db.create_unsupervised_alert,
+                        camera_id,
+                        person["student_id"],
+                        ppe_result["compliance_status"],
+                        ppe_result["violations"],
+                        thumb_url,
+                    )
+                    await notify_apiserver("safety:unsupervised_alert", {
+                        "alert_id": alert_id,
+                        "camera_id": camera_id,
+                        "student_id": person["student_id"],
+                        "ppe_status": ppe_result["compliance_status"],
+                        "violations": ppe_result["violations"],
+                        "detected_at": time.time(),
                     })
 
         processing_ms = round((time.time() - start) * 1000, 2)

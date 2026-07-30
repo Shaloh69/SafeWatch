@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { query } = require('../db');
 
 // Events AIserver is allowed to push through this bridge — anything else is rejected.
-const ALLOWED_EVENTS = new Set(['unknown:detected', 'attendance:marked']);
+const ALLOWED_EVENTS = new Set(['unknown:detected', 'attendance:marked', 'safety:unsupervised_alert']);
 
 // Shared-secret auth, not JWT: the caller is AIserver itself (a server), not a
 // logged-in dashboard user. Same INTERNAL_API_KEY used for fix 2.5's AIserver
@@ -28,7 +28,8 @@ router.post('/events', requireInternalKey, async (req, res) => {
     }
 
     let emitPayload = payload;
-    if (event === 'attendance:marked' && payload?.student_id) {
+    const enrichWithStudentName = event === 'attendance:marked' || event === 'safety:unsupervised_alert';
+    if (enrichWithStudentName && payload?.student_id) {
       const [student] = await query('SELECT name FROM students WHERE id = ?', [payload.student_id]);
       emitPayload = { ...payload, student_name: student?.name ?? null };
     }

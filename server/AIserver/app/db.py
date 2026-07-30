@@ -205,3 +205,52 @@ def get_active_schedule(camera_id: int, schedule_id: int | None = None) -> dict 
         return cur.fetchone()
     finally:
         conn.close()
+
+
+def get_last_unsupervised_alert_gap_seconds(camera_id: int, student_id: int | None) -> int | None:
+    """Same idea as get_last_attendance_gap_seconds, scoped to unsupervised_alerts."""
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        if student_id is not None:
+            cur.execute(
+                """SELECT TIMESTAMPDIFF(SECOND, MAX(detected_at), NOW()) AS gap_seconds
+                   FROM unsupervised_alerts
+                   WHERE camera_id = %s AND student_id = %s""",
+                (camera_id, student_id),
+            )
+        else:
+            cur.execute(
+                """SELECT TIMESTAMPDIFF(SECOND, MAX(detected_at), NOW()) AS gap_seconds
+                   FROM unsupervised_alerts
+                   WHERE camera_id = %s AND student_id IS NULL""",
+                (camera_id,),
+            )
+        row = cur.fetchone()
+        return row["gap_seconds"] if row and row["gap_seconds"] is not None else None
+    finally:
+        conn.close()
+
+
+def create_unsupervised_alert(
+    camera_id: int,
+    student_id: int | None,
+    ppe_status: str,
+    violations: list[str],
+    thumbnail_url: str | None,
+) -> int:
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """INSERT INTO unsupervised_alerts
+               (camera_id, student_id, ppe_status, violations, thumbnail_url)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (camera_id, student_id, ppe_status, json.dumps(violations), thumbnail_url),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
