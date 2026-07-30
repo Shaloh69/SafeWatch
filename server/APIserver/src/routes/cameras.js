@@ -37,6 +37,15 @@ router.delete('/:id', requireAuth(['admin']), async (req, res) => {
     await query('DELETE FROM cameras WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
+    // attendance_logs/unknown_detections now RESTRICT deleting a camera with
+    // history (it's the compliance audit trail) — surface that plainly
+    // instead of a raw FK constraint message.
+    if (e.code === 'ER_ROW_IS_REFERENCED_2' || e.code === 'ER_ROW_IS_REFERENCED') {
+      return res.status(409).json({
+        error: 'Cannot delete a camera with existing attendance/detection history. '
+             + 'Disable it instead via PUT /api/cameras/:id/status.',
+      });
+    }
     res.status(500).json({ error: e.message });
   }
 });

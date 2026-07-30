@@ -112,7 +112,12 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
     detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (student_id)  REFERENCES students(id)   ON DELETE CASCADE,
     FOREIGN KEY (schedule_id) REFERENCES schedules(id)  ON DELETE CASCADE,
-    FOREIGN KEY (camera_id)   REFERENCES cameras(id)    ON DELETE CASCADE,
+    -- RESTRICT, not CASCADE: this table IS the compliance audit trail. Deleting
+    -- a camera must not silently erase its attendance history — block the
+    -- delete instead (admin UI should disable a camera, e.g. PUT
+    -- /api/cameras/:id/status, rather than hard-delete one with history).
+    CONSTRAINT fk_attendance_camera
+        FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
     INDEX idx_schedule  (schedule_id),
     INDEX idx_student   (student_id),
     INDEX idx_detected  (detected_at)
@@ -135,7 +140,10 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
     reviewed_at  DATETIME     DEFAULT NULL,
     detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (camera_id)   REFERENCES cameras(id)   ON DELETE CASCADE,
+    -- Same reasoning as attendance_logs.fk_attendance_camera above — this is
+    -- the record of who was flagged and when, not disposable.
+    CONSTRAINT fk_unknown_camera
+        FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
     FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL,
     FOREIGN KEY (student_id)  REFERENCES students(id)  ON DELETE SET NULL,
     FOREIGN KEY (reviewed_by) REFERENCES teachers(id)  ON DELETE SET NULL,
