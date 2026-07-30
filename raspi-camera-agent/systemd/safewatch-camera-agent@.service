@@ -1,0 +1,21 @@
+[Unit]
+Description=SafeWatch camera agent (AI sampling) — camera %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/safewatch/camera-%i.env
+WorkingDirectory=/opt/safewatch/raspi-camera-agent
+ExecStart=/opt/safewatch/raspi-camera-agent/.venv/bin/python /opt/safewatch/raspi-camera-agent/capture_agent.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=safewatch-camera-agent-%i
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
