@@ -14,6 +14,7 @@ const unknownsRoutes   = require('./routes/unknowns');
 const teachersRoutes   = require('./routes/teachers');
 const internalRoutes   = require('./routes/internal');
 const alertsRoutes     = require('./routes/alerts');
+const recordingScheduler = require('./services/recordingScheduler');
 
 // ── Logger ────────────────────────────────────────────────────────────────
 const logger = winston.createLogger({
@@ -61,3 +62,8 @@ io.on('connection', (socket) => {
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => logger.info(`APIserver running on port ${PORT}`));
+
+// Schedule-scoped camera recording (SAFEWATCH_CAMERA_AGENT.md §6.2) — only
+// meaningful once media-server/ is actually running; harmless no-op
+// (logged warnings only) otherwise.
+recordingScheduler.start();
