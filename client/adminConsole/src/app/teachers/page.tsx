@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 
 interface Teacher { id: number; name: string; email: string; created_at: string }
 

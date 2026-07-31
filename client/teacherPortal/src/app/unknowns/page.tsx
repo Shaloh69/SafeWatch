@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import api from '@/lib/api';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 
 interface UnknownDetection {
   id: number;

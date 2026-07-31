@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Toaster } from 'react-hot-toast';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,7 +12,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         {children}
-        <Toaster position="top-right" />
+        {/* richColors + closeButton: errors and PPE compliance warnings
+            shouldn't rely on auto-dismiss alone before someone reads them
+            (SAFEWATCH_DESIGN_AND_HOSTING.md §3.3). */}
+        <Toaster position="top-right" richColors closeButton duration={5000} />
       </body>
     </html>
   );
