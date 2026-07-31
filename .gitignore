@@ -98,6 +98,7 @@ yarn-error.log*
 pnpm-debug.log*
 .pnpm-store/
 .vercel/
+*.tsbuildinfo
 
 
 # ------------------------------------------------------------
