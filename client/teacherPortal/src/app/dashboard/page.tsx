@@ -57,6 +57,7 @@ export default function DashboardPage() {
           { label: 'Students',   href: '/students',   color: 'bg-gray-700' },
           { label: 'Unknowns',   href: '/unknowns',   color: 'bg-yellow-500' },
           { label: 'My Schedule',href: '/schedule',   color: 'bg-green-600' },
+          { label: 'Live Cameras', href: '/live-cameras', color: 'bg-gray-900' },
         ].map(item => (
           <Link key={item.href} href={item.href}
             className={`${item.color} text-white rounded-xl p-4 text-center hover:opacity-90`}>
