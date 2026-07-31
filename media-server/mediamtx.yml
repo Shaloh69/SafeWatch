@@ -1,0 +1,73 @@
+# SafeWatch media server — MediaMTX config.
+# Runs on the host PC alongside AIserver/APIserver (SAFEWATCH_CAMERA_AGENT.md §6).
+#
+# Ingest: each Pi's ffmpeg relay pushes RTSP here over Tailscale (private —
+# confirmed during design that Cloudflare Tunnel's non-HTTP ingress requires
+# a client-side cloudflared proxy on the Pi too, which Tailscale avoids
+# entirely since the Pi is a device under your own administration already
+# joining the tailnet, same as the host PC does for admin SSH). This port is
+# therefore never exposed through the public Cloudflare Tunnel.
+#
+# Output: HLS only, re-served over the public Cloudflare Tunnel's plain HTTP
+# ingress (media.your-domain.com -> http://localhost:8888). WebRTC output is
+# left enabled for direct Tailscale/LAN access (lower latency, no tunnel
+# involved) but is deliberately NOT what the public dashboards use — WebRTC's
+# actual media transport needs ICE/UDP/a TURN relay, which a plain HTTP
+# reverse-proxy tunnel like Cloudflare Tunnel does not carry, regardless of
+# how the session is signaled (this applies equally to MediaMTX's WHIP
+# ingest, which is why that wasn't used for the Pi->host leg either — HTTP
+# signaling doesn't change what the actual media transport needs).
+#
+# Paths (one per camera) are NOT statically defined here — APIserver adds/
+# removes them dynamically via this API whenever a camera is created/deleted
+# (server/APIserver/src/services/mediamtx.js), and toggles each one's
+# `record` field on/off as schedules start/end (schedule-scoped recording,
+# not continuous — see recordingScheduler.js). This keeps MediaMTX in sync
+# with the `cameras` table without hand-editing this file per camera.
+
+logLevel: info
+
+rtsp: true
+rtspAddress: :8554
+rtspTransports: [tcp]
+
+hls: true
+hlsAddress: :8888
+hlsAllowOrigins: ["*"]
+# NOT lowLatency: LL-HLS pins a client to one muxer via a session cookie
+# (a `?cookieCheck=1` redirect), and a cookie-bearing request can't be
+# combined with wildcard CORS (`Access-Control-Allow-Origin: *` +
+# credentials is disallowed by every browser) — a real problem here since
+# the dashboards (admin.your-domain.com / teacher.your-domain.com) are
+# always cross-origin from media.your-domain.com by design. Confirmed this
+# breaks hls.js with a CORS error while testing. Standard HLS is stateless
+# per-segment and has no such conflict — the latency tradeoff was already
+# accepted by choosing HLS over WebRTC for tunnel compatibility in the
+# first place, so this is a small additional cost on top of a choice
+# already made, not a new one.
+hlsVariant: mpegts
+
+webrtc: true
+webrtcAddress: :8889
+
+# On the real deployment target (network_mode: host, see docker-compose.yml)
+# this binds the host's actual loopback, matching MediaMTX's own default of
+# unauthenticated API access from 127.0.0.1 only — no separate credential to
+# manage for a channel that's purely internal (APIserver only) and never
+# exposed publicly.
+api: true
+apiAddress: :9997
+
+# Applied to every path unless a path overrides it — per-camera paths
+# (added dynamically by APIserver, see services/mediamtx.js) only need to
+# set `record: true/false`, not repeat these on every add call.
+pathDefaults:
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  # Retention default — audit doc flags this as something to actually
+  # monitor against real disk usage on every audit pass, not "define once
+  # and forget" (SAFEWATCH_AUDIT_AND_MAINTENANCE.md §1.1a). 30 days is a
+  # starting point, not a measured figure.
+  recordDeleteAfter: 30d
+
+paths: {}

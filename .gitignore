@@ -80,6 +80,10 @@ scripts/dataset/merged/
 scripts/exrtract_Frames/input/
 scripts/exrtract_Frames/output/
 
+# Recorded camera footage (media-server/) -- large, local-disk only, never committed
+media-server/recordings/*
+!media-server/recordings/.gitkeep
+
 
 # ------------------------------------------------------------
 # Node.js / Next.js

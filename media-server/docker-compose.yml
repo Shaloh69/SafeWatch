@@ -1,0 +1,32 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: safewatch-mediamtx
+    restart: unless-stopped
+    # host networking: on the real deployment target (a dedicated Linux PC,
+    # per SAFEWATCH_DESIGN_AND_HOSTING.md §4), this makes APIserver's calls
+    # to MediaMTX's control API (port 9997) genuinely arrive from 127.0.0.1
+    # as MediaMTX sees them -- matching its own shipped default of
+    # unauthenticated API access from localhost only, so no separate API
+    # credential needs to be configured/committed/rotated for something
+    # that's purely an internal control channel never exposed publicly
+    # anyway (confirmed while building this: MediaMTX's apiAddress bind and
+    # its localhost-only auth bypass both depend on the connection's actual
+    # source IP, which bridge networking + port mapping does NOT preserve —
+    # it shows up as the Docker gateway IP instead, not 127.0.0.1).
+    #
+    # Docker Desktop for Windows/Mac does not support host networking the
+    # same way. For local dev/testing on those platforms, comment out
+    # `network_mode: host` below and uncomment the `ports:` block instead —
+    # you'll then need to set MEDIAMTX_API_USER/MEDIAMTX_API_PASSWORD in
+    # APIserver's .env and add a matching authInternalUsers entry here,
+    # since the localhost bypass won't apply through bridge networking.
+    network_mode: host
+    # ports:
+    #   - "8554:8554"   # RTSP ingest
+    #   - "8888:8888"   # HLS output
+    #   - "8889:8889"   # WebRTC output (Tailscale/LAN only, see mediamtx.yml)
+    #   - "9997:9997"   # HTTP control API -- requires auth if using this form
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+      - ./recordings:/recordings
