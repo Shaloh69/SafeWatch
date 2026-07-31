@@ -1,0 +1,23 @@
+[Unit]
+Description=SafeWatch live-view relay (ffmpeg) — camera %i
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=20
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/safewatch/camera-%i.env
+WorkingDirectory=/opt/safewatch/raspi-camera-agent
+ExecStart=/opt/safewatch/raspi-camera-agent/relay.sh
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=safewatch-camera-relay-%i
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,14 +1,18 @@
 # SafeWatch — Raspberry Pi Camera Agent Setup
 
 This is the setup guide for the piece that sits at each camera location: a
-Raspberry Pi that pulls frames off the camera's RTSP stream and posts a
-sampled frame to `AIserver` for PPE/attendance checking. It's a small,
-lightweight agent — no AI inference runs on the Pi, all of that stays on the
-host PC (`server/AIserver`).
+Raspberry Pi that reads the camera's RTSP stream and feeds two independent
+things (`SAFEWATCH_CAMERA_AGENT.md` §0):
 
-This doc covers the AI-sampling agent only (`capture_agent.py`). The
-separate live-view/recording relay (`SAFEWATCH_CAMERA_AGENT.md` §6) has its
-own setup notes, added once that piece exists.
+1. **AI sampling** (`capture_agent.py`) — a low-rate sampled frame POSTed to
+   `AIserver` for PPE/attendance checking. No AI inference runs on the Pi;
+   all of that stays on the host PC (`server/AIserver`).
+2. **Live view / recording** (`relay.sh`) — the camera's full frame rate,
+   pushed continuously to `media-server/` (MediaMTX) on the host PC, for
+   smooth live viewing in the dashboards and schedule-scoped recording.
+
+Both read from the same RTSP source independently and run as separate
+systemd services — one camera means two service instances on this Pi.
 
 ---
 
@@ -29,6 +33,16 @@ own setup notes, added once that piece exists.
 - The camera's row already created in the `cameras` table via the Admin
   Console's **Cameras** page, so you know its `id` — that id is what this
   Pi's config needs to send as `camera_id`.
+- **Tailscale installed on this Pi**, joined to the same tailnet as the host
+  PC, for the live-view relay (§6.3's decision — not the Cloudflare Tunnel,
+  which only carries the AI-sampling HTTP traffic):
+  ```bash
+  curl -fsSL https://tailscale.com/install.sh | sh
+  sudo tailscale up
+  ```
+  Confirm you can reach the host PC's Tailscale IP from the Pi
+  (`tailscale ping <host-pc>`) before continuing — the relay service will
+  fail to start meaningfully without this.
 
 ---
 
@@ -83,46 +97,49 @@ and fill in:
 | `AI_SERVER_URL` | `AIserver`'s public hostname (e.g. `https://ai.your-domain.com`) — through the Cloudflare Tunnel, never `localhost`, since this Pi isn't on the host PC. |
 | `INTERNAL_API_KEY` | The shared secret from fix 2.5. Same value as `AIserver`'s and `APIserver`'s. A wrong value here is a 401 on every request. |
 | `FRAME_INTERVAL_SECONDS` | How often to sample and POST a frame. Start at 1–2s — this is not meant to process every raw frame, and it's more load per camera than `AIserver` should take. See `SAFEWATCH_FUNCTIONALITY_REVAMP.md` §2.9: once you know how many cameras are actually running concurrently, measure `AIserver`'s real sustained throughput and set this with that number in mind, not a value picked in isolation. |
+| `MEDIA_SERVER_HOST` | The host PC's Tailscale IP or MagicDNS name — used by the live-view relay, not `capture_agent.py`. |
+| `MEDIA_SERVER_PORT` | MediaMTX's RTSP port, default `8554`. Only set this if it was changed on the host. |
 
 ---
 
 ## 5. Starting, stopping, and checking status
 
-Once the live-view relay (§6) exists there will be two systemd services per
-camera; for now, just the AI-sampling agent:
+Two independent systemd services per camera — start/stop each on its own:
 
 ```bash
-# Start it (and make it survive a reboot)
+# AI sampling
 sudo systemctl enable --now safewatch-camera-agent@<id>
-
-# Status
 sudo systemctl status safewatch-camera-agent@<id>
-
-# Stop it
 sudo systemctl stop safewatch-camera-agent@<id>
-
-# Live logs
 sudo journalctl -u safewatch-camera-agent@<id> -f
+
+# Live-view relay
+sudo systemctl enable --now safewatch-camera-relay@<id>
+sudo systemctl status safewatch-camera-relay@<id>
+sudo systemctl stop safewatch-camera-relay@<id>
+sudo journalctl -u safewatch-camera-relay@<id> -f
 ```
 
 Replace `<id>` with the camera id used in that camera's env filename and
-`CAMERA_ID` value.
+`CAMERA_ID` value. One can be running without the other — e.g. stopping the
+relay to save bandwidth doesn't affect attendance/PPE logging.
 
 ---
 
 ## 6. Adding a second (or third…) camera on the same Pi
 
 No second run of `install.sh` — that's exactly what the instantiated
-(`@`) systemd unit is for. Just:
+(`@`) systemd units are for. Just:
 
 ```bash
 sudo cp /etc/safewatch/camera-agent.env.example /etc/safewatch/camera-<new-id>.env
 sudo nano /etc/safewatch/camera-<new-id>.env   # fill in that camera's real values
 sudo systemctl enable --now safewatch-camera-agent@<new-id>
+sudo systemctl enable --now safewatch-camera-relay@<new-id>
 ```
 
-Each instance is a fully independent process reading its own env file — one
-camera's config or crash doesn't affect another's.
+Each instance (of both services) is a fully independent process reading its
+own env file — one camera's config or crash doesn't affect another's.
 
 ---
 
@@ -152,8 +169,14 @@ camera's config or crash doesn't affect another's.
   in the dashboards, the issue is downstream of this agent (check
   `SAFEWATCH_FUNCTIONALITY_REVAMP.md` §1's real-time bridge, or just query
   `attendance_logs`/`unknown_detections` directly).
-- **Live-view relay logs**, once §6 exists: `sudo journalctl -u
-  safewatch-camera-relay@<id> -f`.
+- **The relay failing to reach the media server.** Confirm Tailscale is
+  actually connected (`tailscale status`) and that `MEDIA_SERVER_HOST` is
+  the host PC's Tailscale IP/MagicDNS name, not a public hostname — the
+  relay never goes through the Cloudflare Tunnel. `tailscale ping
+  <host-pc>` should succeed before troubleshooting anything else.
+  `sudo journalctl -u safewatch-camera-relay@<id> -f` shows ffmpeg's own
+  errors directly (e.g. "Connection refused" almost always means MediaMTX
+  isn't reachable at that host/port, not a camera-side problem).
 
 ---
 
