@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { SkeletonRows } from '@/components/Skeleton';
 
 interface Student {
   id: number;
@@ -13,6 +14,7 @@ interface Student {
 
 export default function StudentsPage() {
   const [students, setStudents]           = useState<Student[]>([]);
+  const [loading,  setLoading]             = useState(true);
   const [name,     setName]               = useState('');
   const [studentNumber, setStudentNumber] = useState('');
   const [saving,   setSaving]             = useState(false);
@@ -20,6 +22,7 @@ export default function StudentsPage() {
   async function load() {
     const { data } = await api.get<Student[]>('/api/students');
     setStudents(data);
+    setLoading(false);
   }
   useEffect(() => { void load(); }, []);
 
@@ -60,25 +63,27 @@ export default function StudentsPage() {
         </button>
       </form>
 
-      <div className="space-y-3">
-        {students.map(s => (
-          <div key={s.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <p className="font-medium">{s.name}</p>
-              <p className="text-sm text-gray-500">
-                {s.student_number ?? 'No student number'}
-                {s.enrolled_by_name ? ` · enrolled by ${s.enrolled_by_name}` : ''}
-              </p>
+      {loading ? <SkeletonRows /> : (
+        <div className="space-y-3">
+          {students.map(s => (
+            <div key={s.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <p className="font-medium">{s.name}</p>
+                <p className="text-sm text-gray-500">
+                  {s.student_number ?? 'No student number'}
+                  {s.enrolled_by_name ? ` · enrolled by ${s.enrolled_by_name}` : ''}
+                </p>
+              </div>
+              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                s.is_enrolled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+              }`}>
+                {s.is_enrolled ? 'enrolled' : 'unenrolled'}
+              </span>
             </div>
-            <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-              s.is_enrolled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-            }`}>
-              {s.is_enrolled ? 'enrolled' : 'unenrolled'}
-            </span>
-          </div>
-        ))}
-        {students.length === 0 && <p className="text-gray-400 text-sm">No students yet.</p>}
-      </div>
+          ))}
+          {students.length === 0 && <p className="text-gray-400 text-sm">No students yet.</p>}
+        </div>
+      )}
     </div>
   );
 }

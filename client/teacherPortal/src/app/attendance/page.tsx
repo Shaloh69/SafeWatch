@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
+import { SkeletonTableRow } from '@/components/Skeleton';
 
 interface Schedule {
   id: number;
@@ -31,9 +32,10 @@ function AttendanceContent() {
   const params     = useSearchParams();
   const scheduleId = params.get('schedule_id');
 
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [selected,  setSelected]  = useState(scheduleId ?? '');
-  const [logs,      setLogs]      = useState<AttendanceLog[]>([]);
+  const [schedules,   setSchedules]   = useState<Schedule[]>([]);
+  const [selected,    setSelected]    = useState(scheduleId ?? '');
+  const [logs,        setLogs]        = useState<AttendanceLog[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
 
   useEffect(() => {
     api.get<Schedule[]>('/api/schedules').then(r => setSchedules(r.data));
@@ -41,7 +43,10 @@ function AttendanceContent() {
 
   useEffect(() => {
     if (!selected) return;
-    api.get<AttendanceLog[]>(`/api/attendance?schedule_id=${selected}`).then(r => setLogs(r.data));
+    setLogsLoading(true);
+    api.get<AttendanceLog[]>(`/api/attendance?schedule_id=${selected}`)
+      .then(r => setLogs(r.data))
+      .finally(() => setLogsLoading(false));
   }, [selected]);
 
   function exportCSV() {
@@ -70,7 +75,7 @@ function AttendanceContent() {
         ))}
       </select>
 
-      {logs.length > 0 && (
+      {(logsLoading || logs.length > 0) && (
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>
@@ -81,7 +86,8 @@ function AttendanceContent() {
               </tr>
             </thead>
             <tbody>
-              {logs.map(l => (
+              {logsLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={6} />)}
+              {!logsLoading && logs.map(l => (
                 <tr key={l.id} className="hover:bg-gray-50 border-b">
                   <td className="px-4 py-3 font-medium">{l.student_name}</td>
                   <td className="px-4 py-3 text-gray-500">{l.student_number ?? '—'}</td>
@@ -102,7 +108,7 @@ function AttendanceContent() {
         </div>
       )}
 
-      {selected && logs.length === 0 && (
+      {selected && !logsLoading && logs.length === 0 && (
         <p className="text-gray-400 text-sm">No attendance records for this schedule yet.</p>
       )}
     </div>

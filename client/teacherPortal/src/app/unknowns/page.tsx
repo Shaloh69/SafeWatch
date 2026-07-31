@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { SkeletonCards } from '@/components/Skeleton';
 
 interface UnknownDetection {
   id: number;
@@ -13,6 +14,7 @@ interface UnknownDetection {
 
 export default function UnknownsPage() {
   const [unknowns, setUnknowns]   = useState<UnknownDetection[]>([]);
+  const [loading,  setLoading]    = useState(true);
   const [selected, setSelected]   = useState<UnknownDetection | null>(null);
   const [name,     setName]       = useState('');
   const [studentNo,setStudentNo]  = useState('');
@@ -21,6 +23,7 @@ export default function UnknownsPage() {
   async function load() {
     const { data } = await api.get<UnknownDetection[]>('/api/unknowns?status=pending');
     setUnknowns(data);
+    setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
@@ -50,34 +53,38 @@ export default function UnknownsPage() {
     <div className="p-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold mb-6">Unidentified Students</h1>
 
-      {unknowns.length === 0 && (
-        <p className="text-gray-400 text-sm">No pending unknowns. All clear!</p>
-      )}
+      {loading ? <SkeletonCards /> : (
+        <>
+          {unknowns.length === 0 && (
+            <p className="text-gray-400 text-sm">No pending unknowns. All clear!</p>
+          )}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        {unknowns.map(u => (
-          <div key={u.id} className="bg-white border rounded-xl overflow-hidden shadow-sm">
-            <div className="relative h-48 bg-gray-100">
-              <Image src={u.clip_url} alt="Unknown person" fill className="object-cover" />
-            </div>
-            <div className="p-3">
-              <p className="text-xs text-gray-500">
-                {u.camera_name} · {new Date(u.detected_at).toLocaleString()}
-              </p>
-              <div className="flex gap-2 mt-3">
-                <button onClick={() => { setSelected(u); setName(''); setStudentNo(''); }}
-                  className="flex-1 bg-blue-600 text-white text-xs py-1.5 rounded-lg hover:bg-blue-700">
-                  Name
-                </button>
-                <button onClick={() => dismiss(u.id)}
-                  className="flex-1 border text-xs py-1.5 rounded-lg hover:bg-gray-50 text-gray-600">
-                  Dismiss
-                </button>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {unknowns.map(u => (
+              <div key={u.id} className="bg-white border rounded-xl overflow-hidden shadow-sm">
+                <div className="relative h-48 bg-gray-100">
+                  <Image src={u.clip_url} alt="Unknown person" fill className="object-cover" />
+                </div>
+                <div className="p-3">
+                  <p className="text-xs text-gray-500">
+                    {u.camera_name} · {new Date(u.detected_at).toLocaleString()}
+                  </p>
+                  <div className="flex gap-2 mt-3">
+                    <button onClick={() => { setSelected(u); setName(''); setStudentNo(''); }}
+                      className="flex-1 bg-blue-600 text-white text-xs py-1.5 rounded-lg hover:bg-blue-700">
+                      Name
+                    </button>
+                    <button onClick={() => dismiss(u.id)}
+                      className="flex-1 border text-xs py-1.5 rounded-lg hover:bg-gray-50 text-gray-600">
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       {selected && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">

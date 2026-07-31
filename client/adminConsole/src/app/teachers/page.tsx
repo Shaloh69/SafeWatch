@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { SkeletonRows } from '@/components/Skeleton';
 
 interface Teacher { id: number; name: string; email: string; created_at: string }
 
 export default function TeachersPage() {
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [loading,  setLoading]  = useState(true);
   const [name,     setName]     = useState('');
   const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
@@ -15,6 +17,7 @@ export default function TeachersPage() {
   async function load() {
     const { data } = await api.get<Teacher[]>('/api/teachers');
     setTeachers(data);
+    setLoading(false);
   }
   useEffect(() => { void load(); }, []);
 
@@ -59,21 +62,23 @@ export default function TeachersPage() {
         </button>
       </form>
 
-      <div className="space-y-3">
-        {teachers.map(t => (
-          <div key={t.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <p className="font-medium">{t.name}</p>
-              <p className="text-sm text-gray-500">{t.email}</p>
+      {loading ? <SkeletonRows /> : (
+        <div className="space-y-3">
+          {teachers.map(t => (
+            <div key={t.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <p className="font-medium">{t.name}</p>
+                <p className="text-sm text-gray-500">{t.email}</p>
+              </div>
+              <button onClick={() => remove(t.id, t.name)}
+                className="text-red-500 text-sm hover:text-red-700">
+                Remove
+              </button>
             </div>
-            <button onClick={() => remove(t.id, t.name)}
-              className="text-red-500 text-sm hover:text-red-700">
-              Remove
-            </button>
-          </div>
-        ))}
-        {teachers.length === 0 && <p className="text-gray-400 text-sm">No teachers yet.</p>}
-      </div>
+          ))}
+          {teachers.length === 0 && <p className="text-gray-400 text-sm">No teachers yet.</p>}
+        </div>
+      )}
     </div>
   );
 }

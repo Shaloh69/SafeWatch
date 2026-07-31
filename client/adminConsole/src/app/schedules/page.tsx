@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { SkeletonRows } from '@/components/Skeleton';
 
 export default function SchedulesPage() {
   const [schedules, setSchedules] = useState<any[]>([]);
   const [teachers,  setTeachers]  = useState<any[]>([]);
   const [cameras,   setCameras]   = useState<any[]>([]);
+  const [loading,   setLoading]   = useState(true);
   const [form, setForm] = useState({
     teacher_id: '', class_name: '', session_date: '',
     start_time: '', end_time: '', camera_ids: [] as number[],
@@ -18,6 +20,7 @@ export default function SchedulesPage() {
       api.get('/api/schedules'), api.get('/api/teachers'), api.get('/api/cameras'),
     ]);
     setSchedules(s.data); setTeachers(t.data); setCameras(c.data);
+    setLoading(false);
   }
   useEffect(() => { load(); }, []);
 
@@ -92,18 +95,20 @@ export default function SchedulesPage() {
         </button>
       </form>
 
-      <div className="space-y-3">
-        {schedules.map(s => (
-          <div key={s.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <p className="font-medium">{s.class_name}</p>
-              <p className="text-sm text-gray-500">{s.teacher_name} · {s.session_date?.slice(0,10)} · {s.start_time}–{s.end_time}</p>
+      {loading ? <SkeletonRows /> : (
+        <div className="space-y-3">
+          {schedules.map(s => (
+            <div key={s.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <p className="font-medium">{s.class_name}</p>
+                <p className="text-sm text-gray-500">{s.teacher_name} · {s.session_date?.slice(0,10)} · {s.start_time}–{s.end_time}</p>
+              </div>
+              <button onClick={() => remove(s.id)}
+                className="text-red-500 text-sm hover:text-red-700">Delete</button>
             </div>
-            <button onClick={() => remove(s.id)}
-              className="text-red-500 text-sm hover:text-red-700">Delete</button>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

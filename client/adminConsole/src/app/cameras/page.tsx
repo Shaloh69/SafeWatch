@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
+import { SkeletonRows } from '@/components/Skeleton';
 
 interface Camera {
   id: number;
@@ -19,6 +20,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 export default function CamerasPage() {
   const [cameras,    setCameras]    = useState<Camera[]>([]);
+  const [loading,    setLoading]    = useState(true);
   const [name,       setName]       = useState('');
   const [location,   setLocation]   = useState('');
   const [streamUrl,  setStreamUrl]  = useState('');
@@ -27,6 +29,7 @@ export default function CamerasPage() {
   async function load() {
     const { data } = await api.get<Camera[]>('/api/cameras');
     setCameras(data);
+    setLoading(false);
   }
   useEffect(() => { void load(); }, []);
 
@@ -87,32 +90,34 @@ export default function CamerasPage() {
         </button>
       </form>
 
-      <div className="space-y-3">
-        {cameras.map(c => (
-          <div key={c.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <p className="font-medium">{c.name}</p>
-              <p className="text-sm text-gray-500">{c.location}</p>
+      {loading ? <SkeletonRows /> : (
+        <div className="space-y-3">
+          {cameras.map(c => (
+            <div key={c.id} className="bg-white border rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <p className="font-medium">{c.name}</p>
+                <p className="text-sm text-gray-500">{c.location}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <select
+                  value={c.status}
+                  onChange={e => setStatus(c.id, e.target.value)}
+                  className={`text-xs font-medium px-2 py-0.5 rounded-full border-0 ${STATUS_STYLE[c.status]}`}
+                >
+                  <option value="online">online</option>
+                  <option value="offline">offline</option>
+                  <option value="error">error</option>
+                </select>
+                <button onClick={() => remove(c.id, c.name)}
+                  className="text-red-500 text-sm hover:text-red-700">
+                  Delete
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <select
-                value={c.status}
-                onChange={e => setStatus(c.id, e.target.value)}
-                className={`text-xs font-medium px-2 py-0.5 rounded-full border-0 ${STATUS_STYLE[c.status]}`}
-              >
-                <option value="online">online</option>
-                <option value="offline">offline</option>
-                <option value="error">error</option>
-              </select>
-              <button onClick={() => remove(c.id, c.name)}
-                className="text-red-500 text-sm hover:text-red-700">
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-        {cameras.length === 0 && <p className="text-gray-400 text-sm">No cameras yet.</p>}
-      </div>
+          ))}
+          {cameras.length === 0 && <p className="text-gray-400 text-sm">No cameras yet.</p>}
+        </div>
+      )}
     </div>
   );
 }
