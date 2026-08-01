@@ -1,0 +1,34 @@
+{
+  "_comment": "SAFEWATCH_MODEL_TRAINING.md B1 -- flat single-key scheme, config-driven so switching to a two-key category+modifier scheme later is a config edit, not a rebuild. Class order/index here matches ppe_detector.py's production CLASSES list convention (alphabetical by category, proper before improper within each pair) once the taxonomy migration (A0) lands -- see merge_bootstrap_dataset.py's own header comment for the full boots/eyeshield/helmet/suit/vest reasoning.",
+  "classes": {
+    "1": "helmet_proper",
+    "2": "helmet_improper",
+    "3": "eyeshield_proper",
+    "4": "eyeshield_improper",
+    "5": "vest_proper",
+    "6": "vest_improper",
+    "7": "suit_proper",
+    "8": "suit_improper",
+    "9": "boots_proper",
+    "0": "boots_improper"
+  },
+  "uncertain_key": "u",
+  "undo_key": "<Control-z>",
+  "delete_key": "<Delete>",
+  "prev_key": "<Left>",
+  "next_key": "<Right>",
+  "rerun_inference_key": "<Control-r>",
+  "class_colors": {
+    "helmet_proper": "#22c55e",
+    "helmet_improper": "#ef4444",
+    "eyeshield_proper": "#22c55e",
+    "eyeshield_improper": "#ef4444",
+    "vest_proper": "#22c55e",
+    "vest_improper": "#ef4444",
+    "suit_proper": "#22c55e",
+    "suit_improper": "#ef4444",
+    "boots_proper": "#22c55e",
+    "boots_improper": "#ef4444",
+    "uncertain": "#f59e0b"
+  }
+}
