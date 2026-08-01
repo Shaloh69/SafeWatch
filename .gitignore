@@ -76,6 +76,13 @@ scripts/dataset/*/test/images/
 scripts/dataset/*/test/labels/
 scripts/dataset/merged/
 
+# Bootstrap dataset sourcing (SAFEWATCH_MODEL_TRAINING.md Part A) -- raw
+# downloaded public datasets and the merge script's output, both large and
+# regenerable from merge_bootstrap_dataset.py, never committed.
+scripts/bootstrap/merged_bootstrap/
+scripts/bootstrap/sources/
+*.spec
+
 # Video input/output for frame extraction
 scripts/exrtract_Frames/input/
 scripts/exrtract_Frames/output/

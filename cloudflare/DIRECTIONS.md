@@ -273,7 +273,7 @@ cloudflared tunnel --url http://localhost:8000
 
 Output will show a temporary URL like:
 ```
-https://randomly-generated-name.trycloudflare.com
+<quick-tunnel-url>
 ```
 
 This URL works immediately and is valid until you close the terminal.
