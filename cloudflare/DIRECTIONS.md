@@ -1,19 +1,26 @@
 # SafeWatch — Cloudflare Tunnel Hosting Guide
 
-Host your SafeWatch AI Server publicly from your own PC for **free** using Cloudflare Tunnel.
-No port forwarding. No paid server. HTTPS included automatically.
+Host every SafeWatch service publicly from your own PC for **free** using Cloudflare Tunnel — AI
+server, APIserver, Admin Console, Teacher Portal, and MediaMTX (media server), all through one
+tunnel. No port forwarding. No paid server. HTTPS included automatically.
+
+> This doc originally covered only the AI server (a single `ai.your-domain.com` hostname). It now
+> covers all five services per `SAFEWATCH_DESIGN_AND_HOSTING.md` §4 — one Cloudflare Tunnel with
+> five `ingress` entries, not five separate tunnels. For how each service is actually kept running
+> (pm2, Docker Compose, `start.bat`) and for Tailscale-based remote administration of the host PC
+> itself (a separate concern from this tunnel), see `DEPLOYMENT.md` at the repo root.
 
 ---
 
 ## How It Works
 
 ```
-Internet  →  Cloudflare Edge  →  cloudflared (on your PC)  →  localhost:8000 (AI Server)
+Internet  →  Cloudflare Edge  →  cloudflared (on your PC)  →  localhost:8000/3000/3001/3002/8888
 ```
 
-Your PC runs the AI server. `cloudflared` opens an outbound connection to Cloudflare.
-Cloudflare forwards public traffic through that connection to your machine. Your router/firewall
-never needs to open a port.
+Your PC runs all five services. `cloudflared` opens one outbound connection to Cloudflare and
+routes each configured hostname to the matching local port. Cloudflare forwards public traffic
+through that connection to your machine. Your router/firewall never needs to open a port.
 
 ---
 
@@ -99,7 +106,9 @@ C:\Users\Shaloh\.cloudflared\a1b2c3d4-e5f6-7890-abcd-ef1234567890.json
 
 ### Step 5 — Configure the Tunnel
 
-Open `cloudflare/config.yml` (in this project) and fill in your values:
+Open `cloudflare/config.yml` (in this project) and fill in your values. The file already lists
+all five services as separate `ingress` entries — one tunnel, five hostnames
+(`SAFEWATCH_DESIGN_AND_HOSTING.md` §4.3):
 
 ```yaml
 tunnel: a1b2c3d4-e5f6-7890-abcd-ef1234567890    # ← your Tunnel ID
@@ -108,6 +117,14 @@ credentials-file: C:\Users\Shaloh\.cloudflared\a1b2c3d4-e5f6-7890-abcd-ef1234567
 ingress:
   - hostname: ai.your-domain.com          # ← your subdomain
     service: http://localhost:8000
+  - hostname: api.your-domain.com
+    service: http://localhost:3001
+  - hostname: admin.your-domain.com
+    service: http://localhost:3000
+  - hostname: teacher.your-domain.com
+    service: http://localhost:3002
+  - hostname: media.your-domain.com       # MediaMTX HLS/API — RTSP ingest is
+    service: http://localhost:8888        # separate, over Tailscale (§6.3)
   - service: http_status:404
 ```
 
@@ -119,54 +136,62 @@ copy "c:\Projects\Thesis\2026\SafeWatch\cloudflare\config.yml" "C:\Users\Shaloh\
 
 ---
 
-### Step 6 — Create the DNS Record
+### Step 6 — Create the DNS Records
 
-This tells Cloudflare to route `ai.your-domain.com` through your tunnel:
+This tells Cloudflare to route each hostname through your tunnel — one command per hostname:
 
 ```powershell
 cloudflared tunnel route dns safewatch ai.your-domain.com
+cloudflared tunnel route dns safewatch api.your-domain.com
+cloudflared tunnel route dns safewatch admin.your-domain.com
+cloudflared tunnel route dns safewatch teacher.your-domain.com
+cloudflared tunnel route dns safewatch media.your-domain.com
 ```
 
-Output: `Added CNAME ai.your-domain.com which will route to this tunnel`
+Each prints `Added CNAME <hostname> which will route to this tunnel`.
 
-You can verify it in the Cloudflare dashboard → DNS → you'll see a new CNAME record.
+You can verify it in the Cloudflare dashboard → DNS → you'll see five new CNAME records.
 
 ---
 
 ## Part 2 — Running Every Time
 
-You need two terminals running simultaneously.
-
-### Terminal 1 — Start the AI Server
+Bring up everything the tunnel proxies to *before* the tunnel itself, so no hostname briefly
+502s while its backend is still starting. Full detail (pm2 config, Docker Compose, autostart) is
+in `DEPLOYMENT.md` — this is the short version:
 
 ```powershell
-cd "c:\Projects\Thesis\2026\SafeWatch\server\AIserver"
+# 1. APIserver + Admin Console + Teacher Portal (pm2-managed)
+pm2 start ecosystem.config.js
+
+# 2. MediaMTX
+cd media-server
+docker compose up -d
+
+# 3. AI Server
+cd ..\server\AIserver
 start.bat
 ```
 
-Wait until you see:
+Wait until AIserver prints:
 ```
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://0.0.0.0:8000
 ```
 
-### Terminal 2 — Start the Tunnel
+### Last — Start the Tunnel
 
 ```powershell
 cloudflared tunnel run safewatch
 ```
 
-Wait until you see:
+Wait until you see one `Connection established` line per hostname:
 ```
 INF Connection established connIndex=0
 INF Connection established connIndex=1
 ```
 
-Your server is now live at:
-
-```
-https://ai.your-domain.com
-```
+All five services are now live at their hostnames (see the table at the bottom of this doc).
 
 ---
 
@@ -174,9 +199,14 @@ https://ai.your-domain.com
 
 ### Health check in browser
 
-Open: `https://ai.your-domain.com/health`
+Open each service's health/landing endpoint:
+- `https://ai.your-domain.com/health`
+- `https://api.your-domain.com/health`
+- `https://admin.your-domain.com/login`
+- `https://teacher.your-domain.com/login`
+- `https://media.your-domain.com/` (MediaMTX responds even with no active paths)
 
-Expected response:
+AIserver's `/health` response:
 ```json
 { "status": "healthy", "timestamp": 1234567890.0 }
 ```
@@ -256,14 +286,15 @@ This URL works immediately and is valid until you close the terminal.
 ### "No such tunnel" error
 Run `cloudflared tunnel list` to confirm the tunnel name, then re-run the route and run commands.
 
-### AI server not responding through the tunnel
-1. Confirm the AI server is running: open `http://localhost:8000/health` in your browser
-2. Check `config.yml` has `service: http://localhost:8000`
+### A service not responding through the tunnel
+1. Confirm that specific service is actually running locally (its own `localhost:<port>` URL —
+   see the port table below) — the tunnel can't proxy to something that isn't listening
+2. Check `config.yml` has the right `service:` line for that hostname
 3. Make sure the Tunnel ID in `config.yml` matches exactly what `cloudflared tunnel list` shows
 
 ### Domain not routing
-- DNS propagation can take up to 30 minutes after step 6
-- Check Cloudflare dashboard → DNS → verify the CNAME for `ai` points to your tunnel
+- DNS propagation can take up to 30 minutes after Step 6
+- Check Cloudflare dashboard → DNS → verify the CNAME for that subdomain points to your tunnel
 
 ### "model file not found" on startup
 ```powershell
@@ -278,10 +309,25 @@ copy "c:\Projects\Thesis\2026\SafeWatch\runs\train\safewatch_ppe_yolo26m\weights
 
 | File | Purpose |
 |------|---------|
-| `cloudflare/config.yml` | Tunnel routing config — edit with your Tunnel ID and domain |
-| `cloudflare/DIRECTIONS.md` | This file |
+| `cloudflare/config.yml` | Tunnel routing config — edit with your Tunnel ID and domain (gitignored — contains no secrets itself, but paired with a credentials file that does) |
+| `cloudflare/SETUP.md` | Condensed step-by-step setup |
+| `cloudflare/DIRECTIONS.md` | This file — the fuller walkthrough |
+| `DEPLOYMENT.md` | How each service is actually kept running (pm2/Docker Compose/`start.bat`) and Tailscale SSH for remote admin of the host PC |
 | `server/AIserver/start.bat` | Starts the FastAPI AI server on port 8000 |
 | `server/AIserver/.env.example` | Copy to `.env` and configure model path + device |
+| `media-server/docker-compose.yml` | MediaMTX (media server) container definition |
+
+---
+
+## Local Ports Behind Each Hostname
+
+| Hostname | Local port | Service |
+|----------|-----------|---------|
+| `ai.your-domain.com` | 8000 | AIserver (FastAPI) |
+| `api.your-domain.com` | 3001 | APIserver (Express + Socket.IO) |
+| `admin.your-domain.com` | 3000 | Admin Console (Next.js) |
+| `teacher.your-domain.com` | 3002 | Teacher Portal (Next.js) |
+| `media.your-domain.com` | 8888 | MediaMTX HLS/API (not RTSP ingest — see §6.3) |
 
 ---
 
@@ -289,8 +335,13 @@ copy "c:\Projects\Thesis\2026\SafeWatch\runs\train\safewatch_ppe_yolo26m\weights
 
 | URL | Method | Description |
 |-----|--------|-------------|
-| `https://ai.your-domain.com/` | GET | Service info |
-| `https://ai.your-domain.com/health` | GET | Health check |
-| `https://ai.your-domain.com/docs` | GET | Interactive API docs |
+| `https://ai.your-domain.com/` | GET | AIserver service info |
+| `https://ai.your-domain.com/health` | GET | AIserver health check |
+| `https://ai.your-domain.com/docs` | GET | AIserver interactive API docs |
 | `https://ai.your-domain.com/api/detect` | POST | PPE detection (image + camera_id) |
 | `https://ai.your-domain.com/api/stats` | GET | Model stats |
+| `https://api.your-domain.com/health` | GET | APIserver health check |
+| `https://api.your-domain.com/api/...` | — | APIserver REST + Socket.IO endpoints |
+| `https://admin.your-domain.com/` | GET | Admin Console |
+| `https://teacher.your-domain.com/` | GET | Teacher Portal |
+| `https://media.your-domain.com/<camera>/index.m3u8` | GET | Per-camera HLS stream |
