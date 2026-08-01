@@ -120,7 +120,19 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
         FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
     INDEX idx_schedule  (schedule_id),
     INDEX idx_student   (student_id),
-    INDEX idx_detected  (detected_at)
+    INDEX idx_detected  (detected_at),
+    -- Covers AIserver's get_last_attendance_gap_seconds (app/db.py) --
+    -- WHERE student_id = ? AND schedule_id = ? -- the hottest read path in
+    -- the system, run on every known-face detection. The single-column
+    -- idx_student/idx_schedule above still work but require scanning a
+    -- student's full attendance history across every schedule to find just
+    -- this one; MySQL's optimizer won't pick either at today's tiny test
+    -- data volume (a full table scan wins on a handful of rows), confirmed
+    -- correct at that scale via EXPLAIN, but this stops being true well
+    -- before a school year's worth of attendance rows accumulates
+    -- (SAFEWATCH_AUDIT_AND_MAINTENANCE.md §1.1, "N+1 or unindexed query
+    -- patterns as data volume grows").
+    INDEX idx_student_schedule (student_id, schedule_id)
 );
 
 -- ------------------------------------------------------------
@@ -175,5 +187,12 @@ CREATE TABLE IF NOT EXISTS unsupervised_alerts (
         FOREIGN KEY (camera_id)  REFERENCES cameras(id)  ON DELETE RESTRICT,
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL,
     INDEX idx_camera    (camera_id),
-    INDEX idx_detected  (detected_at)
+    INDEX idx_detected  (detected_at),
+    -- Same reasoning as attendance_logs.idx_student_schedule above --
+    -- covers get_last_unsupervised_alert_gap_seconds's WHERE camera_id = ?
+    -- AND student_id = ?. This table has no scoping mechanism bounding its
+    -- growth the way attendance_logs is bounded per schedule (that's the
+    -- open storage-retention gap in §1.1a), so the case for this index only
+    -- gets stronger over time, not weaker.
+    INDEX idx_camera_student (camera_id, student_id)
 );
