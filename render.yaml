@@ -1,6 +1,11 @@
 # SafeWatch — Render deployment (render.com)
 # Commit this file to the repo root then connect the repo in the Render dashboard.
 # https://render.com/docs/blueprint-spec
+#
+# SUPERSEDED (SAFEWATCH_DESIGN_AND_HOSTING.md §4): hosting moved to a dedicated host PC behind
+# Cloudflare Tunnel, with APIserver/Admin Console/Teacher Portal as pm2 processes and MediaMTX in
+# Docker Compose. See DEPLOYMENT.md at the repo root for the current setup. Kept here for
+# reference / as a fallback path, not actively used.
 
 services:
 
