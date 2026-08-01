@@ -12,7 +12,7 @@ function sign(user, role) {
 }
 
 // POST /api/auth/admin/login
-router.post('/admin/login', async (req, res) => {
+router.post('/admin/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const [user] = await query('SELECT * FROM admin_users WHERE email = ?', [email]);
@@ -20,12 +20,12 @@ router.post('/admin/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     res.json({ token: sign(user, 'admin'), user: { id: user.id, name: user.name, email: user.email } });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // POST /api/auth/teacher/login
-router.post('/teacher/login', async (req, res) => {
+router.post('/teacher/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const [user] = await query('SELECT * FROM teachers WHERE email = ?', [email]);
@@ -33,7 +33,7 @@ router.post('/teacher/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     res.json({ token: sign(user, 'teacher'), user: { id: user.id, name: user.name, email: user.email } });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

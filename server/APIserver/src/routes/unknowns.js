@@ -4,7 +4,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
 // GET /api/unknowns?status=pending — teacher sees pending unknowns
-router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const status = req.query.status || 'pending';
     const rows = await query(
@@ -17,13 +17,13 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
     );
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // POST /api/unknowns/:id/enroll
 // Teacher names the unknown → creates/updates student → triggers face enrollment on AIserver
-router.post('/:id/enroll', requireAuth(['teacher', 'admin']), async (req, res) => {
+router.post('/:id/enroll', requireAuth(['teacher', 'admin']), async (req, res, next) => {
   try {
     const { name, student_number, existing_student_id } = req.body;
 
@@ -72,12 +72,12 @@ router.post('/:id/enroll', requireAuth(['teacher', 'admin']), async (req, res) =
 
     res.json({ success: true, student_id: studentId });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // POST /api/unknowns/:id/dismiss
-router.post('/:id/dismiss', requireAuth(['teacher', 'admin']), async (req, res) => {
+router.post('/:id/dismiss', requireAuth(['teacher', 'admin']), async (req, res, next) => {
   try {
     await query(
       `UPDATE unknown_detections SET status = 'dismissed', reviewed_by = ?, reviewed_at = NOW() WHERE id = ?`,
@@ -85,7 +85,7 @@ router.post('/:id/dismiss', requireAuth(['teacher', 'admin']), async (req, res) 
     );
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

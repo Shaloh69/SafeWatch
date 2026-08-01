@@ -15,6 +15,7 @@ const teachersRoutes   = require('./routes/teachers');
 const internalRoutes   = require('./routes/internal');
 const alertsRoutes     = require('./routes/alerts');
 const recordingScheduler = require('./services/recordingScheduler');
+const { errorHandler } = require('./middleware/errorHandler');
 
 // ── Logger ────────────────────────────────────────────────────────────────
 const logger = winston.createLogger({
@@ -47,6 +48,12 @@ app.use('/api/internal',   internalRoutes);
 app.use('/api/alerts',     alertsRoutes);
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
+
+// Must be registered after every route -- Express only routes a call to a
+// 4-arg middleware here when a route calls next(err) (SAFEWATCH_AUDIT_AND_
+// MAINTENANCE.md §1.1: centralizes what unexpected-error responses actually
+// look like to the client, instead of each route hand-rolling its own).
+app.use(errorHandler);
 
 // ── Socket.IO ─────────────────────────────────────────────────────────────
 // Events emitted:

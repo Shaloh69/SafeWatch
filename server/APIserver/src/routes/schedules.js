@@ -3,7 +3,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
 // GET /api/schedules — admin sees all, teacher sees only their own
-router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     let sql = `
       SELECT sc.*, t.name AS teacher_name
@@ -20,23 +20,23 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
 
     res.json(await query(sql, params));
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // GET /api/schedules/:id
-router.get('/:id', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/:id', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const [row] = await query('SELECT * FROM schedules WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Schedule not found' });
     res.json(row);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // POST /api/schedules — admin only
-router.post('/', requireAuth(['admin']), async (req, res) => {
+router.post('/', requireAuth(['admin']), async (req, res, next) => {
   try {
     const { teacher_id, class_name, session_date, start_time, end_time, camera_ids } = req.body;
 
@@ -65,17 +65,17 @@ router.post('/', requireAuth(['admin']), async (req, res) => {
     );
     res.status(201).json({ id: result.insertId });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // DELETE /api/schedules/:id — admin only
-router.delete('/:id', requireAuth(['admin']), async (req, res) => {
+router.delete('/:id', requireAuth(['admin']), async (req, res, next) => {
   try {
     await query('DELETE FROM schedules WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

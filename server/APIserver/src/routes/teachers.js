@@ -4,17 +4,17 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
 // GET /api/teachers
-router.get('/', requireAuth(['admin']), async (_req, res) => {
+router.get('/', requireAuth(['admin']), async (_req, res, next) => {
   try {
     const rows = await query('SELECT id, name, email, created_at FROM teachers ORDER BY name');
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // POST /api/teachers
-router.post('/', requireAuth(['admin']), async (req, res) => {
+router.post('/', requireAuth(['admin']), async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
     if (!name || !email || !password)
@@ -28,17 +28,17 @@ router.post('/', requireAuth(['admin']), async (req, res) => {
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY')
       return res.status(409).json({ error: 'Email already exists' });
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // DELETE /api/teachers/:id
-router.delete('/:id', requireAuth(['admin']), async (req, res) => {
+router.delete('/:id', requireAuth(['admin']), async (req, res, next) => {
   try {
     await query('DELETE FROM teachers WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

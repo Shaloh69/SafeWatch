@@ -3,15 +3,15 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const mediamtx = require('../services/mediamtx');
 
-router.get('/', requireAuth(['admin', 'teacher']), async (_req, res) => {
+router.get('/', requireAuth(['admin', 'teacher']), async (_req, res, next) => {
   try {
     res.json(await query('SELECT * FROM cameras ORDER BY name'));
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
-router.post('/', requireAuth(['admin']), async (req, res) => {
+router.post('/', requireAuth(['admin']), async (req, res, next) => {
   try {
     const { name, location, stream_url } = req.body;
     const result = await query(
@@ -24,20 +24,20 @@ router.post('/', requireAuth(['admin']), async (req, res) => {
     await mediamtx.addPath(result.insertId);
     res.status(201).json({ id: result.insertId });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
-router.put('/:id/status', requireAuth(['admin']), async (req, res) => {
+router.put('/:id/status', requireAuth(['admin']), async (req, res, next) => {
   try {
     await query('UPDATE cameras SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
-router.delete('/:id', requireAuth(['admin']), async (req, res) => {
+router.delete('/:id', requireAuth(['admin']), async (req, res, next) => {
   try {
     await query('DELETE FROM cameras WHERE id = ?', [req.params.id]);
     await mediamtx.removePath(req.params.id);
@@ -52,7 +52,7 @@ router.delete('/:id', requireAuth(['admin']), async (req, res) => {
              + 'Disable it instead via PUT /api/cameras/:id/status.',
       });
     }
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

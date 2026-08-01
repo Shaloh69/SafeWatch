@@ -6,7 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 // covering them (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8). Previously these
 // were silently dropped; now recorded in unsupervised_alerts and reachable
 // here so an admin/teacher can actually see them, not just the DB.
-router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const rows = await query(
       `SELECT ua.*, c.name AS camera_name, s.name AS student_name
@@ -17,7 +17,7 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
     );
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

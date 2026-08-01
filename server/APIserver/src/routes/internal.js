@@ -20,7 +20,7 @@ function requireInternalKey(req, res, next) {
 // APIserver's Socket.IO. AIserver has no Socket.IO of its own (Documentation.md
 // §4.2); after it commits an unknown-detection or attendance row, it calls this
 // route so req.io.emit(...) reaches connected dashboards in real time.
-router.post('/events', requireInternalKey, async (req, res) => {
+router.post('/events', requireInternalKey, async (req, res, next) => {
   try {
     const { event, payload } = req.body || {};
     if (!ALLOWED_EVENTS.has(event)) {
@@ -37,7 +37,7 @@ router.post('/events', requireInternalKey, async (req, res) => {
     req.io.emit(event, emitPayload);
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 

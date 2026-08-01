@@ -4,7 +4,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
 // GET /api/attendance?schedule_id=&camera_id=&student_id=
-router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const { schedule_id, camera_id, student_id } = req.query;
 
@@ -31,12 +31,12 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res) => {
     const rows = await query(sql, params);
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // GET /api/attendance/export?schedule_id= — CSV download
-router.get('/export', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/export', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const { schedule_id } = req.query;
     if (!schedule_id) return res.status(400).json({ error: 'schedule_id required' });
@@ -66,12 +66,12 @@ router.get('/export', requireAuth(['admin', 'teacher']), async (req, res) => {
     res.header('Content-Disposition', `attachment; filename="attendance_schedule_${schedule_id}.csv"`);
     res.send(csv);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
 // GET /api/attendance/summary/:schedule_id — present/absent counts
-router.get('/summary/:schedule_id', requireAuth(['admin', 'teacher']), async (req, res) => {
+router.get('/summary/:schedule_id', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const rows = await query(
       `SELECT s.id, s.name, s.student_number,
@@ -87,7 +87,7 @@ router.get('/summary/:schedule_id', requireAuth(['admin', 'teacher']), async (re
     );
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    next(e);
   }
 });
 
