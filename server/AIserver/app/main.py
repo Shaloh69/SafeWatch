@@ -219,8 +219,12 @@ async def detect_ppe(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        # Full detail logged server-side; the client only gets a generic
+        # message (SAFEWATCH_AUDIT_AND_MAINTENANCE.md §1.1 -- same reasoning
+        # as APIserver's centralized error handler: don't leak internal
+        # exception text to callers).
         logger.error(f"PPE detection error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ── Full frame processing — PPE + Face + Attendance ─────────────────────────
@@ -392,7 +396,7 @@ async def process_frame(
 
     except Exception as e:
         logger.error(f"Frame processing error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ── Face enrollment ──────────────────────────────────────────────────────────
@@ -443,7 +447,7 @@ async def enroll_face(
         raise
     except Exception as e:
         logger.error(f"Enrollment error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @app.post("/api/faces/refresh-cache")
