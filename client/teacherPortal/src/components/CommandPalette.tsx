@@ -1,0 +1,71 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Command } from 'cmdk';
+
+const PAGES = [
+  { label: 'Dashboard',     href: '/dashboard' },
+  { label: 'My Schedule',   href: '/schedule' },
+  { label: 'Students',      href: '/students' },
+  { label: 'Unknowns',      href: '/unknowns' },
+  { label: 'Attendance',    href: '/attendance' },
+  { label: 'Live Cameras',  href: '/live-cameras' },
+];
+
+// Cmd+K (Mac) / Ctrl+K (Windows/Linux) quick navigation — same pattern as
+// Admin Console's, see that app's CommandPalette.tsx for the fuller comment
+// on why this is built on cmdk directly rather than through shadcn's CLI.
+export default function CommandPalette() {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setOpen(o => !o);
+      }
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('keydown', down);
+    return () => document.removeEventListener('keydown', down);
+  }, []);
+
+  function go(href: string) {
+    setOpen(false);
+    router.push(href);
+  }
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 bg-black/60" onClick={() => setOpen(false)}>
+      <div onClick={e => e.stopPropagation()} className="w-full max-w-lg">
+        <Command
+          label="Command Menu"
+          className="bg-canvas-raised border border-canvas-border rounded-xl shadow-2xl overflow-hidden"
+        >
+          <Command.Input
+            autoFocus
+            placeholder="Jump to a page…"
+            className="w-full bg-transparent px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted outline-none border-b border-canvas-border"
+          />
+          <Command.List className="max-h-80 overflow-y-auto p-2">
+            <Command.Empty className="px-3 py-6 text-center text-sm text-foreground-muted">
+              No pages match.
+            </Command.Empty>
+            {PAGES.map(p => (
+              <Command.Item
+                key={p.href}
+                onSelect={() => go(p.href)}
+                className="px-3 py-2 rounded-lg text-sm text-foreground cursor-pointer data-[selected=true]:bg-accent-500/20 data-[selected=true]:text-accent-300"
+              >
+                {p.label}
+              </Command.Item>
+            ))}
+          </Command.List>
+        </Command>
+      </div>
+    </div>
+  );
+}
