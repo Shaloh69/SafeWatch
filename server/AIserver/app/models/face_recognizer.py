@@ -44,6 +44,11 @@ class FaceRecognizer:
         results = []
         for face in faces:
             x1, y1, x2, y2 = face.bbox.astype(int)
+            # buffalo_l already estimates head pose directly (no separate
+            # model/derivation needed) -- [pitch, yaw, roll] in degrees.
+            # Used by app.tracking's tracklet frame-scoring (C1a: "how close
+            # to frontal the estimated head pose is").
+            pose = face.get("pose")
             results.append({
                 "embedding": face.normed_embedding.tolist(),   # 512-dim, already L2-normalised
                 "bbox": {
@@ -53,6 +58,11 @@ class FaceRecognizer:
                     "height": int(y2 - y1),
                 },
                 "confidence": float(face.det_score),
+                "pose": {
+                    "pitch": float(pose[0]),
+                    "yaw": float(pose[1]),
+                    "roll": float(pose[2]),
+                } if pose is not None else None,
             })
 
         return results

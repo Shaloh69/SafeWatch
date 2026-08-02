@@ -17,6 +17,7 @@ import numpy as np
 from app.models.ppe_detector import PPEDetector
 from app.models.face_recognizer import FaceRecognizer, SIMILARITY_THRESHOLD
 from app import db, storage, quality
+from app.tracklet import TrackletManager
 
 ENROLLMENT_ANGLES = ["front", "down", "left", "right", "no_glasses"]
 
@@ -73,6 +74,13 @@ _face_recognizer: Optional[FaceRecognizer] = None
 
 # In-memory cache of all face embeddings — refreshed on enrollment
 _embeddings_cache: list[dict] = []
+
+# SAFEWATCH_MODEL_TRAINING.md C1a: one SORT tracker + tracklet buffer per
+# camera, process-lifetime (same pattern as _embeddings_cache) -- a
+# walking student's detections across consecutive frames get grouped into
+# one tracklet, with ONE recognition decision made from the best-scoring
+# frame once their tracklet ends, instead of judging every frame alone.
+_tracklet_manager = TrackletManager()
 
 # A known face re-detected within this many seconds of their last attendance_logs
 # row (same student+schedule) is treated as the same sighting, not a new one — a
@@ -243,11 +251,21 @@ async def process_frame(
 ):
     """
     Full pipeline for a camera frame:
-      1. PPE detection (YOLO26m)
-      2. Face detection + recognition (InsightFace)
-      3. For each face:
-           - Known  → return student_id + PPE status → caller logs attendance
-           - Unknown → upload clip to Supabase → save unknown_detection → flag teacher
+      1. PPE detection (YOLO26m) — runs on this frame directly, always.
+      2. Face detection (InsightFace) — every detected face feeds a
+         per-camera SORT tracker (app.tracklet, C1a); identification is
+         NOT run per-frame here.
+      3. For each tracklet that just finished this call (someone's visit
+         just concluded): identify once from that tracklet's best-scoring
+         frame, then log attendance / flag an unsupervised violation using
+         that same frame's PPE result.
+           - Known  → attendance logged (if a schedule covers this camera)
+           - Unknown → clip uploaded, unknown_detection saved, teacher flagged
+
+    Note this means the response's known_faces/unknown_faces reflect
+    whichever tracklets resolved on THIS call, not every face currently
+    visible in this frame — most calls, no one's tracklet has just ended,
+    so both lists are often empty even while people are on screen.
     """
     try:
         start = time.time()
@@ -258,42 +276,75 @@ async def process_frame(
             get_ppe_detector().detect, image_bytes, confidence_threshold
         )
 
-        # 2 — Faces
+        # 2 — Faces. SAFEWATCH_MODEL_TRAINING.md C1a: detections feed a
+        # per-camera SORT tracker (app.tracklet.TrackletManager) instead of
+        # being identified immediately -- a walking student's detections
+        # across consecutive frames group into one tracklet, and a SINGLE
+        # identification decision gets made from that tracklet's best-
+        # scoring frame once their visit ends (they leave frame, or
+        # tracking loses them), not once per raw frame.
         face_recognizer = get_face_recognizer()
         faces = await run_in_threadpool(face_recognizer.extract_faces, image_bytes)
+
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        image_array = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+        finalized_tracklets = _tracklet_manager.update(
+            camera_id,
+            [
+                {
+                    "bbox": face["bbox"],
+                    "embedding": face["embedding"],
+                    "confidence": face["confidence"],
+                    "pose": face["pose"],
+                    "image_bgr": image_array,
+                    "image_bytes": image_bytes,
+                    "ppe_status": ppe_result["compliance_status"],
+                    "violations": ppe_result["violations"],
+                }
+                for face in faces
+            ],
+            now=time.time(),
+        )
 
         known = []
         unknowns = []
 
-        for face in faces:
-            match = face_recognizer.identify(face["embedding"], _embeddings_cache)
+        # 3 — For each tracklet that just finished this call (a visit just
+        # concluded), identify once and log attendance / flag an
+        # unsupervised violation using THAT tracklet's best-quality frame
+        # (embedding, PPE status, and image all come from the same frame --
+        # not the current call's frame, which may not even contain this
+        # person anymore by the time their tracklet resolves).
+        active_schedule = None
+        if os.getenv("DB_HOST"):
+            active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id, schedule_id)
+
+        for tracklet in finalized_tracklets:
+            match = face_recognizer.identify(tracklet.best_embedding, _embeddings_cache)
+            student_id = match["student_id"] if match else None
+
             if match:
-                known.append({
-                    "student_id": match["student_id"],
-                    "distance": match["distance"],
-                    "bbox": face["bbox"],
-                    "face_confidence": face["confidence"],
-                })
+                known.append({"student_id": student_id, "distance": match["distance"]})
             else:
                 existing_unknown_id = None
                 if os.getenv("DB_HOST"):
                     pending = await run_in_threadpool(db.get_pending_unknown_embeddings)
-                    existing_unknown_id = find_matching_pending_unknown(face["embedding"], pending)
+                    existing_unknown_id = find_matching_pending_unknown(tracklet.best_embedding, pending)
 
                 if existing_unknown_id is not None:
                     # Same not-yet-named face already queued for review — don't
-                    # re-upload a clip or add a duplicate row for every frame
-                    # they're still in view.
+                    # re-upload a clip or add a duplicate row for the same visit.
                     unknown_id = existing_unknown_id
                     clip_url = None
                 else:
                     clip_url = await run_in_threadpool(
-                        storage.upload_unknown_clip, image_bytes, camera_id
+                        storage.upload_unknown_clip, tracklet.best_image_bytes, camera_id
                     )
                     if os.getenv("DB_HOST"):
                         unknown_id = await run_in_threadpool(
                             db.create_unknown_detection,
-                            camera_id, schedule_id, clip_url, face["embedding"],
+                            camera_id, schedule_id, clip_url, tracklet.best_embedding,
                         )
                         await notify_apiserver("unknown:detected", {
                             "unknown_detection_id": unknown_id,
@@ -307,81 +358,101 @@ async def process_frame(
                 unknowns.append({
                     "unknown_detection_id": unknown_id,
                     "clip_url": clip_url,
-                    "bbox": face["bbox"],
-                    "face_confidence": face["confidence"],
+                    "face_confidence": tracklet.best_quality_score,
                 })
 
-        # 3 — Log attendance for known faces, or flag a non-compliant sighting
-        # that isn't covered by any active schedule at all.
-        if os.getenv("DB_HOST"):
-            active_schedule = await run_in_threadpool(db.get_active_schedule, camera_id, schedule_id)
-            if active_schedule:
-                for person in known:
-                    gap_seconds = await run_in_threadpool(
-                        db.get_last_attendance_gap_seconds,
-                        person["student_id"], active_schedule["id"],
-                    )
-                    if gap_seconds is not None and gap_seconds < RE_ENTRY_GAP_SECONDS:
-                        continue  # same sighting as their last logged row — not a new one
+            if not os.getenv("DB_HOST"):
+                continue
 
-                    thumb_url = await run_in_threadpool(
-                        storage.upload_attendance_thumbnail,
-                        image_bytes, person["student_id"], camera_id,
-                    )
-                    attendance_id = await run_in_threadpool(
-                        db.log_attendance,
-                        person["student_id"],
-                        active_schedule["id"],
-                        camera_id,
-                        "re-entry" if gap_seconds is not None else "entry",
-                        ppe_result["compliance_status"],
-                        ppe_result["violations"],
-                        thumb_url,
-                    )
-                    await notify_apiserver("attendance:marked", {
-                        "attendance_log_id": attendance_id,
-                        "student_id": person["student_id"],
-                        "schedule_id": active_schedule["id"],
-                        "camera_id": camera_id,
-                        "ppe_status": ppe_result["compliance_status"],
-                        "violations": ppe_result["violations"],
-                    })
-            elif ppe_result["compliance_status"] == "NON_COMPLIANT":
+            if active_schedule and student_id is not None:
+                gap_seconds = await run_in_threadpool(
+                    db.get_last_attendance_gap_seconds, student_id, active_schedule["id"],
+                )
+                if gap_seconds is not None and gap_seconds < RE_ENTRY_GAP_SECONDS:
+                    continue  # same sighting as their last logged row — not a new one
+
+                thumb_url = await run_in_threadpool(
+                    storage.upload_attendance_thumbnail,
+                    tracklet.best_image_bytes, student_id, camera_id,
+                )
+                attendance_id = await run_in_threadpool(
+                    db.log_attendance,
+                    student_id,
+                    active_schedule["id"],
+                    camera_id,
+                    "re-entry" if gap_seconds is not None else "entry",
+                    tracklet.best_ppe_status,
+                    tracklet.best_violations,
+                    thumb_url,
+                )
+                await notify_apiserver("attendance:marked", {
+                    "attendance_log_id": attendance_id,
+                    "student_id": student_id,
+                    "schedule_id": active_schedule["id"],
+                    "camera_id": camera_id,
+                    "ppe_status": tracklet.best_ppe_status,
+                    "violations": tracklet.best_violations,
+                })
+            elif not active_schedule and tracklet.best_ppe_status == "NON_COMPLIANT":
                 # Policy (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8): someone
                 # non-compliant with no supervising session running is a
                 # *more* important safety signal than one during a scheduled
                 # session, not a less important one — record and flag it
                 # rather than silently dropping it because there's no
                 # schedule to attach it to.
-                alert_targets = known if known else [{"student_id": None}]
-                for person in alert_targets:
-                    gap_seconds = await run_in_threadpool(
-                        db.get_last_unsupervised_alert_gap_seconds,
-                        camera_id, person["student_id"],
-                    )
-                    if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
-                        continue  # same ongoing sighting, not a new alert
+                gap_seconds = await run_in_threadpool(
+                    db.get_last_unsupervised_alert_gap_seconds, camera_id, student_id,
+                )
+                if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
+                    continue  # same ongoing sighting, not a new alert
 
-                    thumb_url = await run_in_threadpool(
-                        storage.upload_attendance_thumbnail,
-                        image_bytes, person["student_id"] or 0, camera_id,
-                    )
-                    alert_id = await run_in_threadpool(
-                        db.create_unsupervised_alert,
-                        camera_id,
-                        person["student_id"],
-                        ppe_result["compliance_status"],
-                        ppe_result["violations"],
-                        thumb_url,
-                    )
-                    await notify_apiserver("safety:unsupervised_alert", {
-                        "alert_id": alert_id,
-                        "camera_id": camera_id,
-                        "student_id": person["student_id"],
-                        "ppe_status": ppe_result["compliance_status"],
-                        "violations": ppe_result["violations"],
-                        "detected_at": time.time(),
-                    })
+                thumb_url = await run_in_threadpool(
+                    storage.upload_attendance_thumbnail,
+                    tracklet.best_image_bytes, student_id or 0, camera_id,
+                )
+                alert_id = await run_in_threadpool(
+                    db.create_unsupervised_alert,
+                    camera_id,
+                    student_id,
+                    tracklet.best_ppe_status,
+                    tracklet.best_violations,
+                    thumb_url,
+                )
+                await notify_apiserver("safety:unsupervised_alert", {
+                    "alert_id": alert_id,
+                    "camera_id": camera_id,
+                    "student_id": student_id,
+                    "ppe_status": tracklet.best_ppe_status,
+                    "violations": tracklet.best_violations,
+                    "detected_at": time.time(),
+                })
+
+        # A NON_COMPLIANT frame with literally no face detected at all (body
+        # visible, face isn't) has no tracklet to wait on -- handled
+        # immediately per-frame, same as before tracklets existed, since
+        # there's nothing to track and waiting would just lose the signal.
+        if (os.getenv("DB_HOST") and not faces and not active_schedule
+                and ppe_result["compliance_status"] == "NON_COMPLIANT"):
+            gap_seconds = await run_in_threadpool(
+                db.get_last_unsupervised_alert_gap_seconds, camera_id, None,
+            )
+            if gap_seconds is None or gap_seconds >= UNSUPERVISED_ALERT_GAP_SECONDS:
+                thumb_url = await run_in_threadpool(
+                    storage.upload_attendance_thumbnail, image_bytes, 0, camera_id,
+                )
+                alert_id = await run_in_threadpool(
+                    db.create_unsupervised_alert,
+                    camera_id, None,
+                    ppe_result["compliance_status"], ppe_result["violations"], thumb_url,
+                )
+                await notify_apiserver("safety:unsupervised_alert", {
+                    "alert_id": alert_id,
+                    "camera_id": camera_id,
+                    "student_id": None,
+                    "ppe_status": ppe_result["compliance_status"],
+                    "violations": ppe_result["violations"],
+                    "detected_at": time.time(),
+                })
 
         processing_ms = round((time.time() - start) * 1000, 2)
         logger.info(
