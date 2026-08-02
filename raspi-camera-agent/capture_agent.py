@@ -31,6 +31,29 @@ AI_SERVER_URL = os.environ["AI_SERVER_URL"].rstrip("/")
 INTERNAL_API_KEY = os.environ["INTERNAL_API_KEY"]
 FRAME_INTERVAL_SECONDS = float(os.environ.get("FRAME_INTERVAL_SECONDS", "2"))
 
+# SAFEWATCH_MODEL_TRAINING.md C1a: "Sample adaptively, not on a flat
+# interval. A brief walk-by can be entirely missed by a fixed 1-2s sampling
+# interval tuned for someone sitting in view. Consider a short burst of
+# faster sampling when motion/a person is first detected, dropping back to
+# the steady rate once the room settles." Frames are still read (cheap,
+# local) at MOTION_CHECK_INTERVAL_SECONDS regardless of mode -- only the
+# POST-to-AIserver cadence changes, so a walk-by between what would've been
+# two steady-rate ticks still gets caught. All config values, not hardcoded,
+# per §0's "the Pi does no PPE/face processing" -- motion detection here is
+# a cheap grayscale-diff check, not a model.
+MOTION_CHECK_INTERVAL_SECONDS = float(os.environ.get("MOTION_CHECK_INTERVAL_SECONDS", "0.5"))
+BURST_INTERVAL_SECONDS = float(os.environ.get("BURST_INTERVAL_SECONDS", "0.5"))
+BURST_DURATION_SECONDS = float(os.environ.get("BURST_DURATION_SECONDS", "10.0"))
+# Mean absolute grayscale pixel difference (0-255) between consecutive
+# frames (downsized before comparing, so this threshold is resolution-
+# independent) above which a frame counts as "motion" -- start here and
+# tune against the real camera's actual noise floor (lighting flicker,
+# sensor grain) once deployed, same "verify against real footage, don't
+# just trust a starting number" discipline as everything else in
+# SAFEWATCH_DETECTION_RELIABILITY.md.
+MOTION_THRESHOLD = float(os.environ.get("MOTION_THRESHOLD", "25.0"))
+MOTION_DIFF_SIZE = (320, 180)  # downsized before diffing -- detection doesn't need full resolution
+
 # Hard wall-clock cap on a single frame read, independent of whatever
 # OpenCV/FFmpeg-level read-timeout properties the installed build does or
 # doesn't honor (support for CAP_PROP_READ_TIMEOUT_MSEC is inconsistent
@@ -76,6 +99,22 @@ def read_frame_with_timeout(cap: cv2.VideoCapture):
         return False, None
 
 
+def motion_score(prev_gray, curr_gray) -> float:
+    """Mean absolute pixel difference between two downsized grayscale
+    frames -- cheap enough to run every read on a Pi (no background-model
+    state to maintain, unlike e.g. cv2's MOG2 subtractor, which would be
+    more accurate but is unnecessary complexity for a coarse "did anything
+    change" signal feeding a sampling-rate decision, not a detection)."""
+    diff = cv2.absdiff(prev_gray, curr_gray)
+    return float(diff.mean())
+
+
+def to_diff_gray(frame):
+    small = cv2.resize(frame, MOTION_DIFF_SIZE)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    return cv2.GaussianBlur(gray, (5, 5), 0)
+
+
 def post_frame(frame_bytes: bytes) -> None:
     try:
         resp = requests.post(
@@ -102,21 +141,27 @@ def post_frame(frame_bytes: bytes) -> None:
 
 def main() -> None:
     logger.info(
-        "starting — rtsp=%s interval=%.1fs ai_server=%s",
-        redact_rtsp_url(RTSP_URL), FRAME_INTERVAL_SECONDS, AI_SERVER_URL,
+        "starting — rtsp=%s steady_interval=%.1fs burst_interval=%.1fs "
+        "burst_duration=%.1fs motion_check=%.1fs ai_server=%s",
+        redact_rtsp_url(RTSP_URL), FRAME_INTERVAL_SECONDS, BURST_INTERVAL_SECONDS,
+        BURST_DURATION_SECONDS, MOTION_CHECK_INTERVAL_SECONDS, AI_SERVER_URL,
     )
 
     cap = None
     backoff = RECONNECT_BACKOFF_START
+    prev_gray = None
+    burst_until = 0.0   # time.monotonic() value; "in burst mode" while now < this
+    next_post_at = 0.0  # post immediately on the first read
 
     def reconnect():
-        nonlocal cap, backoff
+        nonlocal cap, backoff, prev_gray
         if cap is not None:
             cap.release()
         logger.warning("(re)connecting to RTSP stream in %.1fs", backoff)
         time.sleep(backoff)
         cap = open_capture()
         backoff = min(backoff * 2, RECONNECT_BACKOFF_MAX)
+        prev_gray = None  # a frame from before the reconnect isn't comparable to one after
 
     reconnect()
 
@@ -136,14 +181,33 @@ def main() -> None:
 
         backoff = RECONNECT_BACKOFF_START  # reset after a clean read
 
-        ok_encode, buf = cv2.imencode(".jpg", frame)
-        if ok_encode:
-            post_frame(buf.tobytes())
-        else:
-            logger.warning("failed to JPEG-encode frame — skipping this sample")
+        gray = to_diff_gray(frame)
+        if prev_gray is not None and motion_score(prev_gray, gray) > MOTION_THRESHOLD:
+            was_bursting = loop_start < burst_until
+            burst_until = loop_start + BURST_DURATION_SECONDS
+            if not was_bursting:
+                logger.info(
+                    "motion detected — bursting at %.1fs interval for %.0fs",
+                    BURST_INTERVAL_SECONDS, BURST_DURATION_SECONDS,
+                )
+                # Capture the moment motion is first noticed rather than
+                # waiting for whatever steady-rate tick happened to be next
+                # — that's the exact gap this feature exists to close.
+                next_post_at = loop_start
+        prev_gray = gray
+
+        now = time.monotonic()
+        if now >= next_post_at:
+            ok_encode, buf = cv2.imencode(".jpg", frame)
+            if ok_encode:
+                post_frame(buf.tobytes())
+            else:
+                logger.warning("failed to JPEG-encode frame — skipping this sample")
+            interval = BURST_INTERVAL_SECONDS if now < burst_until else FRAME_INTERVAL_SECONDS
+            next_post_at = now + interval
 
         elapsed = time.monotonic() - loop_start
-        time.sleep(max(0.0, FRAME_INTERVAL_SECONDS - elapsed))
+        time.sleep(max(0.0, MOTION_CHECK_INTERVAL_SECONDS - elapsed))
 
 
 if __name__ == "__main__":
