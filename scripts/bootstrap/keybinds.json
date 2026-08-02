@@ -13,6 +13,7 @@
     "0": "boots_improper"
   },
   "uncertain_key": "u",
+  "false_positive_key": "f",
   "undo_key": "<Control-z>",
   "delete_key": "<Delete>",
   "prev_key": "<Left>",
@@ -29,6 +30,7 @@
     "suit_improper": "#ef4444",
     "boots_proper": "#22c55e",
     "boots_improper": "#ef4444",
-    "uncertain": "#f59e0b"
+    "uncertain": "#f59e0b",
+    "false_positive": "#a855f7"
   }
 }

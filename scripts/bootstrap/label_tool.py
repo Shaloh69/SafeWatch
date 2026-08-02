@@ -28,6 +28,20 @@ The .txt itself still contains every box (nothing is silently dropped from
 disk); it's the training-set-building step's job to skip whatever this
 sidecar marks as excluded, not this tool's.
 
+False positives (SAFEWATCH_DETECTION_RELIABILITY.md Fix 4): a separate
+action from delete, bound to `false_positive_key` (default 'f'). Deleting a
+wrong box silently discards the information that THIS specific thing, in
+THIS specific spot, was wrongly flagged -- marking it false-positive instead
+keeps the box (drawn with an "X" marker + dotted outline) and persists its
+geometry + whatever class it was wrongly guessed/labeled as into the SAME
+uncertain.json sidecar, under a `false_positives` list. These boxes are
+never written to the .txt as a real training label (they're not a real
+object), but the sidecar keeps them as labeled hard negatives -- the
+information "the model/labeler thought X was here and was wrong" survives
+for the next training round instead of vanishing, per Fix 4's "harvest
+recurring false positives" loop (folded into A2 step 6's existing iterate
+step, not a separate process).
+
 Bootstrap-model auto-label class assignment: a presence-only bootstrap model
 (scripts/bootstrap/train_bootstrap.py) only ever outputs one of the five
 BOOTSTRAP_CLASSES (helmet/eyeshield/vest/suit/boots -- no proper/improper
@@ -89,6 +103,12 @@ class Box:
     class_name: Optional[str]  # None = drawn but not yet assigned a class
     uncertain: bool = False
     is_draft_guess: bool = False  # true only for un-reviewed bootstrap auto-label boxes
+    # Fix 4: a confirmed-wrong detection at this exact location -- kept (not
+    # deleted) as a labeled hard negative. class_name, if any, records what
+    # it was wrongly guessed/labeled as, for record; never written to the
+    # .txt as a real training label. Mutually exclusive with `uncertain` --
+    # "confirmed wrong" and "not sure" are contradictory judgments.
+    is_false_positive: bool = False
 
     def to_pixels(self, img_w: int, img_h: int) -> tuple[int, int, int, int]:
         x1 = (self.cx - self.w / 2) * img_w
@@ -98,7 +118,8 @@ class Box:
         return int(x1), int(y1), int(x2), int(y2)
 
     @classmethod
-    def from_pixels(cls, x1, y1, x2, y2, img_w, img_h, class_name=None, uncertain=False, is_draft_guess=False):
+    def from_pixels(cls, x1, y1, x2, y2, img_w, img_h, class_name=None, uncertain=False,
+                     is_draft_guess=False, is_false_positive=False):
         x1, x2 = sorted((x1, x2))
         y1, y2 = sorted((y1, y2))
         return cls(
@@ -109,6 +130,7 @@ class Box:
             class_name=class_name,
             uncertain=uncertain,
             is_draft_guess=is_draft_guess,
+            is_false_positive=is_false_positive,
         )
 
 
@@ -209,10 +231,12 @@ class LabelStore:
         if txt_path.exists():
             uncertain_indices = set()
             image_uncertain = False
+            false_positives = []
             if sidecar_path.exists():
                 sidecar = json.loads(sidecar_path.read_text())
                 uncertain_indices = set(sidecar.get("box_indices", []))
                 image_uncertain = sidecar.get("image_uncertain", False)
+                false_positives = sidecar.get("false_positives", [])
 
             for i, line in enumerate(txt_path.read_text().strip().splitlines()):
                 if not line.strip():
@@ -225,6 +249,17 @@ class LabelStore:
                     class_name=self.index_to_class.get(cls_id),
                     uncertain=i in uncertain_indices,
                 ))
+
+            # False-positive boxes never made it into the .txt (they're not
+            # a real training label) -- reconstruct them from the sidecar so
+            # they still display, and can still be un-marked, next session.
+            for fp in false_positives:
+                boxes.append(Box(
+                    cx=fp["cx"], cy=fp["cy"], w=fp["w"], h=fp["h"],
+                    class_name=fp.get("guessed_class"),
+                    is_false_positive=True,
+                ))
+
             return ImageAnnotation(boxes=boxes, image_uncertain=image_uncertain)
 
         return ImageAnnotation(boxes=[])
@@ -236,20 +271,33 @@ class LabelStore:
 
         lines = []
         uncertain_indices = []
-        for i, box in enumerate(annotation.boxes):
+        false_positives = []
+        for box in annotation.boxes:
+            if box.is_false_positive:
+                # Fix 4: never written to the .txt as a real label -- kept
+                # in the sidecar as a labeled hard negative instead.
+                false_positives.append({
+                    "cx": box.cx, "cy": box.cy, "w": box.w, "h": box.h,
+                    "guessed_class": box.class_name,
+                })
+                continue
             if box.class_name is None:
                 continue  # drawn but never assigned a class -- not saveable yet
             cls_id = self.class_to_index[box.class_name]
+            # index into `lines`, matching what's actually about to be
+            # written -- box_indices must line up with .txt line numbers.
+            uncertain_indices_this_box = len(lines)
             lines.append(f"{cls_id} {box.cx:.6f} {box.cy:.6f} {box.w:.6f} {box.h:.6f}")
             if box.uncertain:
-                uncertain_indices.append(i)
+                uncertain_indices.append(uncertain_indices_this_box)
 
         txt_path.write_text("\n".join(lines))
 
-        if uncertain_indices or annotation.image_uncertain:
+        if uncertain_indices or annotation.image_uncertain or false_positives:
             sidecar_path.write_text(json.dumps({
                 "image_uncertain": annotation.image_uncertain,
                 "box_indices": uncertain_indices,
+                "false_positives": false_positives,
             }))
         elif sidecar_path.exists():
             sidecar_path.unlink()
@@ -299,7 +347,9 @@ class LabelToolApp:
         self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
 
         legend = " | ".join(f"{k}:{v}" for k, v in self.config["classes"].items())
-        legend += f" | {self.config['uncertain_key'].upper()}:uncertain | Ctrl+Z:undo | Del:delete | ←/→:nav | Ctrl+R:re-run"
+        legend += (f" | {self.config['uncertain_key'].upper()}:uncertain"
+                   f" | {self.config['false_positive_key'].upper()}:false-positive"
+                   f" | Ctrl+Z:undo | Del:delete | ←/→:nav | Ctrl+R:re-run")
         self.legend_bar = tk.Label(self.root, text=legend, anchor="w",
                                     font=("Consolas", 9), bg="#0a0a0a", fg="#999", wraplength=1200)
         self.legend_bar.pack(side=tk.BOTTOM, fill=tk.X)
@@ -312,6 +362,7 @@ class LabelToolApp:
         for key in self.config["classes"]:
             self.root.bind(key, self.on_class_key)
         self.root.bind(self.config["uncertain_key"], self.on_uncertain_key)
+        self.root.bind(self.config["false_positive_key"], self.on_false_positive_key)
         self.root.bind(self.config["undo_key"], self.on_undo)
         self.root.bind(self.config["delete_key"], self.on_delete)
         self.root.bind(self.config["prev_key"], lambda e: self.navigate(-1))
@@ -364,18 +415,27 @@ class LabelToolApp:
             x1, y1, x2, y2 = box.to_pixels(self.img_w, self.img_h)
             color = self._color_for(box)
             width = 3 if i == self.selected_box else 2
-            dash = (4, 2) if box.is_draft_guess else None
+            dash = (2, 2) if box.is_false_positive else ((4, 2) if box.is_draft_guess else None)
             self.canvas.create_rectangle(x1, y1, x2, y2, outline=color, width=width, dash=dash, tags="box")
+            if box.is_false_positive:
+                # X marker through the box -- distinguishable at a glance
+                # from a draft-guess dashed outline even at small sizes.
+                self.canvas.create_line(x1, y1, x2, y2, fill=color, width=width, tags="box")
+                self.canvas.create_line(x1, y2, x2, y1, fill=color, width=width, tags="box")
             label = box.class_name or "?"
             if box.uncertain:
                 label += " [uncertain]"
             if box.is_draft_guess:
                 label += " ?"
+            if box.is_false_positive:
+                label += " [FALSE POSITIVE]"
             self.canvas.create_text(x1 + 4, y1 - 10, text=label, anchor="nw", fill=color, tags="box",
                                      font=("Consolas", 9, "bold"))
         self._update_status()
 
     def _color_for(self, box: Box) -> str:
+        if box.is_false_positive:
+            return self.config["class_colors"].get("false_positive", "#a855f7")
         if box.uncertain:
             return self.config["class_colors"].get("uncertain", "#f59e0b")
         if box.class_name:
@@ -387,11 +447,13 @@ class LabelToolApp:
         n_boxes = len(self.annotation.boxes)
         n_uncertain = sum(1 for b in self.annotation.boxes if b.uncertain)
         n_draft = sum(1 for b in self.annotation.boxes if b.is_draft_guess)
+        n_false_positive = sum(1 for b in self.annotation.boxes if b.is_false_positive)
         dirty_marker = " [unsaved]" if self.dirty else ""
         img_uncertain = " [IMAGE UNCERTAIN]" if self.annotation.image_uncertain else ""
         self.status_bar.config(
             text=f"[{self.index + 1}/{len(self.image_paths)}] {path.name}  "
-                 f"boxes:{n_boxes} uncertain:{n_uncertain} draft-guesses:{n_draft}"
+                 f"boxes:{n_boxes} uncertain:{n_uncertain} draft-guesses:{n_draft} "
+                 f"false-positives:{n_false_positive}"
                  f"{dirty_marker}{img_uncertain}"
         )
 
@@ -507,6 +569,20 @@ class LabelToolApp:
             box.uncertain = not box.uncertain
         else:
             self.annotation.image_uncertain = not self.annotation.image_uncertain
+        self._commit()
+
+    def on_false_positive_key(self, event):
+        """Fix 4: mark the selected box as a confirmed-wrong detection --
+        distinct from Delete (which silently discards it). The box is kept,
+        drawn with an X + dotted outline, and persisted as a labeled hard
+        negative in the sidecar rather than written to the .txt."""
+        if self.selected_box is None:
+            return
+        self.undo_stack.push(self.annotation.boxes)
+        box = self.annotation.boxes[self.selected_box]
+        box.is_false_positive = not box.is_false_positive
+        if box.is_false_positive:
+            box.uncertain = False  # mutually exclusive -- "confirmed wrong" isn't "not sure"
         self._commit()
 
     def on_undo(self, event):
