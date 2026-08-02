@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { Parser } = require('json2csv');
 const { query } = require('../db');
-const { param, query: queryValidator } = require('express-validator');
+const { body, param, query: queryValidator } = require('express-validator');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
@@ -26,7 +26,10 @@ router.get(
              sc.session_date
       FROM attendance_logs al
       JOIN students  s  ON s.id  = al.student_id
-      JOIN cameras   c  ON c.id  = al.camera_id
+      -- LEFT, not JOIN: a manual mark (source='manual') has camera_id IS
+      -- NULL by design -- an inner join here would silently drop every
+      -- manually-marked row from this list entirely.
+      LEFT JOIN cameras c  ON c.id  = al.camera_id
       JOIN schedules sc ON sc.id = al.schedule_id
       WHERE 1=1`;
       const params = [];
@@ -61,13 +64,14 @@ router.get(
               sc.class_name,
               sc.session_date,
               c.name              AS camera,
+              al.source,
               al.entry_type,
               al.ppe_status,
               al.violations,
               al.detected_at
        FROM attendance_logs al
        JOIN students  s  ON s.id  = al.student_id
-       JOIN cameras   c  ON c.id  = al.camera_id
+       LEFT JOIN cameras c  ON c.id  = al.camera_id
        JOIN schedules sc ON sc.id = al.schedule_id
        WHERE al.schedule_id = ?
        ORDER BY al.detected_at`,
@@ -106,6 +110,64 @@ router.get(
         [req.params.schedule_id]
       );
       res.json(rows);
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// POST /api/attendance/manual — SAFEWATCH_MODEL_TRAINING.md C1a: "a quick
+// manual 'mark present' option in the Teacher Portal" for a student the
+// camera never got a clean frame of all session. No camera_id, no
+// ppe_status (nothing was actually observed) -- deliberately NOT routed
+// through AIserver, which owns embeddings/thumbnails/gap-dedup for real
+// camera sightings, none of which apply here.
+router.post(
+  '/manual',
+  requireAuth(['admin', 'teacher']),
+  body('student_id').isInt({ min: 1 }).withMessage('student_id must be a positive integer'),
+  body('schedule_id').isInt({ min: 1 }).withMessage('schedule_id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const { student_id, schedule_id } = req.body;
+
+      const [student] = await query('SELECT id, name FROM students WHERE id = ? AND is_enrolled = 1', [student_id]);
+      if (!student) return res.status(404).json({ error: 'Student not found or not enrolled' });
+
+      const [schedule] = await query('SELECT id FROM schedules WHERE id = ?', [schedule_id]);
+      if (!schedule) return res.status(404).json({ error: 'Schedule not found' });
+
+      // The manual path exists specifically for a student with NO clean
+      // frame at all this session -- if any row already exists for this
+      // student+schedule (camera-detected or an earlier manual mark),
+      // they're not that case, and a second row would just be a duplicate.
+      const [existing] = await query(
+        'SELECT id FROM attendance_logs WHERE student_id = ? AND schedule_id = ? LIMIT 1',
+        [student_id, schedule_id]
+      );
+      if (existing) {
+        return res.status(409).json({ error: 'This student already has an attendance record for this schedule' });
+      }
+
+      const result = await query(
+        `INSERT INTO attendance_logs (student_id, schedule_id, camera_id, source, marked_by, entry_type, ppe_status)
+         VALUES (?, ?, NULL, 'manual', ?, 'entry', 'UNKNOWN')`,
+        [student_id, schedule_id, req.user.id]
+      );
+
+      const payload = {
+        attendance_log_id: result.insertId,
+        student_id,
+        student_name: student.name,
+        schedule_id,
+        source: 'manual',
+        ppe_status: 'UNKNOWN',
+        violations: [],
+      };
+      req.io.emit('attendance:marked', payload);
+
+      res.status(201).json({ success: true, ...payload });
     } catch (e) {
       next(e);
     }

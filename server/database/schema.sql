@@ -110,7 +110,17 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
     id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     student_id   INT UNSIGNED NOT NULL,
     schedule_id  INT UNSIGNED NOT NULL,
-    camera_id    INT UNSIGNED NOT NULL,
+    -- Nullable: a manual mark (source='manual' below) has no camera sighting
+    -- behind it at all. SAFEWATCH_MODEL_TRAINING.md C1a: "Give teachers a
+    -- fast manual-mark path for stragglers... don't let 'not detected'
+    -- silently become 'marked absent'."
+    camera_id    INT UNSIGNED DEFAULT NULL,
+    source       ENUM('camera','manual') NOT NULL DEFAULT 'camera',
+    -- Who clicked "mark present" -- only set when source='manual'. Nullable/
+    -- SET NULL on delete, same as unknown_detections.reviewed_by: this is an
+    -- attribution field, not something that should ever block or cascade-
+    -- delete an audit row if the teacher account is later removed.
+    marked_by    INT UNSIGNED DEFAULT NULL,
     entry_type   ENUM('entry','re-entry') NOT NULL DEFAULT 'entry',
     ppe_status   ENUM('COMPLIANT','NON_COMPLIANT','UNKNOWN') NOT NULL DEFAULT 'UNKNOWN',
     violations   JSON         DEFAULT NULL,   -- e.g. ["eyeshield_improper"]
@@ -122,8 +132,10 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
     -- a camera must not silently erase its attendance history — block the
     -- delete instead (admin UI should disable a camera, e.g. PUT
     -- /api/cameras/:id/status, rather than hard-delete one with history).
+    -- A manual row (camera_id IS NULL) has nothing to restrict against.
     CONSTRAINT fk_attendance_camera
         FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
+    FOREIGN KEY (marked_by) REFERENCES teachers(id) ON DELETE SET NULL,
     INDEX idx_schedule  (schedule_id),
     INDEX idx_student   (student_id),
     INDEX idx_detected  (detected_at),
