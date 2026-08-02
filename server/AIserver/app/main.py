@@ -18,6 +18,7 @@ from app.models.ppe_detector import PPEDetector
 from app.models.face_recognizer import FaceRecognizer, SIMILARITY_THRESHOLD
 from app import db, storage, quality
 from app.tracklet import TrackletManager
+from app.presence import PersonPresenceTracker
 
 ENROLLMENT_ANGLES = ["front", "down", "left", "right", "no_glasses"]
 
@@ -81,6 +82,13 @@ _embeddings_cache: list[dict] = []
 # one tracklet, with ONE recognition decision made from the best-scoring
 # frame once their tracklet ends, instead of judging every frame alone.
 _tracklet_manager = TrackletManager()
+
+# SAFEWATCH_DETECTION_RELIABILITY.md Fix 1, the same tracker mechanism
+# applied one level earlier than identity: tracks the PPE detector's own
+# "person" box so an unsupervised-violation alert with no face to attach an
+# identity to still requires the person to have persisted for multiple
+# consecutive frames before it's treated as real, not a single frame.
+_person_tracker = PersonPresenceTracker()
 
 # A known face re-detected within this many seconds of their last attendance_logs
 # row (same student+schedule) is treated as the same sighting, not a new one — a
@@ -254,13 +262,22 @@ async def process_frame(
       1. PPE detection (YOLO26m) — runs on this frame directly, always.
       2. Face detection (InsightFace) — every detected face feeds a
          per-camera SORT tracker (app.tracklet, C1a); identification is
-         NOT run per-frame here.
+         NOT run per-frame here. Every "person" box PPE detected also feeds a
+         second, independent SORT tracker (app.presence) so a person with no
+         face ever visible still needs multi-frame confirmation before
+         anything fires off them (SAFEWATCH_DETECTION_RELIABILITY.md Fix 1).
       3. For each tracklet that just finished this call (someone's visit
          just concluded): identify once from that tracklet's best-scoring
          frame, then log attendance / flag an unsupervised violation using
-         that same frame's PPE result.
+         that tracklet's PPE status -- aggregated across every frame it held
+         (Fix 1: a violation must hold across multiple frames before it's
+         logged, not fire off whichever single frame won on quality).
            - Known  → attendance logged (if a schedule covers this camera)
            - Unknown → clip uploaded, unknown_detection saved, teacher flagged
+      4. For each faceless person just CONFIRMED by the presence tracker
+         (Fix 1, step 2 above): flag an unsupervised violation with no
+         identity attached, same as before but no longer reacting to a
+         single frame.
 
     Note this means the response's known_faces/unknown_faces reflect
     whichever tracklets resolved on THIS call, not every face currently
@@ -305,6 +322,22 @@ async def process_frame(
                 for face in faces
             ],
             now=time.time(),
+        )
+
+        # SAFEWATCH_DETECTION_RELIABILITY.md Fix 1: person-presence gate,
+        # independent of face detection (app.presence) -- fed every frame so
+        # a track survives a person briefly glancing toward the camera; only
+        # acted on below once a track is CONFIRMED (held for
+        # PRESENCE_MIN_FRAMES consecutive frames).
+        person_boxes = [d["bbox"] for d in ppe_result["detections"] if d["class"] == "person"]
+        confirmed_presences = _person_tracker.update(
+            camera_id,
+            person_boxes,
+            ppe_result["compliance_status"],
+            ppe_result["violations"],
+            bool(faces),
+            image_bytes,
+            time.time(),
         )
 
         known = []
@@ -437,30 +470,36 @@ async def process_frame(
                     "detected_at": time.time(),
                 })
 
-        # A NON_COMPLIANT frame with literally no face detected at all (body
-        # visible, face isn't) has no tracklet to wait on -- handled
-        # immediately per-frame, same as before tracklets existed, since
-        # there's nothing to track and waiting would just lose the signal.
-        if (os.getenv("DB_HOST") and not faces and not active_schedule
-                and ppe_result["compliance_status"] == "NON_COMPLIANT"):
-            gap_seconds = await run_in_threadpool(
-                db.get_last_unsupervised_alert_gap_seconds, camera_id, None,
-            )
-            if gap_seconds is None or gap_seconds >= UNSUPERVISED_ALERT_GAP_SECONDS:
+        # A NON_COMPLIANT person with no face ever detected across their
+        # whole tracked presence (body visible, face never is) has no face
+        # tracklet to attach an identity to -- but per Fix 1, it still needs
+        # to have persisted for multiple consecutive frames (app.presence)
+        # before this fires, not react to a single frame the way this used
+        # to before the reliability pass.
+        if os.getenv("DB_HOST") and not active_schedule:
+            for presence in confirmed_presences:
+                if not (presence.all_frames_faceless and presence.ppe_status == "NON_COMPLIANT"):
+                    continue
+                gap_seconds = await run_in_threadpool(
+                    db.get_last_unsupervised_alert_gap_seconds, camera_id, None,
+                )
+                if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
+                    continue  # same ongoing incident, not a new alert
+
                 thumb_url = await run_in_threadpool(
-                    storage.upload_attendance_thumbnail, image_bytes, 0, camera_id,
+                    storage.upload_attendance_thumbnail, presence.image_bytes, 0, camera_id,
                 )
                 alert_id = await run_in_threadpool(
                     db.create_unsupervised_alert,
                     camera_id, None,
-                    ppe_result["compliance_status"], ppe_result["violations"], thumb_url,
+                    presence.ppe_status, presence.violations, thumb_url,
                 )
                 await notify_apiserver("safety:unsupervised_alert", {
                     "alert_id": alert_id,
                     "camera_id": camera_id,
                     "student_id": None,
-                    "ppe_status": ppe_result["compliance_status"],
-                    "violations": ppe_result["violations"],
+                    "ppe_status": presence.ppe_status,
+                    "violations": presence.violations,
                     "detected_at": time.time(),
                 })
 

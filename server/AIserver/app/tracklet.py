@@ -27,6 +27,7 @@ per-camera registry so main.py doesn't have to.
 from dataclasses import dataclass, field
 
 from app.quality import frame_quality_score
+from app.reliability import aggregate_ppe_status
 from app.tracking import Sort
 
 
@@ -35,12 +36,14 @@ class FrameRecord:
     embedding: list[float]
     quality_score: float
     detected_at: float  # time.time() when this frame was processed
-    # Carried per-frame (not just per-tracklet) so the eventually-finalized
-    # tracklet can use the PPE status / raw image from the SAME frame its
-    # identity was confirmed from -- a tracklet often finalizes on a LATER
-    # frame (or an empty one, once the person's no longer even in view) than
-    # the frame that actually won on quality, so these can't be read from
-    # "whatever the current frame's ppe_result is" at finalization time.
+    # Carried per-frame (not just per-tracklet) for two reasons: the
+    # eventually-finalized tracklet's IMAGE comes from the single frame that
+    # won on quality (a tracklet often finalizes on a LATER, possibly empty,
+    # frame than the one that actually won), and its PPE STATUS is aggregated
+    # across every frame's reading (SAFEWATCH_DETECTION_RELIABILITY.md Fix 1
+    # -- a single frame's NON_COMPLIANT reading isn't enough to confirm a
+    # violation on its own, see app.reliability.aggregate_ppe_status), not
+    # just borrowed from whichever frame happened to win on quality.
     ppe_status: str
     violations: list[str]
     image_bytes: bytes
@@ -120,11 +123,19 @@ class TrackletManager:
             if not records:
                 continue  # a track that never had a single matched frame (shouldn't happen, defensive)
             best = max(records, key=lambda r: r.quality_score)
+            # Identity (embedding/image) still comes from the single
+            # best-scoring frame -- but the PPE verdict is aggregated across
+            # every frame this tracklet held, not borrowed from whichever
+            # frame happened to win on quality (Fix 1: a violation must hold
+            # across multiple frames of the same tracklet before it's real).
+            agg_status, agg_violations = aggregate_ppe_status(
+                [r.ppe_status for r in records], [r.violations for r in records]
+            )
             finalized.append(FinalizedTracklet(
                 camera_id=camera_id,
                 track_id=track_id,
-                best_ppe_status=best.ppe_status,
-                best_violations=best.violations,
+                best_ppe_status=agg_status,
+                best_violations=agg_violations,
                 best_image_bytes=best.image_bytes,
                 best_embedding=best.embedding,
                 best_quality_score=best.quality_score,
