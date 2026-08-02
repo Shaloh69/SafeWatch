@@ -22,6 +22,20 @@ CLASSES = [
 # Any class with "improper" is a violation
 VIOLATION_CLASSES = {c for c in CLASSES if "improper" in c}
 
+# SAFEWATCH_DETECTION_RELIABILITY.md Fix 3: the single global confidence
+# threshold (CONFIDENCE_THRESHOLD, passed to __init__) is tuned for benchmark
+# scores, not this deployment's tolerance for false positives -- a visually
+# distinctive class (a bright safety vest) can likely tolerate a lower
+# threshold than one that resembles background clutter more easily (a helmet
+# against a cluttered workshop). Every class defaults to CONFIDENCE_THRESHOLD
+# until real per-class numbers exist -- these are UNCALIBRATED starting
+# points, same status as SIMILARITY_THRESHOLD/POSSIBLE_MATCH_THRESHOLD were
+# before scripts/calibrate_threshold.py, pending a trained PPE model and real
+# footage from the actual deployment camera to run
+# scripts/calibrate_ppe_thresholds.py against (§5 Verify: report the FP/FN
+# trade-off actually chosen at, not just a single global guess).
+PER_CLASS_CONFIDENCE_THRESHOLDS: dict[str, float] = {}
+
 # The 4 PPE categories the model can judge proper/improper for ("head" has no
 # improper counterpart in this model, so it isn't part of the compliance
 # verdict — see the note in the fix this constant belongs to). A category with
@@ -55,9 +69,15 @@ class PPEDetector:
         if image is None:
             raise ValueError("Could not decode image")
 
+        # Predict at the lowest threshold any class might actually want
+        # (Fix 3's per-class thresholds can go below the global default for
+        # visually distinctive classes) -- per-class filtering happens
+        # below, so nothing a per-class threshold would keep gets discarded
+        # here first.
+        predict_floor = min([conf, *PER_CLASS_CONFIDENCE_THRESHOLDS.values()], default=conf)
         results = self.model.predict(
             source=image,
-            conf=conf,
+            conf=predict_floor,
             iou=0.45,
             verbose=False,
         )
@@ -72,6 +92,11 @@ class PPEDetector:
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().tolist()
 
                 label = self.model.names.get(cls_id, CLASSES[cls_id] if cls_id < len(CLASSES) else "unknown")
+
+                # Fix 3: per-class threshold, falling back to the global
+                # default for any class without a calibrated value yet.
+                if score < PER_CLASS_CONFIDENCE_THRESHOLDS.get(label, conf):
+                    continue
 
                 det = {
                     "class": label,
