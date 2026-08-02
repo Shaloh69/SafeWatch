@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS face_embeddings (
     student_id  INT UNSIGNED NOT NULL,
     embedding   JSON         NOT NULL,   -- float[512]
     source_url  VARCHAR(500) DEFAULT NULL, -- Supabase clip/frame URL used for enrollment
+    -- SAFEWATCH_MODEL_TRAINING.md C1a: enrollment should mirror the real
+    -- capture geometry (front/down/left/right/no_glasses), not one clean
+    -- frontal photo. Nullable -- embeddings created from an unknown-face
+    -- enrollment (routes/unknowns.js) don't know their angle, only
+    -- deliberate multi-angle enrollment captures do.
+    angle       ENUM('front','down','left','right','no_glasses','other') DEFAULT NULL,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
     INDEX idx_student (student_id)

@@ -49,17 +49,39 @@ def fetch_all_embeddings() -> list[dict]:
         conn.close()
 
 
-def save_embedding(student_id: int, embedding: list[float], source_url: str | None = None) -> int:
+def save_embedding(
+    student_id: int,
+    embedding: list[float],
+    source_url: str | None = None,
+    angle: str | None = None,
+) -> int:
     pool = get_pool()
     conn = pool.get_connection()
     try:
         cur = conn.cursor()
         cur.execute(
-            "INSERT INTO face_embeddings (student_id, embedding, source_url) VALUES (%s, %s, %s)",
-            (student_id, json.dumps(embedding), source_url),
+            "INSERT INTO face_embeddings (student_id, embedding, source_url, angle) VALUES (%s, %s, %s, %s)",
+            (student_id, json.dumps(embedding), source_url, angle),
         )
         conn.commit()
         return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_enrollment_angles(student_id: int) -> list[str]:
+    """Which of the C1a-recommended angles (front/down/left/right/no_glasses)
+    this student already has a photo for -- lets the enrollment UI show
+    completion progress rather than a bare embedding count."""
+    pool = get_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT DISTINCT angle FROM face_embeddings WHERE student_id = %s AND angle IS NOT NULL",
+            (student_id,),
+        )
+        return [row[0] for row in cur.fetchall()]
     finally:
         conn.close()
 

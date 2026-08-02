@@ -7,6 +7,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
 const upload = multer({ storage: multer.memoryStorage() });
+const ENROLLMENT_ANGLES = ['front', 'down', 'left', 'right', 'no_glasses'];
 
 // GET /api/students — all students
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -85,12 +86,17 @@ router.patch(
   }
 );
 
-// POST /api/students/:id/enroll-face — teacher uploads a face image for enrollment
+// POST /api/students/:id/enroll-face — teacher uploads a face image for enrollment.
+// SAFEWATCH_MODEL_TRAINING.md C1/C1a: `angle` tags which recommended capture
+// angle (front/down/left/right/no_glasses) this photo covers, for the
+// enrollment UI's progress checklist -- optional, since the unknown-face
+// enroll flow (routes/unknowns.js) doesn't know an angle.
 router.post(
   '/:id/enroll-face',
   requireAuth(['teacher', 'admin']),
   param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
   upload.single('image'),
+  body('angle').optional({ values: 'falsy' }).isIn(ENROLLMENT_ANGLES).withMessage(`angle must be one of ${ENROLLMENT_ANGLES.join(', ')}`),
   validate,
   async (req, res, next) => {
     try {
@@ -98,6 +104,7 @@ router.post(
 
       const form = new FormData();
       form.append('student_id', req.params.id);
+      if (req.body.angle) form.append('angle', req.body.angle);
       form.append('image', new Blob([req.file.buffer], { type: 'image/jpeg' }), 'face.jpg');
 
       const aiRes = await axios.post(`${process.env.AI_SERVER_URL}/api/faces/enroll`, form, {
@@ -105,6 +112,38 @@ router.post(
       });
       res.json(aiRes.data);
     } catch (e) {
+      // AIserver's own deliberate rejections (no face found, too blurry,
+      // low detection confidence -- all 4xx with a specific message) should
+      // reach the client as-is, not get flattened into a generic 500 by the
+      // centralized error handler -- that's only for genuinely unexpected
+      // failures. A network-level failure (AIserver unreachable) has no
+      // e.response and correctly falls through to next(e) below.
+      if (e.response) {
+        return res.status(e.response.status).json(e.response.data);
+      }
+      next(e);
+    }
+  }
+);
+
+// GET /api/students/:id/enrollment-status — which capture angles (C1a) this
+// student already has a photo for, backing the enrollment UI's checklist.
+router.get(
+  '/:id/enrollment-status',
+  requireAuth(['teacher', 'admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const aiRes = await axios.get(
+        `${process.env.AI_SERVER_URL}/api/faces/enrollment-status/${req.params.id}`,
+        { headers: { 'x-internal-key': process.env.INTERNAL_API_KEY } }
+      );
+      res.json(aiRes.data);
+    } catch (e) {
+      if (e.response) {
+        return res.status(e.response.status).json(e.response.data);
+      }
       next(e);
     }
   }

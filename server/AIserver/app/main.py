@@ -11,9 +11,14 @@ from typing import Optional
 import httpx
 from dotenv import load_dotenv
 
+import cv2
+import numpy as np
+
 from app.models.ppe_detector import PPEDetector
 from app.models.face_recognizer import FaceRecognizer, SIMILARITY_THRESHOLD
-from app import db, storage
+from app import db, storage, quality
+
+ENROLLMENT_ANGLES = ["front", "down", "left", "right", "no_glasses"]
 
 load_dotenv()
 
@@ -405,12 +410,24 @@ async def process_frame(
 async def enroll_face(
     image: UploadFile = File(...),
     student_id: int = Form(...),
+    angle: Optional[str] = Form(default=None),
 ):
     """
     Enroll a face for a student.
     Extracts embedding from the image and saves to DB.
     Refreshes the in-memory cache so all cameras immediately recognise the student.
+
+    SAFEWATCH_MODEL_TRAINING.md C1/C1a: enrollment supports multiple photos
+    per student (this endpoint already did, every call is a fresh INSERT --
+    the actual gap was that no dashboard UI ever called it more than once
+    per student). `angle` tags which of the recommended capture angles this
+    photo covers, for the enrollment UI's progress display; enrollment via
+    the unknown-face flow (routes/unknowns.js) doesn't know an angle and
+    leaves it null, which is fine -- angle is a UX aid, not a matching input.
     """
+    if angle is not None and angle not in ENROLLMENT_ANGLES:
+        raise HTTPException(status_code=400, detail=f"angle must be one of {ENROLLMENT_ANGLES}")
+
     try:
         image_bytes = await image.read()
         face_recognizer = get_face_recognizer()
@@ -422,6 +439,18 @@ async def enroll_face(
         # Use highest-confidence face
         face = max(faces, key=lambda f: f["confidence"])
 
+        # C1: "reject blurry, poorly-lit, or heavily-occluded photos at
+        # enrollment rather than accepting whatever comes through" -- checked
+        # here, before anything is persisted, not left to degrade matching
+        # quality silently later.
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        image_array = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        acceptable, reason = await run_in_threadpool(
+            quality.is_acceptable_quality, image_array, face["confidence"]
+        )
+        if not acceptable:
+            raise HTTPException(status_code=422, detail=reason)
+
         source_url = None
         if os.getenv("SUPABASE_URL"):
             source_url = await run_in_threadpool(
@@ -431,7 +460,7 @@ async def enroll_face(
         embedding_id = None
         if os.getenv("DB_HOST"):
             embedding_id = await run_in_threadpool(
-                db.save_embedding, student_id, face["embedding"], source_url
+                db.save_embedding, student_id, face["embedding"], source_url, angle
             )
             await run_in_threadpool(refresh_embeddings_cache)
 
@@ -448,6 +477,20 @@ async def enroll_face(
     except Exception as e:
         logger.error(f"Enrollment error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@app.get("/api/faces/enrollment-status/{student_id}")
+async def enrollment_status(student_id: int):
+    """Which of the recommended capture angles (C1a) this student already
+    has a photo for -- backs the enrollment UI's progress checklist."""
+    if not os.getenv("DB_HOST"):
+        raise HTTPException(status_code=503, detail="DB not configured")
+    covered = await run_in_threadpool(db.get_enrollment_angles, student_id)
+    return {
+        "student_id": student_id,
+        "angles_covered": covered,
+        "angles_missing": [a for a in ENROLLMENT_ANGLES if a not in covered],
+    }
 
 
 @app.post("/api/faces/refresh-cache")

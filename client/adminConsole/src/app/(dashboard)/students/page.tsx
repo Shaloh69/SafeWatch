@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { SkeletonRows } from '@/components/Skeleton';
+import EnrollmentPanel from '@/components/EnrollmentPanel';
 
 interface Student {
   id: number;
@@ -18,6 +19,7 @@ export default function StudentsPage() {
   const [name,     setName]               = useState('');
   const [studentNumber, setStudentNumber] = useState('');
   const [saving,   setSaving]             = useState(false);
+  const [enrolling, setEnrolling]         = useState<Student | null>(null);
 
   async function load() {
     const { data } = await api.get<Student[]>('/api/students');
@@ -74,15 +76,31 @@ export default function StudentsPage() {
                   {s.enrolled_by_name ? ` · enrolled by ${s.enrolled_by_name}` : ''}
                 </p>
               </div>
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                s.is_enrolled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-              }`}>
-                {s.is_enrolled ? 'enrolled' : 'unenrolled'}
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setEnrolling(s)}
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  Enroll photos
+                </button>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                  s.is_enrolled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                }`}>
+                  {s.is_enrolled ? 'enrolled' : 'unenrolled'}
+                </span>
+              </div>
             </div>
           ))}
           {students.length === 0 && <p className="text-gray-400 text-sm">No students yet.</p>}
         </div>
+      )}
+
+      {enrolling && (
+        <EnrollmentPanel
+          studentId={enrolling.id}
+          studentName={enrolling.name}
+          onClose={() => setEnrolling(null)}
+        />
       )}
     </div>
   );
