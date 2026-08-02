@@ -10,6 +10,12 @@ interface UnknownDetection {
   clip_url: string;
   camera_name: string;
   detected_at: string;
+  // SAFEWATCH_MODEL_TRAINING.md C1a confidence tier -- present only when
+  // the best candidate fell in the looser "possible match" band, not a
+  // confident one (server/AIserver/app/models/face_recognizer.py).
+  possible_match_student_id: number | null;
+  possible_match_name: string | null;
+  possible_match_distance: number | null;
 }
 
 export default function UnknownsPage() {
@@ -19,6 +25,7 @@ export default function UnknownsPage() {
   const [name,     setName]       = useState('');
   const [studentNo,setStudentNo]  = useState('');
   const [saving,   setSaving]     = useState(false);
+  const [confirmingId, setConfirmingId] = useState<number | null>(null);
 
   async function load() {
     const { data } = await api.get<UnknownDetection[]>('/api/unknowns?status=pending');
@@ -41,6 +48,24 @@ export default function UnknownsPage() {
       toast.error('Enrollment failed');
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Quick-confirm path for a suggested possible match -- reuses the same
+  // enroll endpoint with existing_student_id, no name re-typing needed.
+  async function confirmPossibleMatch(u: UnknownDetection) {
+    if (!u.possible_match_student_id) return;
+    setConfirmingId(u.id);
+    try {
+      await api.post(`/api/unknowns/${u.id}/enroll`, {
+        existing_student_id: u.possible_match_student_id,
+      });
+      toast.success(`Confirmed as ${u.possible_match_name}`);
+      load();
+    } catch {
+      toast.error('Confirmation failed');
+    } finally {
+      setConfirmingId(null);
     }
   }
 
@@ -69,6 +94,22 @@ export default function UnknownsPage() {
                   <p className="text-xs text-gray-500">
                     {u.camera_name} · {new Date(u.detected_at).toLocaleString()}
                   </p>
+
+                  {u.possible_match_name && (
+                    <div className="mt-2 mb-1 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                      <span className="text-xs text-amber-800">
+                        Possibly <span className="font-medium">{u.possible_match_name}</span>?
+                      </span>
+                      <button
+                        onClick={() => confirmPossibleMatch(u)}
+                        disabled={confirmingId === u.id}
+                        className="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-md hover:bg-amber-600 disabled:opacity-50"
+                      >
+                        {confirmingId === u.id ? 'Confirming…' : 'Confirm'}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex gap-2 mt-3">
                     <button onClick={() => { setSelected(u); setName(''); setStudentNo(''); }}
                       className="flex-1 bg-blue-600 text-white text-xs py-1.5 rounded-lg hover:bg-blue-700">

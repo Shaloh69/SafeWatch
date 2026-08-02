@@ -342,14 +342,24 @@ async def process_frame(
                         storage.upload_unknown_clip, tracklet.best_image_bytes, camera_id
                     )
                     if os.getenv("DB_HOST"):
+                        # C1a confidence tier: identify() already said this
+                        # isn't a confident match -- check the looser band
+                        # so the review queue can suggest a name instead of
+                        # a blank "who is this?" for a borderline case.
+                        possible = face_recognizer.find_possible_match(
+                            tracklet.best_embedding, _embeddings_cache
+                        )
                         unknown_id = await run_in_threadpool(
                             db.create_unknown_detection,
                             camera_id, schedule_id, clip_url, tracklet.best_embedding,
+                            possible["student_id"] if possible else None,
+                            possible["distance"] if possible else None,
                         )
                         await notify_apiserver("unknown:detected", {
                             "unknown_detection_id": unknown_id,
                             "camera_id": camera_id,
                             "clip_url": clip_url,
+                            "possible_match_student_id": possible["student_id"] if possible else None,
                             "detected_at": time.time(),
                         })
                     else:

@@ -109,6 +109,8 @@ def create_unknown_detection(
     schedule_id: int | None,
     clip_url: str,
     embedding: list[float],
+    possible_match_student_id: int | None = None,
+    possible_match_distance: float | None = None,
 ) -> int:
     pool = get_pool()
     conn = pool.get_connection()
@@ -116,9 +118,11 @@ def create_unknown_detection(
         cur = conn.cursor()
         cur.execute(
             """INSERT INTO unknown_detections
-               (camera_id, schedule_id, clip_url, embedding)
-               VALUES (%s, %s, %s, %s)""",
-            (camera_id, schedule_id, clip_url, json.dumps(embedding)),
+               (camera_id, schedule_id, clip_url, embedding,
+                possible_match_student_id, possible_match_distance)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (camera_id, schedule_id, clip_url, json.dumps(embedding),
+             possible_match_student_id, possible_match_distance),
         )
         conn.commit()
         return cur.lastrowid

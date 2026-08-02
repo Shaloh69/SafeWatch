@@ -10,9 +10,11 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const status = req.query.status || 'pending';
     const rows = await query(
-      `SELECT ud.*, c.name AS camera_name
+      `SELECT ud.*, c.name AS camera_name,
+              ps.name AS possible_match_name
        FROM unknown_detections ud
        JOIN cameras c ON c.id = ud.camera_id
+       LEFT JOIN students ps ON ps.id = ud.possible_match_student_id
        WHERE ud.status = ?
        ORDER BY ud.detected_at DESC`,
       [status]
@@ -52,11 +54,23 @@ router.post(
           [name, student_number || null, req.user.id, unknown.camera_id]
         );
         studentId = result.insertId;
-      } else {
-        // Update existing student
+      } else if (name) {
+        // Re-linking to an existing student WITH a new name/number supplied
+        // -- overwrite them.
         await query(
           'UPDATE students SET name = ?, student_number = ?, enrolled_by = ?, is_enrolled = 1 WHERE id = ?',
           [name, student_number || null, req.user.id, studentId]
+        );
+      } else {
+        // Confirming a suggested possible match (C1a confidence tier) --
+        // existing_student_id with no name/student_number provided. Only
+        // mark them enrolled/confirmed; don't overwrite their existing
+        // name with `undefined` (mysql2 rejects that as a bind param
+        // outright, and even if it didn't, blanking out an already-correct
+        // name would be wrong here regardless).
+        await query(
+          'UPDATE students SET enrolled_by = ?, is_enrolled = 1 WHERE id = ?',
+          [req.user.id, studentId]
         );
       }
 

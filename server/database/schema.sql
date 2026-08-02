@@ -158,6 +158,13 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
     reviewed_at  DATETIME     DEFAULT NULL,
     detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- SAFEWATCH_MODEL_TRAINING.md C1a: "possible match, needs confirmation"
+    -- confidence tier -- distance fell in the looser POSSIBLE_MATCH_THRESHOLD
+    -- band, not the confident-match one, so it stays a pending unknown
+    -- rather than being auto-attributed, but with a name already suggested
+    -- for a one-click confirm instead of the teacher typing it from scratch.
+    possible_match_student_id INT UNSIGNED DEFAULT NULL,
+    possible_match_distance   FLOAT        DEFAULT NULL,
     -- Same reasoning as attendance_logs.fk_attendance_camera above — this is
     -- the record of who was flagged and when, not disposable.
     CONSTRAINT fk_unknown_camera
@@ -165,6 +172,7 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL,
     FOREIGN KEY (student_id)  REFERENCES students(id)  ON DELETE SET NULL,
     FOREIGN KEY (reviewed_by) REFERENCES teachers(id)  ON DELETE SET NULL,
+    FOREIGN KEY (possible_match_student_id) REFERENCES students(id) ON DELETE SET NULL,
     INDEX idx_status    (status),
     INDEX idx_detected  (detected_at)
 );

@@ -7,6 +7,19 @@ logger = logging.getLogger(__name__)
 
 SIMILARITY_THRESHOLD = 0.4   # cosine distance — lower = more similar
 
+# SAFEWATCH_MODEL_TRAINING.md C1a: "Add a confidence tier between 'known'
+# and 'unknown.' For a tracklet whose best-available frames are still
+# borderline... don't force a binary decision -- surface it as 'possible
+# match, needs confirmation.'" A distance beyond SIMILARITY_THRESHOLD but
+# within this looser band is a possible match; anything beyond THIS is
+# treated as a genuine unknown. Picked as a starting multiple of
+# SIMILARITY_THRESHOLD, not calibrated against real data yet -- same
+# "calibrate against real verification pairs" principle as
+# SIMILARITY_THRESHOLD itself (scripts/calibrate_threshold.py), which this
+# should eventually be checked against too once enough real enrollment data
+# exists to make that meaningful.
+POSSIBLE_MATCH_THRESHOLD = 0.55
+
 
 class FaceRecognizer:
     """
@@ -74,6 +87,17 @@ class FaceRecognizer:
         vb = np.array(b, dtype=np.float32)
         return float(1.0 - np.dot(va, vb) / (np.linalg.norm(va) * np.linalg.norm(vb) + 1e-8))
 
+    @staticmethod
+    def _best_match(embedding: list[float], known_embeddings: list[dict]) -> tuple[Optional[dict], float]:
+        best_match = None
+        best_dist = float("inf")
+        for entry in known_embeddings:
+            dist = FaceRecognizer.cosine_distance(embedding, entry["embedding"])
+            if dist < best_dist:
+                best_dist = dist
+                best_match = entry
+        return best_match, best_dist
+
     def identify(
         self,
         embedding: list[float],
@@ -88,16 +112,34 @@ class FaceRecognizer:
         if not known_embeddings:
             return None
 
-        best_match = None
-        best_dist = float("inf")
-
-        for entry in known_embeddings:
-            dist = self.cosine_distance(embedding, entry["embedding"])
-            if dist < best_dist:
-                best_dist = dist
-                best_match = entry
-
+        best_match, best_dist = self._best_match(embedding, known_embeddings)
         if best_dist <= SIMILARITY_THRESHOLD:
+            return {"student_id": best_match["student_id"], "distance": round(best_dist, 4)}
+
+        return None
+
+    def find_possible_match(
+        self,
+        embedding: list[float],
+        known_embeddings: list[dict],
+    ) -> Optional[dict]:
+        """
+        C1a's confidence tier: called only when identify() has already
+        returned None (not confident enough) -- checks whether the best
+        candidate falls within the looser POSSIBLE_MATCH_THRESHOLD band.
+        Deliberately separate from identify() rather than a third return
+        state on the same method: a possible match must never be silently
+        treated as confirmed by a caller that doesn't know to check for it
+        (attendance logging, the actual identify() call sites, are
+        unaffected by this method existing at all).
+
+        Returns: { "student_id": int, "distance": float } or None
+        """
+        if not known_embeddings:
+            return None
+
+        best_match, best_dist = self._best_match(embedding, known_embeddings)
+        if SIMILARITY_THRESHOLD < best_dist <= POSSIBLE_MATCH_THRESHOLD:
             return {"student_id": best_match["student_id"], "distance": round(best_dist, 4)}
 
         return None
