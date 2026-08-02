@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { SkeletonTableRow } from '@/components/Skeleton';
+import DetectionThumbnail from '@/components/DetectionThumbnail';
 
 interface Schedule {
   id: number;
@@ -22,6 +23,7 @@ interface AttendanceLog {
   entry_type: string;
   ppe_status: 'COMPLIANT' | 'NON_COMPLIANT' | 'UNKNOWN';
   detected_at: string;
+  face_crop_url: string | null;
 }
 
 interface RosterEntry {
@@ -31,6 +33,7 @@ interface RosterEntry {
   total_entries: number;
   last_ppe_status: 'COMPLIANT' | 'NON_COMPLIANT' | 'UNKNOWN' | null;
   first_seen: string | null;
+  last_face_crop_url: string | null;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -128,15 +131,18 @@ function AttendanceContent() {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
-                  {['Student', 'ID No.', 'Detections', 'Last PPE Status', ''].map(h => (
+                  {['', 'Student', 'ID No.', 'Detections', 'Last PPE Status', ''].map(h => (
                     <th key={h} className="px-4 py-3 border-b">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {rosterLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={5} />)}
+                {rosterLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={6} />)}
                 {!rosterLoading && roster.map(r => (
                   <tr key={r.id} className="hover:bg-gray-50 border-b">
+                    <td className="px-4 py-3">
+                      <DetectionThumbnail faceCropUrl={r.last_face_crop_url} alt={r.name} variant="inline" />
+                    </td>
                     <td className="px-4 py-3 font-medium">{r.name}</td>
                     <td className="px-4 py-3 text-gray-500">{r.student_number ?? '—'}</td>
                     <td className="px-4 py-3">
@@ -178,15 +184,18 @@ function AttendanceContent() {
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
-                {['Student', 'ID No.', 'Camera', 'Entry', 'PPE Status', 'Time'].map(h => (
+                {['', 'Student', 'ID No.', 'Camera', 'Entry', 'PPE Status', 'Time'].map(h => (
                   <th key={h} className="px-4 py-3 border-b">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {logsLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={6} />)}
+              {logsLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={7} />)}
               {!logsLoading && logs.map(l => (
                 <tr key={l.id} className="hover:bg-gray-50 border-b">
+                  <td className="px-4 py-3">
+                    <DetectionThumbnail faceCropUrl={l.face_crop_url} alt={l.student_name} variant="inline" />
+                  </td>
                   <td className="px-4 py-3 font-medium">{l.student_name}</td>
                   <td className="px-4 py-3 text-gray-500">{l.student_number ?? '—'}</td>
                   <td className="px-4 py-3">

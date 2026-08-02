@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
 import api from '@/lib/api';
 import { toast } from 'sonner';
 import { SkeletonCards } from '@/components/Skeleton';
+import DetectionThumbnail from '@/components/DetectionThumbnail';
 
 interface UnknownDetection {
   id: number;
   clip_url: string;
+  face_crop_url: string | null;
+  person_crop_url: string | null;
   camera_name: string;
   detected_at: string;
   // SAFEWATCH_MODEL_TRAINING.md C1a confidence tier -- present only when
@@ -87,8 +89,13 @@ export default function UnknownsPage() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             {unknowns.map(u => (
               <div key={u.id} className="bg-white border rounded-xl overflow-hidden shadow-sm">
-                <div className="relative h-48 bg-gray-100">
-                  <Image src={u.clip_url} alt="Unknown person" fill className="object-cover" />
+                <div className="flex justify-center gap-2 p-3 bg-gray-50">
+                  <DetectionThumbnail
+                    faceCropUrl={u.face_crop_url ?? u.clip_url}
+                    personCropUrl={u.person_crop_url}
+                    alt="Unknown person"
+                    variant="side-by-side"
+                  />
                 </div>
                 <div className="p-3">
                   <p className="text-xs text-gray-500">
@@ -131,8 +138,13 @@ export default function UnknownsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
             <h2 className="font-bold text-lg mb-4">Identify Student</h2>
-            <div className="relative h-40 bg-gray-100 rounded-lg overflow-hidden mb-4">
-              <Image src={selected.clip_url} alt="Unknown person" fill className="object-cover" />
+            <div className="flex justify-center gap-2 mb-4">
+              <DetectionThumbnail
+                faceCropUrl={selected.face_crop_url ?? selected.clip_url}
+                personCropUrl={selected.person_crop_url}
+                alt="Unknown person"
+                variant="side-by-side"
+              />
             </div>
             <input placeholder="Full name *" value={name} onChange={e => setName(e.target.value)}
               className="w-full border rounded-lg px-3 py-2 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500" />

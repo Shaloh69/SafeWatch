@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { SkeletonTableRow } from '@/components/Skeleton';
+import DetectionThumbnail from '@/components/DetectionThumbnail';
 
 interface Schedule {
   id: number; class_name: string;
@@ -10,8 +11,9 @@ interface Schedule {
 }
 interface AttendanceLog {
   id: number; student_name: string; student_number: string | null;
-  camera_name: string; entry_type: string;
+  camera_name: string | null; source: 'camera' | 'manual'; entry_type: string;
   ppe_status: 'COMPLIANT' | 'NON_COMPLIANT' | 'UNKNOWN'; detected_at: string;
+  face_crop_url: string | null;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -67,18 +69,25 @@ function AttendanceContent() {
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
-              {['Student', 'ID No.', 'Camera', 'Entry', 'PPE Status', 'Time'].map(h => (
+              {['', 'Student', 'ID No.', 'Camera', 'Entry', 'PPE Status', 'Time'].map(h => (
                 <th key={h} className="px-4 py-3 border-b">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {logsLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={6} />)}
+            {logsLoading && Array.from({ length: 4 }).map((_, i) => <SkeletonTableRow key={i} cols={7} />)}
             {!logsLoading && logs.map(l => (
               <tr key={l.id} className="hover:bg-gray-50 border-b">
+                <td className="px-4 py-3">
+                  <DetectionThumbnail faceCropUrl={l.face_crop_url} alt={l.student_name} variant="inline" />
+                </td>
                 <td className="px-4 py-3 font-medium">{l.student_name}</td>
                 <td className="px-4 py-3 text-gray-500">{l.student_number ?? '—'}</td>
-                <td className="px-4 py-3">{l.camera_name}</td>
+                <td className="px-4 py-3">
+                  {l.source === 'manual'
+                    ? <span className="text-xs text-purple-700 font-medium">manually marked</span>
+                    : l.camera_name}
+                </td>
                 <td className="px-4 py-3 capitalize">{l.entry_type}</td>
                 <td className="px-4 py-3">
                   <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_STYLE[l.ppe_status] ?? STATUS_STYLE.UNKNOWN}`}>

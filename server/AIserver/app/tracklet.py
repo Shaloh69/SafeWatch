@@ -25,6 +25,7 @@ per-camera registry so main.py doesn't have to.
 """
 
 from dataclasses import dataclass, field
+from typing import Optional
 
 from app.quality import frame_quality_score
 from app.reliability import aggregate_ppe_status
@@ -47,6 +48,14 @@ class FrameRecord:
     ppe_status: str
     violations: list[str]
     image_bytes: bytes
+    # SAFEWATCH_MODEL_TRAINING.md C1b: carried per-frame (not just per-
+    # tracklet), same reasoning as image_bytes above -- the crops for the
+    # eventually-finalized tracklet must come from the SAME frame its
+    # identity was confirmed from, not an arbitrary one. person_bbox is the
+    # PPE detector's "person" box matched to this face (app.crops), None if
+    # no person box was found containing this face.
+    face_bbox: dict
+    person_bbox: Optional[dict]
 
 
 @dataclass
@@ -58,6 +67,8 @@ class FinalizedTracklet:
     best_ppe_status: str
     best_violations: list[str]
     best_image_bytes: bytes
+    best_face_bbox: dict
+    best_person_bbox: Optional[dict]
     frame_count: int
     first_seen: float
     last_seen: float
@@ -114,6 +125,7 @@ class TrackletManager:
                 embedding=det["embedding"], quality_score=score, detected_at=now,
                 ppe_status=det["ppe_status"], violations=det["violations"],
                 image_bytes=det["image_bytes"],
+                face_bbox=det["bbox"], person_bbox=det.get("person_bbox"),
             ))
 
         finalized = []
@@ -139,6 +151,8 @@ class TrackletManager:
                 best_image_bytes=best.image_bytes,
                 best_embedding=best.embedding,
                 best_quality_score=best.quality_score,
+                best_face_bbox=best.face_bbox,
+                best_person_bbox=best.person_bbox,
                 frame_count=len(records),
                 first_seen=records[0].detected_at,
                 last_seen=records[-1].detected_at,

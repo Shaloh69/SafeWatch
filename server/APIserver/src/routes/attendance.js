@@ -101,13 +101,22 @@ router.get(
         `SELECT s.id, s.name, s.student_number,
               COUNT(al.id)        AS total_entries,
               MAX(al.ppe_status)  AS last_ppe_status,
-              MIN(al.detected_at) AS first_seen
+              MIN(al.detected_at) AS first_seen,
+              -- SAFEWATCH_MODEL_TRAINING.md C1b: "last seen" thumbnail for
+              -- the roster view -- a correlated subquery rather than
+              -- MAX(face_crop_url), since COUNT/MAX/MIN above are already
+              -- aggregating across possibly-multiple rows and there's no
+              -- guarantee the alphabetically/numerically "max" URL string
+              -- corresponds to the most recent row.
+              (SELECT al2.face_crop_url FROM attendance_logs al2
+               WHERE al2.student_id = s.id AND al2.schedule_id = ?
+               ORDER BY al2.detected_at DESC LIMIT 1) AS last_face_crop_url
        FROM students s
        LEFT JOIN attendance_logs al
          ON al.student_id = s.id AND al.schedule_id = ?
        WHERE s.is_enrolled = 1
        GROUP BY s.id`,
-        [req.params.schedule_id]
+        [req.params.schedule_id, req.params.schedule_id]
       );
       res.json(rows);
     } catch (e) {

@@ -111,7 +111,13 @@ def create_unknown_detection(
     embedding: list[float],
     possible_match_student_id: int | None = None,
     possible_match_distance: float | None = None,
+    face_crop_url: str | None = None,
+    person_crop_url: str | None = None,
 ) -> int:
+    # SAFEWATCH_MODEL_TRAINING.md C1b: face_crop_url/person_crop_url are the
+    # actual identity-focused/full-context crops; clip_url is kept (and set
+    # to the same image as face_crop_url by the caller) so existing readers
+    # of clip_url keep working unchanged.
     pool = get_pool()
     conn = pool.get_connection()
     try:
@@ -119,10 +125,12 @@ def create_unknown_detection(
         cur.execute(
             """INSERT INTO unknown_detections
                (camera_id, schedule_id, clip_url, embedding,
-                possible_match_student_id, possible_match_distance)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
+                possible_match_student_id, possible_match_distance,
+                face_crop_url, person_crop_url)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
             (camera_id, schedule_id, clip_url, json.dumps(embedding),
-             possible_match_student_id, possible_match_distance),
+             possible_match_student_id, possible_match_distance,
+             face_crop_url, person_crop_url),
         )
         conn.commit()
         return cur.lastrowid
@@ -138,17 +146,24 @@ def log_attendance(
     ppe_status: str,
     violations: list[str],
     thumbnail_url: str | None,
+    face_crop_url: str | None = None,
+    person_crop_url: str | None = None,
 ) -> int:
+    # Same back-compat note as create_unknown_detection above --
+    # thumbnail_url stays populated (as face_crop_url's value) for existing
+    # readers; face_crop_url/person_crop_url are the new explicit columns
+    # the shared DetectionThumbnail component (C1b) actually reads.
     pool = get_pool()
     conn = pool.get_connection()
     try:
         cur = conn.cursor()
         cur.execute(
             """INSERT INTO attendance_logs
-               (student_id, schedule_id, camera_id, entry_type, ppe_status, violations, thumbnail_url)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+               (student_id, schedule_id, camera_id, entry_type, ppe_status, violations,
+                thumbnail_url, face_crop_url, person_crop_url)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (student_id, schedule_id, camera_id, entry_type, ppe_status,
-             json.dumps(violations), thumbnail_url),
+             json.dumps(violations), thumbnail_url, face_crop_url, person_crop_url),
         )
         conn.commit()
         return cur.lastrowid

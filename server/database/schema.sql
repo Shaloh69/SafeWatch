@@ -105,6 +105,14 @@ CREATE TABLE IF NOT EXISTS schedules (
 -- One row per camera appearance per student per schedule.
 -- Multiple rows if student leaves and re-enters.
 -- ppe_status mirrors AIserver response.
+--
+-- STORAGE FLAG (SAFEWATCH_MODEL_TRAINING.md C1b, not resolved here): the
+-- face_crop_url/person_crop_url columns below double the image footprint
+-- per detection (two crops instead of one thumbnail, for known matches now
+-- too, not just unknowns) -- this feeds directly into the retention policy
+-- decision already open in SAFEWATCH_AUDIT_AND_MAINTENANCE.md §1.1a. Not
+-- re-solved here, just noting the volume assumption behind that decision
+-- just got bigger. Same applies to unknown_detections below.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS attendance_logs (
     id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -124,7 +132,13 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
     entry_type   ENUM('entry','re-entry') NOT NULL DEFAULT 'entry',
     ppe_status   ENUM('COMPLIANT','NON_COMPLIANT','UNKNOWN') NOT NULL DEFAULT 'UNKNOWN',
     violations   JSON         DEFAULT NULL,   -- e.g. ["eyeshield_improper"]
-    thumbnail_url VARCHAR(500) DEFAULT NULL,  -- Supabase frame URL
+    thumbnail_url VARCHAR(500) DEFAULT NULL,  -- Supabase frame URL, kept for existing readers (== face_crop_url)
+    -- SAFEWATCH_MODEL_TRAINING.md C1b: tight identity crop + wider full-
+    -- context crop, both from the tracklet's best-scoring frame. NULL for a
+    -- manual mark (source='manual' above -- nothing was ever captured) and
+    -- for rows written before this column existed.
+    face_crop_url   VARCHAR(500) DEFAULT NULL,
+    person_crop_url VARCHAR(500) DEFAULT NULL,
     detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (student_id)  REFERENCES students(id)   ON DELETE CASCADE,
     FOREIGN KEY (schedule_id) REFERENCES schedules(id)  ON DELETE CASCADE,
@@ -177,6 +191,11 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     -- for a one-click confirm instead of the teacher typing it from scratch.
     possible_match_student_id INT UNSIGNED DEFAULT NULL,
     possible_match_distance   FLOAT        DEFAULT NULL,
+    -- SAFEWATCH_MODEL_TRAINING.md C1b: same two-crop treatment as
+    -- attendance_logs above (face_crop_url == clip_url's value, kept for
+    -- existing readers; person_crop_url is new).
+    face_crop_url   VARCHAR(500) DEFAULT NULL,
+    person_crop_url VARCHAR(500) DEFAULT NULL,
     -- Same reasoning as attendance_logs.fk_attendance_camera above — this is
     -- the record of who was flagged and when, not disposable.
     CONSTRAINT fk_unknown_camera

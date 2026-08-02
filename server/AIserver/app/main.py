@@ -19,6 +19,7 @@ from app.models.face_recognizer import FaceRecognizer, SIMILARITY_THRESHOLD
 from app import db, storage, quality
 from app.tracklet import TrackletManager
 from app.presence import PersonPresenceTracker
+from app.crops import match_person_box, crop_image
 
 ENROLLMENT_ANGLES = ["front", "down", "left", "right", "no_glasses"]
 
@@ -306,6 +307,11 @@ async def process_frame(
         nparr = np.frombuffer(image_bytes, np.uint8)
         image_array = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
+        # PPE detection's own "person" boxes, independent of face detection
+        # -- used both to gate presence below (Fix 1) and, per face, to find
+        # which person box belongs to it for the C1b person crop.
+        person_boxes = [d["bbox"] for d in ppe_result["detections"] if d["class"] == "person"]
+
         finalized_tracklets = _tracklet_manager.update(
             camera_id,
             [
@@ -318,6 +324,10 @@ async def process_frame(
                     "image_bytes": image_bytes,
                     "ppe_status": ppe_result["compliance_status"],
                     "violations": ppe_result["violations"],
+                    # SAFEWATCH_MODEL_TRAINING.md C1b: which person box (if
+                    # any) this specific face belongs to, for the eventual
+                    # person crop.
+                    "person_bbox": match_person_box(face["bbox"], person_boxes),
                 }
                 for face in faces
             ],
@@ -329,7 +339,6 @@ async def process_frame(
         # a track survives a person briefly glancing toward the camera; only
         # acted on below once a track is CONFIRMED (held for
         # PRESENCE_MIN_FRAMES consecutive frames).
-        person_boxes = [d["bbox"] for d in ppe_result["detections"] if d["class"] == "person"]
         confirmed_presences = _person_tracker.update(
             camera_id,
             person_boxes,
@@ -357,6 +366,20 @@ async def process_frame(
             match = face_recognizer.identify(tracklet.best_embedding, _embeddings_cache)
             student_id = match["student_id"] if match else None
 
+            # SAFEWATCH_MODEL_TRAINING.md C1b: both crop types, generated
+            # once here (from the SAME best-scoring frame identity was
+            # resolved from) and reused by whichever branch below actually
+            # needs them -- not duplicated per branch. person_crop is None
+            # when no PPE "person" box matched this tracklet's face.
+            face_crop_bytes = await run_in_threadpool(
+                crop_image, tracklet.best_image_bytes, tracklet.best_face_bbox
+            )
+            person_crop_bytes = None
+            if tracklet.best_person_bbox:
+                person_crop_bytes = await run_in_threadpool(
+                    crop_image, tracklet.best_image_bytes, tracklet.best_person_bbox, 0.1
+                )
+
             if match:
                 known.append({"student_id": student_id, "distance": match["distance"]})
             else:
@@ -371,9 +394,16 @@ async def process_frame(
                     unknown_id = existing_unknown_id
                     clip_url = None
                 else:
+                    # clip_url kept as an alias of the face crop for existing
+                    # readers; person_crop_url is the new C1b column.
                     clip_url = await run_in_threadpool(
-                        storage.upload_unknown_clip, tracklet.best_image_bytes, camera_id
+                        storage.upload_unknown_clip, face_crop_bytes, camera_id
                     )
+                    person_crop_url = None
+                    if person_crop_bytes:
+                        person_crop_url = await run_in_threadpool(
+                            storage.upload_unknown_clip, person_crop_bytes, camera_id
+                        )
                     if os.getenv("DB_HOST"):
                         # C1a confidence tier: identify() already said this
                         # isn't a confident match -- check the looser band
@@ -387,11 +417,13 @@ async def process_frame(
                             camera_id, schedule_id, clip_url, tracklet.best_embedding,
                             possible["student_id"] if possible else None,
                             possible["distance"] if possible else None,
+                            clip_url, person_crop_url,
                         )
                         await notify_apiserver("unknown:detected", {
                             "unknown_detection_id": unknown_id,
                             "camera_id": camera_id,
                             "clip_url": clip_url,
+                            "person_crop_url": person_crop_url,
                             "possible_match_student_id": possible["student_id"] if possible else None,
                             "detected_at": time.time(),
                         })
@@ -414,10 +446,21 @@ async def process_frame(
                 if gap_seconds is not None and gap_seconds < RE_ENTRY_GAP_SECONDS:
                     continue  # same sighting as their last logged row — not a new one
 
+                # thumb_url kept as an alias of the face crop for existing
+                # readers; person_crop_url is the new C1b column. Extends
+                # the same crop-instead-of-thumbnail treatment to KNOWN
+                # matches too, not just unknowns (C1b: "every attendance
+                # record has a consistent 'last seen' thumbnail").
                 thumb_url = await run_in_threadpool(
                     storage.upload_attendance_thumbnail,
-                    tracklet.best_image_bytes, student_id, camera_id,
+                    face_crop_bytes, student_id, camera_id,
                 )
+                person_crop_url = None
+                if person_crop_bytes:
+                    person_crop_url = await run_in_threadpool(
+                        storage.upload_attendance_thumbnail,
+                        person_crop_bytes, student_id, camera_id,
+                    )
                 attendance_id = await run_in_threadpool(
                     db.log_attendance,
                     student_id,
@@ -427,6 +470,7 @@ async def process_frame(
                     tracklet.best_ppe_status,
                     tracklet.best_violations,
                     thumb_url,
+                    thumb_url, person_crop_url,
                 )
                 await notify_apiserver("attendance:marked", {
                     "attendance_log_id": attendance_id,
