@@ -76,18 +76,29 @@ export default function SchedulesPage() {
         </div>
         <div>
           <p className="text-sm font-medium text-gray-600 mb-2">Cameras</p>
-          <div className="flex flex-wrap gap-2">
-            {cameras.map(c => (
-              <button type="button" key={c.id} onClick={() => toggleCamera(c.id)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition ${
-                  form.camera_ids.includes(c.id)
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'text-gray-600 hover:border-indigo-400'
-                }`}>
-                {c.name}
-              </button>
-            ))}
-          </div>
+          {/* A labeled field with nothing rendered under it (zero cameras)
+              looked identical to a missing control -- this is the actual
+              control, working correctly, just invisible with no data. An
+              explicit empty state means it never looks broken again
+              regardless of data state. */}
+          {cameras.length === 0 ? (
+            <p className="text-xs text-gray-400">
+              No cameras yet — <a href="/cameras" className="underline hover:text-indigo-500">add one first</a>.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {cameras.map(c => (
+                <button type="button" key={c.id} onClick={() => toggleCamera(c.id)}
+                  className={`text-xs px-3 py-1.5 rounded-full border transition ${
+                    form.camera_ids.includes(c.id)
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'text-gray-600 hover:border-indigo-400'
+                  }`}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <button type="submit" disabled={saving}
           className="bg-indigo-600 text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
