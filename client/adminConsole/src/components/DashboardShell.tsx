@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -29,11 +29,21 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const router = useRouter();
 
-  let userName = 'Admin';
-  try {
-    const raw = Cookies.get('user');
-    if (raw) userName = JSON.parse(raw).name ?? userName;
-  } catch { /* malformed/missing cookie -- fall back to default label */ }
+  // Read the cookie only after mount, not during render -- Cookies.get()
+  // has no value on the server, so reading it directly during render made
+  // the server-rendered HTML ("Admin") permanently disagree with the
+  // client's first render ("Dev Admin"), a real hydration-mismatch error
+  // (visible as Next.js's dev-mode "1 Issue" badge, not just a console
+  // warning). Both the server render and React's initial client render
+  // now agree on the fallback; the real name swaps in a tick later via
+  // this effect, after hydration has already reconciled.
+  const [userName, setUserName] = useState('Admin');
+  useEffect(() => {
+    try {
+      const raw = Cookies.get('user');
+      if (raw) setUserName(JSON.parse(raw).name ?? 'Admin');
+    } catch { /* malformed/missing cookie -- keep the default label */ }
+  }, []);
 
   function logout() {
     Cookies.remove('token');
@@ -70,7 +80,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           })}
         </nav>
 
-        <div className="p-2 border-t border-canvas-border space-y-1">
+        {/* pb-10: clears space for Next.js's dev-mode indicator, which
+            renders fixed in this exact bottom-left corner and otherwise
+            overlaps/truncates "Collapse" and the search hint below. */}
+        <div className="p-2 pb-10 border-t border-canvas-border space-y-1">
           {!collapsed && (
             <div className="px-3 py-1 text-xs text-foreground-muted">
               {userName} · <button onClick={logout} className="hover:text-accent-400 underline underline-offset-2">Sign out</button>

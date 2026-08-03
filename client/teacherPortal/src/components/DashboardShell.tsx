@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -26,11 +26,16 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const router = useRouter();
 
-  let userName = 'Teacher';
-  try {
-    const raw = Cookies.get('user');
-    if (raw) userName = JSON.parse(raw).name ?? userName;
-  } catch { /* malformed/missing cookie -- fall back to default label */ }
+  // See adminConsole's DashboardShell for why this reads the cookie in an
+  // effect rather than during render (a real hydration-mismatch bug, not
+  // just style -- surfaced as Next.js's dev-mode "1 Issue" badge).
+  const [userName, setUserName] = useState('Teacher');
+  useEffect(() => {
+    try {
+      const raw = Cookies.get('user');
+      if (raw) setUserName(JSON.parse(raw).name ?? 'Teacher');
+    } catch { /* malformed/missing cookie -- keep the default label */ }
+  }, []);
 
   function logout() {
     Cookies.remove('token');
@@ -73,7 +78,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           })}
         </nav>
 
-        <div className="p-2 border-t border-canvas-border space-y-1">
+        {/* pb-10: clears space for Next.js's dev-mode indicator, which
+            renders fixed in this exact bottom-left corner and otherwise
+            overlaps/truncates "Collapse" and the search hint below. */}
+        <div className="p-2 pb-10 border-t border-canvas-border space-y-1">
           {!collapsed && (
             <div className="px-3 py-1 text-xs text-foreground-muted">
               {userName} · <button onClick={logout} className="hover:text-accent-400 underline underline-offset-2">Sign out</button>
