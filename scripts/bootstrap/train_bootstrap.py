@@ -65,7 +65,18 @@ def main():
     print(f"  Run:     {RUNS_DIR / args.name}")
     print("=" * 60)
 
-    model = YOLO("yolo26m.pt")
+    # Ultralytics' resume mechanism needs the model instantiated FROM the
+    # checkpoint itself (it carries the trainer state -- optimizer, epoch
+    # counter -- not just weights); loading the base pretrained model and
+    # passing resume=True alone does not actually resume. Only take this
+    # path when --resume was explicitly passed AND a checkpoint exists --
+    # a normal fresh run must still start from the pretrained base.
+    last_checkpoint = RUNS_DIR / args.name / "weights" / "last.pt"
+    if args.resume and last_checkpoint.exists():
+        print(f"  Resuming from: {last_checkpoint}")
+        model = YOLO(str(last_checkpoint))
+    else:
+        model = YOLO("yolo26m.pt")
 
     model.train(
         data=str(DATA_YAML),
