@@ -2,16 +2,27 @@
 // skeleton, not a full-page spinner (SAFEWATCH_DESIGN_AND_HOSTING.md §3.4).
 // A full-page loader is reserved for actual page navigation, not a fetch
 // inside an already-rendered page.
+//
+// DESIGN.md: "A subtle shimmer sweep (gradient animation left-to-right),
+// not a static or plain-pulsing gray bar." The gradient (surface-raised ->
+// a faint accent-tinted band -> surface-raised) at 200% background-size,
+// animated via the `animate-shimmer` keyframe (tailwind.config.js), is
+// what actually sweeps -- not Tailwind's built-in animate-pulse, which
+// only fades opacity and reads as a flat, static bar in a still screenshot.
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse bg-gray-200 rounded ${className}`} />;
+  return (
+    <div
+      className={`animate-shimmer bg-gradient-to-r from-surface-raised via-accent/15 to-surface-raised bg-[length:200%_100%] rounded ${className}`}
+    />
+  );
 }
 
 // Matches the list-row card pattern used across teachers/schedules/students/
-// cameras/students (`bg-white border rounded-xl p-4 flex items-center justify-between`).
+// cameras/students (`bg-surface border border-border rounded-xl p-4 flex items-center justify-between`).
 export function SkeletonRow() {
   return (
-    <div className="bg-white border rounded-xl p-4 flex items-center justify-between">
+    <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between">
       <div className="space-y-2">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-3 w-24" />
@@ -32,7 +43,7 @@ export function SkeletonRows({ count = 3 }: { count?: number }) {
 // Matches the table row pattern used in attendance/page.tsx.
 export function SkeletonTableRow({ cols = 5 }: { cols?: number }) {
   return (
-    <tr className="border-b">
+    <tr className="border-b border-border">
       {Array.from({ length: cols }).map((_, i) => (
         <td key={i} className="px-4 py-3"><Skeleton className="h-4 w-20" /></td>
       ))}
@@ -41,10 +52,10 @@ export function SkeletonTableRow({ cols = 5 }: { cols?: number }) {
 }
 
 // Matches the photo-grid card pattern used in unknowns/page.tsx
-// (`bg-white border rounded-xl overflow-hidden shadow-sm`).
+// (`bg-surface border border-border rounded-xl overflow-hidden shadow-sm`).
 export function SkeletonCard() {
   return (
-    <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+    <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-sm">
       <Skeleton className="h-48 w-full rounded-none" />
       <div className="p-3 space-y-2">
         <Skeleton className="h-3 w-3/4" />

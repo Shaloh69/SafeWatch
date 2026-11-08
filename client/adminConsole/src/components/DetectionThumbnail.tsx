@@ -29,7 +29,7 @@ function Crop({ url, alt, sizeClass }: { url?: string | null; alt: string; sizeC
   // load, and neither should look like an error.
   if (!url || failed) {
     return (
-      <div className={`${sizeClass} flex items-center justify-center bg-gray-100 text-gray-400 rounded-lg text-[10px] shrink-0`}>
+      <div className={`${sizeClass} flex items-center justify-center bg-surface-raised text-foreground-muted rounded text-[10px] shrink-0`}>
         no image
       </div>
     );
@@ -41,7 +41,7 @@ function Crop({ url, alt, sizeClass }: { url?: string | null; alt: string; sizeC
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Enlarge ${alt}`}
-        className={`relative ${sizeClass} rounded-lg overflow-hidden bg-gray-100 shrink-0 hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+        className={`relative ${sizeClass} rounded overflow-hidden bg-surface-raised shrink-0 hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-accent`}
       >
         <Image src={url} alt={alt} fill className="object-cover" onError={() => setFailed(true)} />
       </button>

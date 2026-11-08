@@ -57,16 +57,19 @@ export default function CameraTile({ cameraId, cameraName, mediaUrl }: Props) {
   }, [cameraId, mediaUrl]);
 
   return (
+    // bg-black: the video container itself, not a themed surface -- video
+    // letterboxing is conventionally black regardless of light/dark mode,
+    // same as any video player.
     <div className="bg-black rounded-xl overflow-hidden relative aspect-video">
       <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
       {status === 'loading' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900 animate-pulse">
-          <span className="text-gray-400 text-sm">Connecting…</span>
+        <div className="absolute inset-0 flex items-center justify-center animate-shimmer bg-gradient-to-r from-surface-raised via-accent/15 to-surface-raised bg-[length:200%_100%]">
+          <span className="text-foreground-muted text-sm">Connecting…</span>
         </div>
       )}
       {status === 'offline' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-          <span className="text-gray-500 text-sm">Offline</span>
+        <div className="absolute inset-0 flex items-center justify-center bg-surface-raised">
+          <span className="text-violation text-sm font-medium">Offline</span>
         </div>
       )}
       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent px-3 py-2">
