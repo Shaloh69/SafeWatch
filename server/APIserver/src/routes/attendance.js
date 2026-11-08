@@ -34,6 +34,8 @@ router.get(
       WHERE 1=1`;
       const params = [];
 
+      // S-3: a teacher only sees detections from their own classes.
+      if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
       if (schedule_id) { sql += ' AND al.schedule_id = ?'; params.push(schedule_id); }
       if (camera_id)   { sql += ' AND al.camera_id = ?';   params.push(camera_id); }
       if (student_id)  { sql += ' AND al.student_id = ?';  params.push(student_id); }
@@ -177,6 +179,24 @@ router.post(
       req.io.emit('attendance:marked', payload);
 
       res.status(201).json({ success: true, ...payload });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// DELETE /api/attendance/:id — ADMIN only (R-20: a teacher files POST /api/requests
+// {type:'delete_attendance'}). Figma: Database detail "Delete".
+router.delete(
+  '/:id',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const r = await query('DELETE FROM attendance_logs WHERE id = ?', [req.params.id]);
+      if (!r.affectedRows) return res.status(404).json({ error: 'Detection not found' });
+      res.json({ success: true });
     } catch (e) {
       next(e);
     }

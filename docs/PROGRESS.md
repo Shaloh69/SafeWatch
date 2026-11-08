@@ -57,12 +57,13 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 |---|---|---|---|---|---|---|
 | S-1 | Socket.IO unauthenticated, global broadcast | CONFIRMED (code) | – | – | – | – |
 | S-2 | MediaMTX read/publish without auth | SUSPECTED | – | – | – | – |
-| S-3 | Teacher routes not scoped to own schedules | CONFIRMED (code) | – | – | – | – |
+| S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped, requests + instructor ownership-checked | 403 on other-teacher row, live |
 | S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |
 | S-5 | No login rate limiting | CONFIRMED | – | – | – | – |
 | S-6 | Public Supabase crop URLs | CONFIRMED (code), bucket TBD | – | – | – | – |
 | S-7 | Public repo vs closed licence | CONFIRMED, ruling R-3 | – | – | – | – |
 | S-8 | CORS `*`, one shared machine key | CONFIRMED | – | – | – | – |
+| S-10 | `GET /api/unknowns` returned `ud.*` incl. 512-float **face embeddings** to every browser | **FIXED 2026-11-09** | yes (code + response) | – | explicit column list | `embedding` absent from live response |
 | S-9 | Student footage likely public: Roboflow project `<roboflow-workspace>/datasets-take-2-annotate-vid-4` (README: CC BY 4.0, Universe URL) and the Drive video folder listable by anyone with the link | CONFIRMED (Drive listing works without login); Roboflow visibility to check | – | – | – | – |
 
 ## REGISTER 2 — Defects (source: `track/SYSTEM-ANALYSIS.md` §4)
@@ -90,6 +91,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | D-20 | Blur ranked on the whole frame, not the face | CONFIRMED (code) | – | – | – | – |
 | D-21 | Unknowns never linked to their class (schedule_id NULL) | CONFIRMED (code) | – | – | – | – |
 | D-22 | No class detection window / lead time; processes 24/7 | CONFIRMED vs requirement | – | – | – | – |
+| D-24 | Admin enroll/dismiss wrote the admin id into `reviewed_by`/`enrolled_by` (TEACHERS FKs): wrong attribution | **FIXED 2026-11-09** | code | – | `reviewed_by_admin` column; teacher-only FK writes | admin dismiss → reviewed_by NULL, reviewed_by_admin 1 (live) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 
 ## REGISTER 3 — Screens (15. Confirm in S0.5)
@@ -120,7 +122,7 @@ APIserver (28): `POST /api/auth/admin/login` · `POST /api/auth/teacher/login` �
 `DELETE /api/schedules/:id` · `GET /api/cameras` · `POST /api/cameras` · `PUT /api/cameras/:id/status` ·
 `DELETE /api/cameras/:id` · `GET /api/unknowns` · `POST /api/unknowns/:id/enroll` ·
 `POST /api/unknowns/:id/dismiss` · `GET /api/teachers` · `POST /api/teachers` · `DELETE /api/teachers/:id` ·
-`POST /api/internal/events` · `GET /api/alerts` · `GET /api/subjects` · `GET /api/subjects/departments` · `POST /api/subjects` (R-22, 5 cases verified 2026-11-09)
+`POST /api/internal/events` · `GET /api/alerts` · `GET/POST /api/requests` · `POST /api/requests/:id/approve|reject` · `POST /api/unknowns/:id/instructor` · `DELETE /api/attendance/:id` · `GET /api/subjects` · `GET /api/subjects/departments` · `POST /api/subjects` (R-22, 5 cases verified 2026-11-09)
 AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POST /api/frame/process` ·
 `POST /api/faces/enroll` · `GET /api/faces/enrollment-status/:id` · `POST /api/faces/refresh-cache`
 *(S0.5 turns this into a per-route table with the five cases each.)*
@@ -151,7 +153,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | Q1–Q3 | Class questions | **ANSWERED 2026-11-09:** no vest (coverall upper/lower), no helmet, head = attendance, rulebook yes | final taxonomy + draft rulebook in `track/CLASSES.md` (❓ confirm) |
 | R-18 | Figma Camera page shows LIVEFEED vs R-14 no live feed | latest replays + event list in the Camera layout | **DECIDED 2026-11-09:** replays in the Camera layout; nav renamed Replays |
 | R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | **DECIDED 2026-11-09:** admin-provisioned; sign-up frames are drafts |
-| R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | **DECIDED 2026-11-09:** teacher delete / dismiss-unknown / add-subject → admin request (Notifications); naming stays immediate |
+| R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | **Backend done 2026-11-09** (`/api/requests`, 24-case matrix live; dev DB only). **DECIDED 2026-11-09:** teacher delete / dismiss-unknown / add-subject → admin request (Notifications); naming stays immediate |
 | R-21 | Who uses the per-subject protection view (Desktop 9–12, phone frames) | ask | **DECIDED 2026-11-09:** Teacher Portal per-class Replays/compliance page (phone-first); no student logins |
 | R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | **DECIDED 2026-11-09:** add departments, subjects + EDP code, shift (derived from start), INSTRUCTOR outcome. Dev DB only; Aiven needs its own yes (P2). **Backend done 2026-11-09**: `migrations/2026-11-09_r22_departments_subjects.sql` applied to dev DB only; `/api/subjects` (+`/departments`), schedules join subject/EDP/department; verified 401/403/400/409/201 live. **Aiven NOT migrated (needs yes)** |
 | R-23 | Where to put the Drive videos | — | **Resolved 2026-11-09:** user approved deleting the raw SH17 download (`scripts/bootstrap/sources/sh17`, 27 GB, can be re-downloaded from Kaggle); D: now 28 GB free. Videos can go to `D:\SafeWatchData\videos` |

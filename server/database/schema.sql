@@ -209,6 +209,7 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     status       ENUM('pending','enrolled','dismissed','instructor') NOT NULL DEFAULT 'pending',  -- instructor: R-22
     student_id   INT UNSIGNED DEFAULT NULL,  -- filled after teacher names them
     reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
+    reviewed_by_admin INT UNSIGNED DEFAULT NULL,  -- D-24: an admin's review (reviewed_by is a teachers FK)
     reviewed_at  DATETIME     DEFAULT NULL,
     detected_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     -- SAFEWATCH_MODEL_TRAINING.md C1a: "possible match, needs confirmation"
@@ -230,6 +231,7 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL,
     FOREIGN KEY (student_id)  REFERENCES students(id)  ON DELETE SET NULL,
     FOREIGN KEY (reviewed_by) REFERENCES teachers(id)  ON DELETE SET NULL,
+    CONSTRAINT fk_unknown_admin FOREIGN KEY (reviewed_by_admin) REFERENCES admin_users(id) ON DELETE SET NULL,
     FOREIGN KEY (possible_match_student_id) REFERENCES students(id) ON DELETE SET NULL,
     INDEX idx_status    (status),
     INDEX idx_detected  (detected_at)
@@ -267,4 +269,26 @@ CREATE TABLE IF NOT EXISTS unsupervised_alerts (
     -- open storage-retention gap in §1.1a), so the case for this index only
     -- gets stronger over time, not weaker.
     INDEX idx_camera_student (camera_id, student_id)
+);
+
+-- ------------------------------------------------------------
+-- R-20 (2026-11-09): teacher requests that need admin approval (delete a detection, dismiss
+-- an unknown, add a subject). Existing DBs: migrations/2026-11-09_r20_admin_requests.sql
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin_requests (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    type          ENUM('delete_attendance','dismiss_unknown','add_subject') NOT NULL,
+    target_id     INT UNSIGNED DEFAULT NULL,
+    payload       JSON         DEFAULT NULL,
+    reason        VARCHAR(500) DEFAULT NULL,
+    requested_by  INT UNSIGNED NOT NULL,
+    status        ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by   INT UNSIGNED DEFAULT NULL,
+    review_note   VARCHAR(500) DEFAULT NULL,
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at   DATETIME     DEFAULT NULL,
+    FOREIGN KEY (requested_by) REFERENCES teachers(id) ON DELETE CASCADE,
+    FOREIGN KEY (reviewed_by)  REFERENCES admin_users(id) ON DELETE SET NULL,
+    INDEX idx_status (status),
+    INDEX idx_target (type, target_id)
 );

@@ -41,6 +41,7 @@ function stamp(d) {
 
 async function main() {
   // --- wipe previous fixtures (children first) ---
+  await query(`DELETE FROM admin_requests WHERE requested_by IN (SELECT id FROM teachers WHERE email LIKE '%safewatch.local')`).catch(() => {}); // R-20 table may not exist yet
   await query(`DELETE FROM attendance_logs WHERE student_id IN (SELECT id FROM students WHERE student_number LIKE 'FX-%')`);
   await query(`DELETE FROM unknown_detections WHERE clip_url LIKE '/fixtures/%'`);
   await query(`DELETE FROM unsupervised_alerts WHERE thumbnail_url LIKE '/fixtures/%'`);
@@ -142,6 +143,8 @@ async function main() {
   };
   for (let i = 0; i < 8; i++) await addAtt(i, 0, -205 + i * 2, statuses[i]);
   for (let i = 0; i < 6; i++) await addAtt(i + 2, 1, -38 + i * 3, statuses[(i + 3) % 8]);
+  // Rivera's class (another teacher): lets S-3 ownership checks be tested
+  for (let i = 0; i < 2; i++) await addAtt(i + 8, 3, -25 + i * 4, statuses[i]);
   // one manual mark
   await query(
     `INSERT INTO attendance_logs (student_id, schedule_id, source, marked_by, ppe_status, detected_at)
@@ -180,7 +183,7 @@ async function main() {
   }
 
   console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ` +
-    `${schedIds.length} schedules today, 15 attendance rows, ${unk.length} unknowns, 3 alerts.`);
+    `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts.`);
   process.exit(0);
 }
 

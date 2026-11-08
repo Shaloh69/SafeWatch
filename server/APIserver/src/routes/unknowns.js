@@ -9,15 +9,24 @@ const { validate } = require('../middleware/validate');
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     const status = req.query.status || 'pending';
+    // S-3: a teacher sees unknowns from their own classes, plus ones with no class yet
+    // (D-21: production rows still have schedule_id NULL; hiding them would hide everything).
+    const scope = req.user.role === 'teacher' ? ' AND (sc.teacher_id = ? OR ud.schedule_id IS NULL)' : '';
+    const params = req.user.role === 'teacher' ? [status, req.user.id] : [status];
     const rows = await query(
-      `SELECT ud.*, c.name AS camera_name,
-              ps.name AS possible_match_name
+      `SELECT ud.id, ud.camera_id, ud.schedule_id, ud.clip_url, ud.status, ud.student_id, ud.reviewed_by,
+              ud.reviewed_at, ud.detected_at, ud.possible_match_student_id, ud.possible_match_distance,
+              ud.face_crop_url, ud.person_crop_url,
+              c.name AS camera_name, ps.name AS possible_match_name,
+              sc.class_name, su.code AS subject_code
        FROM unknown_detections ud
        JOIN cameras c ON c.id = ud.camera_id
        LEFT JOIN students ps ON ps.id = ud.possible_match_student_id
-       WHERE ud.status = ?
+       LEFT JOIN schedules sc ON sc.id = ud.schedule_id
+       LEFT JOIN subjects su ON su.id = sc.subject_id
+       WHERE ud.status = ?${scope}
        ORDER BY ud.detected_at DESC`,
-      [status]
+      params
     );
     res.json(rows);
   } catch (e) {
@@ -51,15 +60,15 @@ router.post(
         // Create new student record
         const result = await query(
           'INSERT INTO students (name, student_number, enrolled_by, is_enrolled, first_seen_camera) VALUES (?, ?, ?, 1, ?)',
-          [name, student_number || null, req.user.id, unknown.camera_id]
+          [name, student_number || null, req.user.role === 'teacher' ? req.user.id : null, unknown.camera_id]
         );
         studentId = result.insertId;
       } else if (name) {
         // Re-linking to an existing student WITH a new name/number supplied
         // -- overwrite them.
         await query(
-          'UPDATE students SET name = ?, student_number = ?, enrolled_by = ?, is_enrolled = 1 WHERE id = ?',
-          [name, student_number || null, req.user.id, studentId]
+          'UPDATE students SET name = ?, student_number = ?, enrolled_by = COALESCE(?, enrolled_by), is_enrolled = 1 WHERE id = ?',
+          [name, student_number || null, req.user.role === 'teacher' ? req.user.id : null, studentId]
         );
       } else {
         // Confirming a suggested possible match (C1a confidence tier) --
@@ -69,8 +78,8 @@ router.post(
         // outright, and even if it didn't, blanking out an already-correct
         // name would be wrong here regardless).
         await query(
-          'UPDATE students SET enrolled_by = ?, is_enrolled = 1 WHERE id = ?',
-          [req.user.id, studentId]
+          'UPDATE students SET enrolled_by = COALESCE(?, enrolled_by), is_enrolled = 1 WHERE id = ?',
+          [req.user.role === 'teacher' ? req.user.id : null, studentId]
         );
       }
 
@@ -86,11 +95,13 @@ router.post(
       }).catch(() => {});
 
       // Mark unknown as enrolled
+      // D-24: reviewed_by is a TEACHERS foreign key; an admin's id goes in reviewed_by_admin.
+      const isAdmin = req.user.role === 'admin';
       await query(
         `UPDATE unknown_detections
-         SET status = 'enrolled', student_id = ?, reviewed_by = ?, reviewed_at = NOW()
+         SET status = 'enrolled', student_id = ?, reviewed_by = ?, reviewed_by_admin = ?, reviewed_at = NOW()
          WHERE id = ?`,
-        [studentId, req.user.id, req.params.id]
+        [studentId, isAdmin ? null : req.user.id, isAdmin ? req.user.id : null, req.params.id]
       );
 
       // Notify connected clients via Socket.IO
@@ -104,17 +115,52 @@ router.post(
 );
 
 // POST /api/unknowns/:id/dismiss
+// POST /api/unknowns/:id/dismiss — ADMIN only (R-20: a teacher files POST /api/requests
+// {type:'dismiss_unknown'} and the admin approves it).
 router.post(
   '/:id/dismiss',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const r = await query(
+        `UPDATE unknown_detections SET status = 'dismissed', reviewed_by_admin = ?, reviewed_at = NOW() WHERE id = ? AND status = 'pending'`,
+        [req.user.id, req.params.id]
+      );
+      if (!r.affectedRows) return res.status(404).json({ error: 'No pending unknown with that id' });
+      req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'dismissed' });
+      res.json({ success: true });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// POST /api/unknowns/:id/instructor — R-22: the person walking past was an instructor, not a
+// student (Figma's MY STUDENT / NOT MY STUDENT / INSTRUCTOR choice). No student row is created.
+router.post(
+  '/:id/instructor',
   requireAuth(['teacher', 'admin']),
   param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
   validate,
   async (req, res, next) => {
     try {
-      await query(
-        `UPDATE unknown_detections SET status = 'dismissed', reviewed_by = ?, reviewed_at = NOW() WHERE id = ?`,
-        [req.user.id, req.params.id]
+      const isAdmin = req.user.role === 'admin';
+      if (!isAdmin) {
+        const [row] = await query(
+          'SELECT sc.teacher_id FROM unknown_detections ud LEFT JOIN schedules sc ON sc.id = ud.schedule_id WHERE ud.id = ?', [req.params.id]);
+        if (row && row.teacher_id !== null && row.teacher_id !== req.user.id) {
+          return res.status(403).json({ error: 'That unknown is not from one of your classes' });
+        }
+      }
+      const r = await query(
+        `UPDATE unknown_detections SET status = 'instructor', reviewed_by = ?, reviewed_by_admin = ?, reviewed_at = NOW()
+         WHERE id = ? AND status = 'pending'`,
+        [isAdmin ? null : req.user.id, isAdmin ? req.user.id : null, req.params.id]
       );
+      if (!r.affectedRows) return res.status(404).json({ error: 'No pending unknown with that id' });
+      req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'instructor' });
       res.json({ success: true });
     } catch (e) {
       next(e);
