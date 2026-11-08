@@ -8,9 +8,13 @@ const { validate } = require('../middleware/validate');
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
     let sql = `
-      SELECT sc.*, t.name AS teacher_name
+      SELECT sc.*, t.name AS teacher_name,
+             su.code AS subject_code, su.title AS subject_title, su.edp_code,
+             d.id AS department_id, d.name AS department_name
       FROM schedules sc
       JOIN teachers t ON t.id = sc.teacher_id
+      LEFT JOIN subjects su   ON su.id = sc.subject_id       -- R-22
+      LEFT JOIN departments d ON d.id  = su.department_id
       WHERE 1=1`;
     const params = [];
 
@@ -54,10 +58,16 @@ router.post(
   body('end_time').matches(/^\d{2}:\d{2}(:\d{2})?$/).withMessage('end_time must be HH:MM(:SS)'),
   body('camera_ids').isArray({ min: 1 }).withMessage('camera_ids must be a non-empty array'),
   body('camera_ids.*').isInt({ min: 1 }).withMessage('camera_ids must contain only positive integers'),
+  body('subject_id').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('subject_id must be a positive integer'),
   validate,
   async (req, res, next) => {
     try {
       const { teacher_id, class_name, session_date, start_time, end_time, camera_ids } = req.body;
+      const subject_id = req.body.subject_id ?? null;
+      if (subject_id) {
+        const [su] = await query('SELECT id FROM subjects WHERE id = ?', [subject_id]);
+        if (!su) return res.status(400).json({ error: 'Unknown subject' });
+      }
 
       // Reject two schedules that share a camera with overlapping time windows —
       // without this, AIserver's get_active_schedule has no reliable way to know
@@ -78,9 +88,9 @@ router.post(
       }
 
       const result = await query(
-        `INSERT INTO schedules (teacher_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [teacher_id, class_name, session_date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
+        `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [teacher_id, subject_id, class_name, session_date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
       );
       res.status(201).json({ id: result.insertId });
     } catch (e) {

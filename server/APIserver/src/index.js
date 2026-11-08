@@ -46,6 +46,7 @@ app.use('/api/unknowns',   unknownsRoutes);
 app.use('/api/teachers',   teachersRoutes);
 app.use('/api/internal',   internalRoutes);
 app.use('/api/alerts',     alertsRoutes);
+app.use('/api/subjects',   require('./routes/subjects'));
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
 

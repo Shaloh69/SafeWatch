@@ -85,9 +85,35 @@ CREATE TABLE IF NOT EXISTS face_embeddings (
 -- Created by admin, assigned to a teacher.
 -- camera_ids: JSON array of camera IDs active for this session.
 -- ------------------------------------------------------------
+-- R-22 (2026-11-09): departments and subjects with EDP codes (Figma Schedules/Database).
+-- Shift is derived from schedules.start_time (< 12:00 = Morning). Existing DBs:
+-- migrations/2026-11-09_r22_departments_subjects.sql
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS departments (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL UNIQUE,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    department_id  INT UNSIGNED NOT NULL,
+    code           VARCHAR(30)  NOT NULL,
+    title          VARCHAR(150) NOT NULL,
+    edp_code       VARCHAR(20)  NOT NULL UNIQUE,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
+    INDEX idx_department (department_id)
+);
+
+INSERT IGNORE INTO departments (name) VALUES
+    ('Mechanical Engineering'), ('Marine Engineering'), ('Industrial Engineering');
+
+-- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schedules (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     teacher_id  INT UNSIGNED  NOT NULL,
+    subject_id  INT UNSIGNED  DEFAULT NULL,  -- R-22
     class_name  VARCHAR(150)  NOT NULL,
     session_date DATE         NOT NULL,
     start_time  TIME          NOT NULL,
@@ -97,6 +123,7 @@ CREATE TABLE IF NOT EXISTS schedules (
     created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by) REFERENCES admin_users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_schedule_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE SET NULL,
     INDEX idx_teacher_date (teacher_id, session_date)
 );
 
@@ -179,7 +206,7 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     schedule_id  INT UNSIGNED DEFAULT NULL,
     clip_url     VARCHAR(500) NOT NULL,   -- Supabase Storage URL
     embedding    JSON         NOT NULL,   -- float[512] so enrollment is instant
-    status       ENUM('pending','enrolled','dismissed') NOT NULL DEFAULT 'pending',
+    status       ENUM('pending','enrolled','dismissed','instructor') NOT NULL DEFAULT 'pending',  -- instructor: R-22
     student_id   INT UNSIGNED DEFAULT NULL,  -- filled after teacher names them
     reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
     reviewed_at  DATETIME     DEFAULT NULL,

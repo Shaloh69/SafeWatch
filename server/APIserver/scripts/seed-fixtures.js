@@ -46,6 +46,7 @@ async function main() {
   await query(`DELETE FROM unsupervised_alerts WHERE thumbnail_url LIKE '/fixtures/%'`);
   await query(`DELETE FROM schedules WHERE class_name LIKE '[FX] %'`);
   await query(`DELETE FROM students WHERE student_number LIKE 'FX-%'`);
+  await query(`DELETE FROM subjects WHERE edp_code LIKE '9000%'`);
   await query(`DELETE FROM teachers WHERE email LIKE '%@fixture.safewatch.local'`);
 
   // --- cameras (reuse by name) ---
@@ -61,6 +62,21 @@ async function main() {
       [name, location, `rtsp://127.0.0.1:8554/cam${camIds.length + 1}`, status]
     );
     camIds.push(res.insertId);
+  }
+
+  // --- subjects (R-22): fictional EDP codes in the 9000xx range ---
+  const deptId = async (name) => (await query('SELECT id FROM departments WHERE name = ?', [name]))[0]?.id;
+  const subjIds = [];
+  for (const [dept, code, title, edp] of [
+    ['Mechanical Engineering', 'MET 211', 'Machine Shop Practice 1', '900011'],
+    ['Mechanical Engineering', 'MET 225', 'Welding Fundamentals', '900012'],
+    ['Industrial Engineering', 'IE 230', 'Industrial Safety Lab', '900021'],
+    ['Marine Engineering', 'MARE 241', 'Marine Engine Workshop', '900031'],
+  ]) {
+    const d = await deptId(dept);
+    if (!d) throw new Error('departments missing: apply migrations/2026-11-09_r22_departments_subjects.sql');
+    const r = await query('INSERT INTO subjects (department_id, code, title, edp_code) VALUES (?, ?, ?, ?)', [d, code, title, edp]);
+    subjIds.push(r.insertId);
   }
 
   // --- teachers: the dev teacher + two fixture instructors ---
@@ -94,17 +110,17 @@ async function main() {
   const at = (minOffset) => new Date(now.getTime() + minOffset * 60000);
   const ts = (minOffset) => stamp(at(minOffset));
   const sched = [
-    ['[FX] Machine Shop Practice 1', teacherIds[0], at(-210), at(-120)],
-    ['[FX] Welding Fundamentals', teacherIds[0], at(-40), at(50)],
-    ['[FX] Industrial Safety Lab', teacherIds[0], at(90), at(180)],
-    ['[FX] Marine Engine Workshop', teacherIds[1], at(-30), at(60)],
+    ['[FX] Machine Shop Practice 1', teacherIds[0], at(-210), at(-120), subjIds[0]],
+    ['[FX] Welding Fundamentals', teacherIds[0], at(-40), at(50), subjIds[1]],
+    ['[FX] Industrial Safety Lab', teacherIds[0], at(90), at(180), subjIds[2]],
+    ['[FX] Marine Engine Workshop', teacherIds[1], at(-30), at(60), subjIds[3]],
   ];
   const schedIds = [];
-  for (const [name, tid, s, e] of sched) {
+  for (const [name, tid, s, e, subj] of sched) {
     const res = await query(
-      `INSERT INTO schedules (teacher_id, class_name, session_date, start_time, end_time, camera_ids)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [tid, name, stamp(now).slice(0, 10), hhmm(s), hhmm(e), JSON.stringify([camIds[0]])]
+      `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [tid, subj, name, stamp(now).slice(0, 10), hhmm(s), hhmm(e), JSON.stringify([camIds[0]])]
     );
     schedIds.push(res.insertId);
   }
