@@ -29,6 +29,10 @@ export function dbWall(ts: string): Date {
   return new Date(ts.replace(/Z$/, '').replace(/\.\d+$/, ''));
 }
 
+/** For columns filled by MySQL itself (DEFAULT CURRENT_TIMESTAMP / NOW(): created_at, reviewed_at):
+ *  the server clock is UTC, so these really are UTC and parse as-is. Detection times are not (see dbWall). */
+export function dbUtc(ts: string): Date { return new Date(ts); }
+
 const pad = (n: number) => String(n).padStart(2, '0');
 export const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const sessionDay = (s: Pick<Schedule, 'session_date'>) => s.session_date.slice(0, 10);

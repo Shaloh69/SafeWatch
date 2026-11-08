@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 10/15 PASS · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 10/15 PASS + 2 new · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -70,7 +70,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | ID | Short | Status | Reproduced | Test seen failing | Fixed | Verified live |
 |---|---|---|---|---|---|---|
 | D-1 | CSV export sends no auth header | **FIXED 2026-11-09** | code | – | blob download with auth (`useDatabaseData.exportCsv`) | UI download → 7-line CSV (live) |
-| D-2 | Schedule match timezone | **REPRODUCED 2026-11-09** (UI) | admin dashboard "Today's sessions 0 / No schedules today" with 4 schedules dated today (local) at 20:57Z; Unknowns cards show local 04:30 rows as 12:45 PM (+8h): pool `timezone:'+00:00'` reads local wall-clock as UTC | – | – | – |
+| D-2 | Schedule match timezone | **REPRODUCED 2026-11-09** (UI) | admin dashboard "Today's sessions 0 / No schedules today" with 4 schedules dated today (local) at 20:57Z; Unknowns cards show local 04:30 rows as 12:45 PM (+8h): pool `timezone:'+00:00'` reads local wall-clock as UTC. **Also: the DB mixes two conventions**: detection times are local wall-clock, `created_at`/`reviewed_at` (CURRENT_TIMESTAMP/NOW()) are real UTC. UI reads them with `dbWall` vs `dbUtc` (format.ts) until S3 fixes the source | – | – | – |
 | D-3 | Attendance only when tracklet ends | CONFIRMED (code) | – | – | – | – |
 | D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
 | D-5 | PPE taxonomy mismatch, no model deployed | CONFIRMED (code) | – | – | – | – |
@@ -106,6 +106,8 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | schedules | ✓ | ✓ | ✓ | calendar week view (overlap columns, now-line) + list grouped by department + detail/create sheets (§2c); create/409 overlap/delete verified in DB | **PASS 2026-11-09** | 3 |
 | admin | students | ✓ | – | – | – | – | 0 |
 | admin | teachers → **Instructors** | ✓ | ✓ | ✓ | team-directory card grid + profile sheet (Untitled UI team pattern, §2c); add (new account logs in), D-25 409 shown, remove verified in DB | **PASS 2026-11-09** | 1 |
+| admin | **alerts (new)** | n/a | ✓ | ✓ | inbox (GitHub/Linear notifications pattern, §2c): filter rail, pinned approvals with inline approve/reject (R-20), day groups; approve applied + reject verified in DB | **PASS 2026-11-09** | 3 |
+| teacher | **alerts (new)** | n/a | ✓ | ✓ | same twin; own classes + "My requests" status | **PASS 2026-11-09** | 3 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |

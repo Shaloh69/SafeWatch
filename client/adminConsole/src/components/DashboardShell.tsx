@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
-import { Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
+import { Bell, Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
 import api from '@/lib/api';
 import CommandPalette from './CommandPalette';
 import ShellFrame, { type NavItem } from './ShellFrame';
@@ -14,6 +14,7 @@ const NAV: NavItem[] = [
   { label: 'Dashboard',   href: '/dashboard',    icon: LayoutDashboard, group: 'Monitor' },
   { label: 'Replays',     href: '/live-cameras', icon: PlayCircle,      group: 'Monitor' },
   { label: 'Database',    href: '/attendance',   icon: Database,        group: 'Monitor' },
+  { label: 'Alerts',      href: '/alerts',       icon: Bell,            group: 'Monitor' },
   { label: 'Schedules',   href: '/schedules',    icon: GraduationCap,   group: 'Manage' },
   { label: 'Instructors', href: '/teachers',     icon: Users,           group: 'Manage' },
   { label: 'Students',    href: '/students',     icon: UserRound,       group: 'Manage' },
@@ -47,7 +48,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     <>
       <CommandPalette />
       <ShellFrame nav={NAV} appLabel="Admin Console" roleLabel="Administrator" userName={user.name} userEmail={user.email}
-        bellCount={pending} bellHref="/attendance" onLogout={logout}>
+        bellCount={pending} bellHref="/alerts" onLogout={logout}>
         {children}
       </ShellFrame>
     </>

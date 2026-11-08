@@ -9,6 +9,7 @@ const PAGES = [
   { label: 'Students',      href: '/students' },
   { label: 'Unknowns',      href: '/unknowns' },
   { label: 'Database',      href: '/attendance' },
+  { label: 'Alerts',        href: '/alerts' },
   { label: 'Replays',       href: '/live-cameras' },
 ];
 

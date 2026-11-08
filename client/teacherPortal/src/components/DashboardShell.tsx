@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
-import { Database, GraduationCap, HelpCircle, LayoutDashboard, PlayCircle, UserRound } from 'lucide-react';
+import { Bell, Database, GraduationCap, HelpCircle, LayoutDashboard, PlayCircle, UserRound } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import ShellFrame, { type NavItem } from './ShellFrame';
 import useRealtimeAlerts from './useRealtimeAlerts';
@@ -33,6 +33,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     { label: 'Unknowns',  href: '/unknowns',     icon: HelpCircle, badge: pendingUnknowns, group: 'Monitor' },
     { label: 'Replays',   href: '/live-cameras', icon: PlayCircle,      group: 'Monitor' },
     { label: 'Database',  href: '/attendance',   icon: Database,        group: 'Monitor' },
+    { label: 'Alerts',    href: '/alerts',       icon: Bell,            group: 'Monitor' },
     { label: 'Schedules', href: '/schedule',     icon: GraduationCap,   group: 'My classes' },
     { label: 'Students',  href: '/students',     icon: UserRound,       group: 'My classes' },
   ];
@@ -41,7 +42,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     <>
       <CommandPalette />
       <ShellFrame nav={nav} appLabel="Instructor Portal" roleLabel="Instructor" userName={user.name} userEmail={user.email}
-        bellCount={pendingUnknowns} bellHref="/unknowns" onLogout={logout}>
+        bellCount={pendingUnknowns} bellHref="/alerts" onLogout={logout}>
         {children}
       </ShellFrame>
     </>
