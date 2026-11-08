@@ -12,6 +12,14 @@ Read: CLAUDE.md · docs/PROGRESS.md · docs/track/TRACK-RULES.md (§2a, §2b, §
 docs/track/FIGMA-INVENTORY.md · docs/track/phases/S6-design-and-pages.md · DESIGN.md.
 Open with the status line. This session = S6 (design + UI testing), reordered by the user.
 
+First, 2 minutes on Kaggle run 1 (pushed 2026-11-09):
+  cd C:/SafeWatchData/kaggle
+  C:/SafeWatchData/kvenv/Scripts/kaggle.exe kernels status shemjoshuadumpor/safewatch-ppe-train-v1
+If COMPLETE: kaggle kernels output shemjoshuadumpor/safewatch-ppe-train-v1 -p run1
+  (relative -p: the CLI mangles C:/ paths), then paste metrics.json's per-class P/R/mAP50
+  into PROGRESS and tick S4. If ERROR: read run1's log, fix scripts/kaggle/train_ppe.ipynb,
+  copy it into kernel_v1/ and push again. Don't copy best.pt into AIserver yet (S4.2 first).
+
 Before any UI edit:
 1. Ask me R-18..R-22 (FIGMA-INVENTORY.md) in ONE AskUserQuestion round, with recommendations.
    They decide which pages exist (Camera vs Replays, sign-up, approvals, protection view,

@@ -26,6 +26,12 @@ built folder:
 then `kaggle datasets create -p C:/SafeWatchData/kaggle/safewatch-ppe-v1` (private is the default;
 **never** pass `--public`).
 
+**As done on 2026-11-09:** the CLI is installed at `C:/SafeWatchData/kvenv` (`pip install kaggle six`;
+version 2.2.5 needs `six`). It mangles absolute `C:/` paths, so `cd C:/SafeWatchData/kaggle` first
+and pass relative folders (`-p upload_v1`, `-p kernel_v1`). The kernel metadata
+(`kernel_v1/kernel-metadata.json`) sets `is_private`, GPU and internet, plus the dataset as a source.
+`kaggle kernels push -p kernel_v1` starts a run.
+
 ## 3. Run the notebook
 Upload `train_ppe.ipynb` as a new **private** notebook. Settings: Accelerator **GPU**, Internet
 **On**, Add Input → `safewatch-ppe-v1`. Then **Save Version → Save & Run All (Commit)**. 150
