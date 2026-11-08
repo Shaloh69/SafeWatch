@@ -16,10 +16,10 @@ change what screens show (sockets, pagination, roster, violations).
 
 ## S6.1 — Foundation
 - [ ] Tokens: every colour comes from a `globals.css` variable, and a grep for hex literals in
-      `src/` returns 0 in both apps
+      `src/` returns 0 in both apps (2026-11-09: only the now-unused Aurora files + one doc comment remain)
 - [x] Light/dark toggle works and persists on every screen (§3.8) (2026-11-09: header toggle in the shared shell + Settings; reload-persistence verified)
-- [ ] Twin-component drift check: diff the shared components between the apps and reconcile them.
-      Decide whether to extract a shared package
+- [x] Twin-component drift check: diff the shared components between the apps and reconcile them.
+      Decide whether to extract a shared package (2026-11-09: 16 twin files byte-identical via `cmp`; kept as copies, a shared package is optional later)
 
 ## S6.2 — Existing screens (15). One register row each, PASS/FAILED/DEFERRED
 - [ ] Admin: login, dashboard, attendance, cameras, live-cameras, schedules, students, teachers

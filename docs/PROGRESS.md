@@ -5,14 +5,18 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 13/15 PASS + 4 new · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 4/26 fixed (D-1, D-24, D-25, D-26) · screens 13/15 PASS + 4 new PASS, 2 FAILED (blocked S3.0) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 1 (2026-11-09): rulings + BEFORE shots + Figma render done. Next: S6.0 token sampling
-from the Figma PDFs, then the **login** page through the screenshot gate (both apps).
-Kaggle run 1 still RUNNING at 04:5x local — check at the start of the next session.
-D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchData\kaggle`.
+S6 session 1 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-2.md`).
+1. Kaggle run 1 was STILL RUNNING at session end: check it first (runbook in the continuation file).
+2. Ask the user the open items: Aiven migrations (P2), sign-up/"request access" (R-19 vs their "bland
+   sign-up" remark), R-1..R-8, R-10..R-13, R-15.
+3. Remaining S6: S6.3b Replays clip player (needs S3.0 events API: build that next, then the
+   canvas overlay), S6.4 Analytics / Camera health / Student profile pages, S6.1 hex grep (only the
+   unused Aurora files remain). Then S0.1/S0.2 leftovers and S1 (test harness: turn the scratchpad
+   Playwright flow scripts into a checked-in suite).
 
 ## G2 PHASE TABLE — S6 (2026-11-09, derived from the phase file and the repo)
 Stack for screenshots: dev MySQL `safewatch-dev-mysql` :33062 + `seed-fixtures.js`; APIserver :3001;
@@ -21,12 +25,12 @@ Figma frames: `design/figma/*.png` (gitignored). Page order (user): login → da
 schedules → instructors → alerts → settings → camera/replays → teacher pages → missing pages.
 | Section | State | Evidence |
 |---|---|---|
-| S6.0 Figma intake | **tokens done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
+| S6.0 Figma intake | **done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
 | S6.1 Foundation | part (shell done: grouped template sidebar `ShellFrame` twin, phone sheet, header search/bell/theme) | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
-| S6.2 Existing 15 screens | todo | BEFORE ✓ (`design/before/`, commit d5bdc76); 0 PASS |
+| S6.2 Existing 15 screens | **13/15 PASS** | 2 FAILED = Replays (blocked on S3.0 events/clips API) |
 | S6.3 Home + schedules table | **done** | dashboards PASS; schedules week/list + detail sheet PASS |
-| S6.3b Replays (R-14/R-18/R-21) | todo | live-cameras shows "Offline" tiles; no events/clips exist yet (S3.0) → build against fixture events |
-| S6.4 New pages | todo | Alerts, Notifications/approvals (R-20), Settings/add-subject, Departments (R-22) |
+| S6.3b Replays (R-14/R-18/R-21) | **part** | `/replays` page + per-class walk-by timeline from real detections; clip player/overlay blocked on S3.0 |
+| S6.4 New pages | **part** | Alerts (+approvals) and Settings PASS in both apps; Analytics / Camera health / Student profile page todo |
 BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
 
 ## G2 PHASE TABLE — S4 (2026-11-09, derived from the phase file and the repo)
@@ -174,6 +178,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-09 | S6 session 1 (long autonomous run, ~30 commits) | No symptoms seen. Every PASS rests on a viewed screenshot + live-API flow with SQL checks; 3 test-script mistakes were caught as test bugs (not app bugs) and re-run. State saved continuously in PROGRESS + CONTINUE file |
 | 2026-10-19 | Track setup (analysis + docs only, no product code changed) | No symptoms. Every finding was checked against code read this session. D-2 and S-2 are marked SUSPECTED rather than asserted |
 
 ## SESSION LOG (rotate to `progress-log/` when the phase changes)
@@ -262,3 +267,15 @@ against itself. Enrolled the 3 best faces per person and tested the remaining 68
 53% correct at 0.40 → **89% at 0.50, 0 wrong-person**. Not calibration evidence: same clip, Claude
 labels, DJI camera (SYSTEM-ANALYSIS §4e). In production the assigned teacher names Unknowns on the
 Unknowns page (the Figma "THIS IS … ?" frame), as planned in §4b and D-23.
+
+### 2026-11-09 — S6 session 1: rulings, BEFORE shots, full redesign on the live API (autonomous)
+User asleep; ran autonomously. Rulings R-18..R-22 decided (all as recommended). New rules (§2c):
+all Figma layouts count as bland → re-lay out every page from real online templates; test every page
+against the real APIserver. **Built + verified (Playwright shots read by Claude, UI flows checked in
+MySQL):** login, dashboards, Database/Unknowns, Schedules, Instructors, Students, Cameras PASS;
+new Alerts (+R-20 approvals) and Settings pages PASS; Replays FAILED (blocked on S3.0).
+**Backend:** R-22 departments/subjects/EDP, R-20 `admin_requests` + approve/reject, instructor
+outcome (dev DB only; Aiven not migrated). **Found + fixed:** S-10 (face embeddings sent to browsers),
+S-11 (RTSP credentials to teachers), S-3 part, D-1, D-24, D-25 (instructor delete wiped attendance),
+D-26 (rtsp URLs rejected). D-2 reproduced (two time conventions in the DB). Dashboards run on
+:3100/:3102 (ArchieShoppe holds :3000/:3002). **Not run:** any Aiven/Supabase/Pi write, any push.
