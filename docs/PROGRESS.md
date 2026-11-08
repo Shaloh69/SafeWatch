@@ -39,7 +39,13 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | S4.1 Dataset build | **done 2026-11-09** | `scripts/kaggle/build_dataset.py` → `C:/SafeWatchData/kaggle/safewatch-ppe-v1.zip`; counts equal source totals |
 | S4.2 Taxonomy unification | todo | `ppe_detector.py:9` still old 10 classes; `keybinds.json` helmet/vest |
 | S4.3 Bootstrap/production | todo | `runs/train/safewatch_ppe_bootstrap` stopped at epoch 32/60 |
-| S4.3b Kaggle | **uploaded + run 1 RUNNING 2026-11-09** | private dataset `shemjoshuadumpor/safewatch-ppe-v1` (ready); private notebook `shemjoshuadumpor/safewatch-ppe-train-v1` v1 |
+| S4.3b Kaggle | **run 1 COMPLETE 2026-11-09** | yolo26m @1280, early stop ep 104 (best 64), 1.95 h. Val 59 frames (`dji_0378`): **mAP50 0.903 / mAP50-95 0.507**. `best.pt` in `C:/SafeWatchData/kaggle/run1/output/` (not copied: S4.2 first) |
+
+Run 1 per class (P / R / mAP50): eyeshield_proper .755/.864/.890 · eyeshield_improper .876/.742/.859 ·
+upper_proper .871/.946/.934 · upper_improper .822/.887/.933 · lower_proper .829/.868/.927 ·
+lower_improper .900/.875/.932 · steel_toe_proper .868/**.659**/.894 · steel_toe_improper .843/.732/**.779** ·
+person .951/.977/.979. Weak spot: boots (40% of steel_toe_proper missed as background). Same-room val
+clip, so optimistic; not deployment-camera evidence.
 | S4.5 Annotation | todo | rulebook draft in CLASSES.md §6 unconfirmed; Drive videos not downloaded (D: full) |
 | S4.4 Licence | todo | — |
 | Face test (§4e) | waiting on the user | naming sheets at `C:/SafeWatchData/face_naming/` (3 sheets, 24 groups, 150 faces) |
@@ -143,27 +149,27 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## OPEN RULINGS (ask in S0.6, each with a recommendation)
 | ID | Question | Recommendation | Answer |
 |---|---|---|---|
-| R-1 | Roster model | `schedule_students` keyed per class, so "absent" means something | – |
-| R-2 | Schedule recurrence | weekly recurrence rule + generated sessions | – |
-| R-3 | Repo visibility | **private** (minors' biometrics, "closed" licence) | – |
-| R-4 | Crop delivery | private buckets + signed URLs (short TTL) | – |
-| R-5 | Retention window | ask. Crops doubled the volume | – |
-| R-6 | Recording | schedule-scoped (privacy, disk) | – |
-| R-7 | Enable cleanup schedule | yes, after one reviewed dry run | – |
-| R-8 | Live-view auth | MediaMTX JWT auth checked against APIserver | – |
+| R-1 | Roster model | `schedule_students` keyed per class, so "absent" means something | **DECIDED 2026-11-09** (as recommended) |
+| R-2 | Schedule recurrence | weekly recurrence rule + generated sessions | **DECIDED 2026-11-09** (as recommended) |
+| R-3 | Repo visibility | **private** (minors' biometrics, "closed" licence) | **DECIDED 2026-11-09**: private. The user flips it on GitHub; until an anonymous `ls-remote` fails, treat the repo as public (P1 unchanged) |
+| R-4 | Crop delivery | private buckets + signed URLs (short TTL) | **DECIDED 2026-11-09** (as recommended) |
+| R-5 | Retention window | ask. Crops doubled the volume | **DECIDED 2026-11-09:** raw recordings 7 days; event clips + box JSON kept for the term |
+| R-6 | Recording | schedule-scoped (privacy, disk) | **DECIDED 2026-11-09** (as recommended) |
+| R-7 | Enable cleanup schedule | yes, after one reviewed dry run | **DECIDED 2026-11-09** (as recommended) |
+| R-8 | Live-view auth | MediaMTX JWT auth checked against APIserver | **DECIDED 2026-11-09** (as recommended) |
 | R-9 | Detect only in class windows; retire unsupervised alerts | — | **DECIDED by the user 2026-10-19** |
-| R-10 | Lead time before class start | 30 min global default (`DETECTION_LEAD_MINUTES`), optional per-schedule override | – |
-| R-11 | Back-to-back classes on one camera | clip the lead window at the previous class's end; attribute by roster once R-1 exists | – |
-| R-12 | Naming an unknown backfills that class's attendance | yes | – |
-| R-13 | User added a YOLO `face` class (not in the repo yet, likely Roboflow) | remove it: identity uses SCRFD + landmark alignment, and person association already uses containment. If kept, add it to `CLASSES` (D-5) | – |
+| R-10 | Lead time before class start | 30 min global default (`DETECTION_LEAD_MINUTES`), optional per-schedule override | **DECIDED 2026-11-09** (as recommended) |
+| R-11 | Back-to-back classes on one camera | clip the lead window at the previous class's end; attribute by roster once R-1 exists | **DECIDED 2026-11-09** (as recommended) |
+| R-12 | Naming an unknown backfills that class's attendance | yes | **DECIDED 2026-11-09** (as recommended) |
+| R-13 | User added a YOLO `face` class (not in the repo yet, likely Roboflow) | remove it: identity uses SCRFD + landmark alignment, and person association already uses containment. If kept, add it to `CLASSES` (D-5) | **DECIDED 2026-11-09** (as recommended) |
 | R-14 | Record → process offline → annotated replays; no live feed; no GPU, latency OK | — | **DECIDED by the user 2026-10-19** |
-| R-15 | Draw boxes in the browser from JSON vs burn them into the video | browser overlay (names update after an Unknown is named, one stored copy) | – |
-| R-5b | Retention: full recordings vs event clips | recordings ≈7 days, event clips for the term (ask) | – |
+| R-15 | Draw boxes in the browser from JSON vs burn them into the video | browser overlay (names update after an Unknown is named, one stored copy) | **DECIDED 2026-11-09** (as recommended) |
+| R-5b | Retention: full recordings vs event clips | recordings ≈7 days, event clips for the term (ask) | **DECIDED 2026-11-09** (same as R-5) |
 | R-16 | Figma is the design source of truth; build only what Figma lacks; Claude-viewed Playwright gate | — | **DECIDED by the user 2026-11-09** |
 | R-17 | Train on Kaggle first; Claude-assisted annotation of new videos | — | **DECIDED by the user 2026-11-09** |
 | Q1–Q3 | Class questions | **ANSWERED 2026-11-09:** no vest (coverall upper/lower), no helmet, head = attendance, rulebook yes | final taxonomy + draft rulebook in `track/CLASSES.md` (❓ confirm) |
 | R-18 | Figma Camera page shows LIVEFEED vs R-14 no live feed | latest replays + event list in the Camera layout | **DECIDED 2026-11-09:** replays in the Camera layout; nav renamed Replays |
-| R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | **DECIDED 2026-11-09:** admin-provisioned; sign-up frames are drafts |
+| R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | **DECIDED 2026-11-09:** admin-provisioned; sign-up frames are drafts. **Amended 2026-11-09:** a "Request access" page (name, email, department) → admin approval in the R-20 queue; the account exists only after approve |
 | R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | **Backend done 2026-11-09** (`/api/requests`, 24-case matrix live; dev DB only). **DECIDED 2026-11-09:** teacher delete / dismiss-unknown / add-subject → admin request (Notifications); naming stays immediate |
 | R-21 | Who uses the per-subject protection view (Desktop 9–12, phone frames) | ask | **DECIDED 2026-11-09:** Teacher Portal per-class Replays/compliance page (phone-first); no student logins |
 | R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | **DECIDED 2026-11-09:** add departments, subjects + EDP code, shift (derived from start), INSTRUCTOR outcome. Dev DB only; Aiven needs its own yes (P2). **Backend done 2026-11-09**: `migrations/2026-11-09_r22_departments_subjects.sql` applied to dev DB only; `/api/subjects` (+`/departments`), schedules join subject/EDP/department; verified 401/403/400/409/201 live. **Aiven NOT migrated (needs yes)** |

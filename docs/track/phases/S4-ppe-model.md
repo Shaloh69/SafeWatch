@@ -46,11 +46,15 @@ Detail spec: `docs/specs/SAFEWATCH_MODEL_TRAINING.md`. S4.1 can run in parallel 
       it"). Uploaded via the CLI as `shemjoshuadumpor/safewatch-ppe-v1`; Kaggle replied "Your
       private Dataset is being created", then status `ready`, with files extracted (data.yaml at
       root). Private notebook `shemjoshuadumpor/safewatch-ppe-train-v1` v1 pushed; status RUNNING
-- [ ] Training result. OPEN: run 1 in progress on the Kaggle GPU. Download `output/` with
-      `kaggle kernels output shemjoshuadumpor/safewatch-ppe-train-v1 -p C:/SafeWatchData/kaggle/run1`
-      when the status is `COMPLETE`
-- [ ] Record per-class P/R/mAP50 for the validation clip in PROGRESS; download `best.pt` to
-      `server/AIserver/models/ppe.pt` (gitignored)
+- [x] Training result (2026-11-09): run 1 COMPLETE. yolo26m @1280, batch 8, early-stopped at epoch
+      104 (best epoch 64, patience 40), 1.95 h on the Kaggle GPU. Output in
+      `C:/SafeWatchData/kaggle/run1/` (outside the repo). Val (59 frames, clip `dji_0378`, same room):
+      mAP50 **0.903**, mAP50-95 0.507. Weakest: steel_toe_proper R 0.66 (40% missed as background),
+      steel_toe_improper mAP50 0.78. Optimistic: one val clip from the training room, not the
+      deployment camera
+- [x] Per-class P/R/mAP50 recorded in PROGRESS (S4 table, 2026-11-09)
+- [ ] Download `best.pt` to `server/AIserver/models/ppe.pt` (gitignored): **after S4.2** (taxonomy
+      in `ppe_detector.py` must match the 9 trained classes first)
 
 ## S4.5 — Annotating the unannotated videos (Claude-assisted)
 - [ ] User answers CLASSES.md Q1–Q3. The rulebook for "proper" is written before any annotation
