@@ -48,6 +48,7 @@ app.use('/api/internal',   internalRoutes);
 app.use('/api/alerts',     alertsRoutes);
 app.use('/api/subjects',   require('./routes/subjects'));
 app.use('/api/requests',   require('./routes/requests'));
+app.use('/api/events',     require('./routes/events'));
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
 

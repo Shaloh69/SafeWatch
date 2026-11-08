@@ -14,7 +14,13 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       Idempotent: re-running a segment doesn't duplicate rows
 - [ ] `events` table + event clip export (≈2 s before to 2 s after, H.264) + per-frame box JSON;
       attendance and Unknown rows link to the event
-- [ ] Authenticated clip and annotation routes in APIserver (scoped per S-3); private storage
+      (2026-11-09 PART: `events` table (`migrations/2026-11-09_s30_events.sql`, idempotent `event_key`) and
+      the box-JSON contract v1 (documented in `AIserver/scripts/make_fixture_clips.py`) exist; the
+      worker-side clip export does not. Fixture events point at synthetic clips)
+- [x] Authenticated clip and annotation routes in APIserver (scoped per S-3); private storage
+      (2026-11-09: `routes/events.js`; clip via 300 s signed token on a derived key (R-4), Range 206,
+      `CLIPS_DIR` gitignored; 20-case live matrix ALL PASS incl. teacher 403, token misuse 401/403,
+      and naming an Unknown relabels its clip (R-15) with the row checked in MySQL)
 - [ ] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
       and admin
 - [ ] Regression test with a fixture video (actors or synthetic, **no real students**): known

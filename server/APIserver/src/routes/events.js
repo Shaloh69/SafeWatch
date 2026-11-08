@@ -1,0 +1,138 @@
+/**
+ * Events (S3.0, R-14/R-15): one per walk-by, written by the offline worker.
+ *
+ *   GET /api/events?schedule_id=&camera_id=     list (S-3: a teacher sees only their own classes)
+ *   GET /api/events/:id                          one event + its per-frame boxes + the live label
+ *                                                + a short-lived signed clip URL (R-4)
+ *   GET /api/events/:id/clip?token=              the mp4 (Range-capable); token only, because a
+ *                                                <video> element cannot send an Authorization header
+ *
+ * Clips and box JSON live on PRIVATE local disk under CLIPS_DIR; nothing here is publicly listable.
+ * The label comes from the DB at read time, so naming an Unknown relabels every past clip (R-15).
+ */
+const router = require('express').Router();
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const { param, query: queryValidator } = require('express-validator');
+const { query } = require('../db');
+const { requireAuth } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+
+const CLIPS_DIR = path.resolve(process.env.CLIPS_DIR || path.join(__dirname, '..', '..', '..', 'data', 'clips'));
+const CLIP_TOKEN_TTL_S = 300;
+// Derived key: a clip token can never verify as a login token in requireAuth (and vice versa).
+const clipKey = () => crypto.createHmac('sha256', process.env.JWT_SECRET).update('safewatch:clip-token:v1').digest();
+
+const SELECT = `
+  SELECT e.id, e.camera_id, e.schedule_id, e.student_id, e.unknown_detection_id, e.attendance_log_id,
+         e.ppe_status, e.violations, e.started_at, e.ended_at, e.clip_offset_ms,
+         e.face_crop_url, e.person_crop_url,
+         c.name AS camera_name,
+         sc.teacher_id,
+         ud.status AS unknown_status,
+         -- live label (R-15): a recognised student, or an Unknown that has since been named
+         COALESCE(s.name, sn.name) AS student_name,
+         COALESCE(e.student_id, ud.student_id) AS resolved_student_id
+  FROM events e
+  JOIN cameras c             ON c.id  = e.camera_id
+  LEFT JOIN schedules sc     ON sc.id = e.schedule_id
+  LEFT JOIN students s       ON s.id  = e.student_id
+  LEFT JOIN unknown_detections ud ON ud.id = e.unknown_detection_id
+  LEFT JOIN students sn      ON sn.id = ud.student_id`;
+
+function shape(r) {
+  const named = r.resolved_student_id != null && r.student_name && r.student_name !== 'Unknown';
+  return {
+    id: r.id, camera_id: r.camera_id, camera_name: r.camera_name, schedule_id: r.schedule_id,
+    student_id: r.resolved_student_id, unknown_detection_id: r.unknown_detection_id,
+    unknown_status: r.unknown_status, attendance_log_id: r.attendance_log_id,
+    label: named ? r.student_name : 'Unknown',
+    kind: named ? 'student' : 'unknown',
+    ppe_status: r.ppe_status,
+    violations: typeof r.violations === 'string' ? JSON.parse(r.violations) : r.violations,
+    started_at: r.started_at, ended_at: r.ended_at, clip_offset_ms: r.clip_offset_ms,
+    face_crop_url: r.face_crop_url, person_crop_url: r.person_crop_url,
+  };
+}
+
+// Resolve a stored relative path inside CLIPS_DIR; refuse anything that escapes it.
+function insideClips(rel) {
+  const abs = path.resolve(CLIPS_DIR, rel);
+  return abs.startsWith(CLIPS_DIR + path.sep) ? abs : null;
+}
+
+router.get(
+  '/',
+  requireAuth(['admin', 'teacher']),
+  queryValidator('schedule_id').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('schedule_id must be a positive integer'),
+  queryValidator('camera_id').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('camera_id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const { schedule_id, camera_id } = req.query;
+      let sql = `${SELECT} WHERE 1=1`;
+      const params = [];
+      // S-3: teachers see only events inside their own classes (never schedule-less events).
+      if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
+      if (schedule_id) { sql += ' AND e.schedule_id = ?'; params.push(schedule_id); }
+      if (camera_id) { sql += ' AND e.camera_id = ?'; params.push(camera_id); }
+      sql += ' ORDER BY e.started_at ASC LIMIT 500';
+      res.json((await query(sql, params)).map(shape));
+    } catch (e) { next(e); }
+  }
+);
+
+router.get(
+  '/:id',
+  requireAuth(['admin', 'teacher']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const [row] = await query(`${SELECT} WHERE e.id = ?`, [req.params.id]);
+      if (!row) return res.status(404).json({ error: 'Event not found' });
+      if (req.user.role === 'teacher' && row.teacher_id !== req.user.id)
+        return res.status(403).json({ error: 'Not your class' });
+
+      const [{ boxes_path }] = await query('SELECT boxes_path FROM events WHERE id = ?', [req.params.id]);
+      const boxesAbs = insideClips(boxes_path);
+      let annotations = null;
+      try { annotations = boxesAbs ? JSON.parse(fs.readFileSync(boxesAbs, 'utf8')) : null; } catch { annotations = null; }
+
+      const token = jwt.sign({ ev: row.id }, clipKey(), { expiresIn: CLIP_TOKEN_TTL_S });
+      res.json({
+        ...shape(row),
+        annotations,                                   // null = box file missing/corrupt (UI says so)
+        clip_url: `/api/events/${row.id}/clip?token=${token}`,
+        clip_url_expires_in: CLIP_TOKEN_TTL_S,
+      });
+    } catch (e) { next(e); }
+  }
+);
+
+router.get(
+  '/:id/clip',
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  queryValidator('token').isString().notEmpty().withMessage('token is required'),
+  validate,
+  async (req, res, next) => {
+    try {
+      let claims;
+      try { claims = jwt.verify(req.query.token, clipKey()); } catch { return res.status(401).json({ error: 'Invalid or expired clip token' }); }
+      if (claims.ev !== Number(req.params.id)) return res.status(403).json({ error: 'Token is for another clip' });
+
+      const [row] = await query('SELECT clip_path FROM events WHERE id = ?', [req.params.id]);
+      if (!row) return res.status(404).json({ error: 'Event not found' });
+      const abs = insideClips(row.clip_path);
+      if (!abs || !fs.existsSync(abs)) return res.status(404).json({ error: 'Clip file missing' });
+
+      res.set('Cache-Control', 'private, no-store');
+      res.sendFile(abs, { headers: { 'Content-Type': 'video/mp4' } }); // sendFile handles Range (206)
+    } catch (e) { next(e); }
+  }
+);
+
+module.exports = router;
+module.exports.CLIPS_DIR = CLIPS_DIR;

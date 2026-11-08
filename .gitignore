@@ -160,3 +160,6 @@ design/figma/
 
 # Disposable Playwright captures (AFTER shots at PASS go to design/after/)
 design/screenshots/
+
+# S3.0 private clips + box JSON (real footage of minors once deployed; never commit)
+server/data/

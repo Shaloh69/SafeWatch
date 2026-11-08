@@ -41,6 +41,7 @@ function stamp(d) {
 
 async function main() {
   // --- wipe previous fixtures (children first) ---
+  await query(`DELETE FROM events WHERE event_key LIKE 'fx:%'`).catch(() => {}); // S3.0 table may not exist yet
   await query(`DELETE FROM admin_requests WHERE requested_by IN (SELECT id FROM teachers WHERE email LIKE '%safewatch.local')`).catch(() => {}); // R-20 table may not exist yet
   await query(`DELETE FROM attendance_logs WHERE student_id IN (SELECT id FROM students WHERE student_number LIKE 'FX-%')`);
   await query(`DELETE FROM unknown_detections WHERE clip_url LIKE '/fixtures/%'`);
@@ -132,14 +133,16 @@ async function main() {
     ['COMPLIANT', null], ['UNKNOWN', null], ['NON_COMPLIANT', ['coverall_lower_missing', 'steeltoe_missing']],
     ['COMPLIANT', null], ['COMPLIANT', null],
   ];
+  const walkbys = []; // for S3.0 fixture events
   const addAtt = async (sIdx, schedIdx, minOffset, [ppe, viol]) => {
-    await query(
+    const r = await query(
       `INSERT INTO attendance_logs (student_id, schedule_id, camera_id, source, ppe_status, violations,
          thumbnail_url, face_crop_url, person_crop_url, detected_at)
        VALUES (?, ?, ?, 'camera', ?, ?, ?, ?, ?, ?)`,
       [studentIds[sIdx], schedIds[schedIdx], camIds[0], ppe, viol ? JSON.stringify(viol) : null,
        crop(sIdx), crop(sIdx), person(sIdx), ts(minOffset)]
     );
+    walkbys.push({ att: r.insertId, student: studentIds[sIdx], sched: schedIds[schedIdx], ppe, viol, min: minOffset, sIdx });
   };
   for (let i = 0; i < 8; i++) await addAtt(i, 0, -205 + i * 2, statuses[i]);
   for (let i = 0; i < 6; i++) await addAtt(i + 2, 1, -38 + i * 3, statuses[(i + 3) % 8]);
@@ -161,12 +164,40 @@ async function main() {
   ];
   for (let i = 0; i < unk.length; i++) {
     const [sid, status, pm, pmd, off] = unk[i];
-    await query(
+    const r = await query(
       `INSERT INTO unknown_detections (camera_id, schedule_id, clip_url, embedding, status,
          possible_match_student_id, possible_match_distance, face_crop_url, person_crop_url, detected_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [camIds[0], sid, crop(i + 10), ZERO_EMB, status, pm, pmd, crop(i + 10), person(i), ts(off)]
     );
+    walkbys.push({ unk: r.insertId, sched: sid, ppe: 'COMPLIANT', viol: null, min: off, sIdx: i + 10 });
+  }
+
+  // --- events (S3.0): one per camera walk-by, pointing at the SYNTHETIC clips made by
+  //     server/AIserver/scripts/make_fixture_clips.py (block figures, no people). The real
+  //     producer is the offline worker; these rows only exercise the API + Replays player. ---
+  const clipFor = (w) => w.unk ? 'walkby-unknown'
+    : w.ppe === 'UNKNOWN' ? 'walkby-person-only'
+    : w.ppe === 'NON_COMPLIANT' ? ((w.viol || []).includes('eyeshield_missing') ? 'walkby-no-eyeshield' : 'walkby-no-lower-boots')
+    : 'walkby-compliant';
+  let nEv = 0;
+  try {
+    for (const w of walkbys) {
+      const c = clipFor(w);
+      await query(
+        `INSERT INTO events (event_key, camera_id, schedule_id, student_id, unknown_detection_id, attendance_log_id,
+           ppe_status, violations, started_at, ended_at, clip_path, clip_offset_ms, boxes_path, face_crop_url, person_crop_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, ?, ?, ?)`,
+        [w.unk ? `fx:u${w.unk}` : `fx:a${w.att}`, camIds[0], w.sched, w.student ?? null, w.unk ?? null, w.att ?? null,
+         w.unk ? 'COMPLIANT' : w.ppe, w.viol ? JSON.stringify(w.viol) : null,
+         ts(w.min), stamp(new Date(at(w.min).getTime() + 3000)),
+         `fixtures/${c}.mp4`, `fixtures/${c}.json`, crop(w.sIdx), person(w.sIdx)]
+      );
+      nEv++;
+    }
+  } catch (e) {
+    if (e.code !== 'ER_NO_SUCH_TABLE') throw e;
+    console.warn('events table missing: apply migrations/2026-11-09_s30_events.sql (skipped fixture events)');
   }
 
   // --- alerts (legacy unsupervised table, still read by GET /api/alerts) ---
@@ -183,7 +214,7 @@ async function main() {
   }
 
   console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ` +
-    `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts.`);
+    `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts, ${nEv} events.`);
   process.exit(0);
 }
 
