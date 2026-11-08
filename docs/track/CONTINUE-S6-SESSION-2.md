@@ -16,19 +16,31 @@ Open with the status line.
   `executablePath: %LOCALAPPDATA%/ms-playwright/chromium-1248/chrome-win64/chrome.exe`.
   Hide the Next dev badge: `nextjs-portal{display:none!important}`.
 
+## Rules added mid-session (user, 2026-11-09): TRACK-RULES §2c
+ALL Figma layouts count as bland: re-lay out every page from real online templates (shadcn blocks,
+Untitled UI, SOC dashboards…) with new components; Figma keeps only colours, brand, fonts and content.
+Every page is tested against the real APIserver: every state (populated/empty/error via a blocked
+route/live socket) and every action through the UI, checked in MySQL.
+
+## Reusable scripts (scratchpad; recreate if gone)
+`shoot-page.mjs <out> <screen> <adminPath|-> <teacherPath|-> [--offline] [--full]` (run with
+`MSYS_NO_PATHCONV=1`: Git Bash rewrites "/path" args) · `db-flows.mjs` (Database UI flows + SQL checks) ·
+`matrix.mjs` (R-20/S-3 API matrix) · `live.mjs` (socket live-update check).
+
 ## Done in session 1
 Rulings R-18..R-22 (all as recommended) · BEFORE shots (`design/before/`, d5bdc76) · Figma frames rendered
 to `design/figma/` (gitignored) · Figma tokens in both apps + DESIGN.md · **login PASS** (split layout,
-c0ea144) · **R-22 backend** (subjects/EDP/departments, 2d2e202).
+c0ea144) · **R-22 backend** (subjects/EDP/departments, 2d2e202) · template shell + **dashboards PASS** (f0b8dd4) ·
+**R-20 approvals backend** + S-10 / D-24 fixes + S-3 list scoping (abffd15) · **Database + Unknowns PASS**
+(2833c20, D-1 fixed). Screens 7/15.
 
 ## Next, in order (user's order)
-dashboard (shell restyle first: red Figma sidebar via shared `ShellFrame` twin, mobile drawer) → database
-(detections + detail/identify, uses the `instructor` status) → schedules (grouped by department) →
+schedules (grouped by department) →
 instructors → alerts (new page) → settings (add-subject + R-20 approvals) → camera/replays (R-18) →
 teacher pages → missing pages (sign-up/request access: see open question below).
 
 ## Open for the user
-- Aiven: apply `server/database/migrations/2026-11-09_r22_departments_subjects.sql`? (P2, needs a yes)
+- Aiven: apply BOTH migrations in `server/database/migrations/` (r22, r20)? (P2, needs a yes)
 - The user said the "Sign Up page" is bland, but R-19 = admin-provisioned. Confirm: build "Request access"
   (an admin-approved sign-up, which reuses the R-20 approval queue), or no sign-up at all?
 - Kaggle run 1 (`shemjoshuadumpor/safewatch-ppe-train-v1`) was RUNNING at the last check.

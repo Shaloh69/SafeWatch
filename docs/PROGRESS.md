@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 7/15 PASS · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 9/15 PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -24,7 +24,7 @@ schedules → instructors → alerts → settings → camera/replays → teacher
 | S6.0 Figma intake | **tokens done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
 | S6.1 Foundation | part (shell done: grouped template sidebar `ShellFrame` twin, phone sheet, header search/bell/theme) | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
 | S6.2 Existing 15 screens | todo | BEFORE ✓ (`design/before/`, commit d5bdc76); 0 PASS |
-| S6.3 Home + schedules table | **home done** | both dashboards PASS (live API, socket refresh); schedules table/detail page todo |
+| S6.3 Home + schedules table | **done** | dashboards PASS; schedules week/list + detail sheet PASS |
 | S6.3b Replays (R-14/R-18/R-21) | todo | live-cameras shows "Offline" tiles; no events/clips exist yet (S3.0) → build against fixture events |
 | S6.4 New pages | todo | Alerts, Notifications/approvals (R-20), Settings/add-subject, Departments (R-22) |
 BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
@@ -102,14 +102,14 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
 | admin | cameras | ✓ | – | – | – | – | 0 |
 | admin | live-cameras | ✓ | – | – | – | – | 0 |
-| admin | schedules | ✓ | – | – | – | – | 0 |
+| admin | schedules | ✓ | ✓ | ✓ | calendar week view (overlap columns, now-line) + list grouped by department + detail/create sheets (§2c); create/409 overlap/delete verified in DB | **PASS 2026-11-09** | 3 |
 | admin | students | ✓ | – | – | – | – | 0 |
 | admin | teachers | ✓ | – | – | – | – | 0 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |
 | teacher | live-cameras | ✓ | – | – | – | – | 0 |
-| teacher | schedule | ✓ | – | – | – | – | 0 |
+| teacher | schedule | ✓ | ✓ | ✓ | same twin, read-only, own classes; phone defaults to agenda list | **PASS 2026-11-09** | 3 |
 | teacher | students | ✓ | – | – | – | – | 0 |
 | teacher | unknowns | ✓ | ✓ | ✓ | `DatabaseView` pre-filtered to Unknown; MY STUDENT / NOT MY STUDENT / INSTRUCTOR | **PASS 2026-11-09** | 2 |
 
