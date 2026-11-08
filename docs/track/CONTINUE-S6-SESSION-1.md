@@ -28,7 +28,7 @@ Before any UI edit:
    (start.bat), capture all 15 screens at 1440x900 dark+light (+ teacher at 390x844) into
    design/before/. Commit nothing that shows a real person.
 3. Render the Figma PDFs (extract "Thesis UI.zip", PyMuPDF page 1 → PNG at 1440 wide) into
-   design/figma/ (gitignored if it contains real faces — some frames use stock photos only).
+   design/figma/ (always gitignored: some Database frames show real classmates).
 4. Write the G2 table for S6 into PROGRESS.
 
 Then per page, in this order: login → dashboard → database (detections + detail/identify) →
