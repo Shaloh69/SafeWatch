@@ -12,7 +12,7 @@ import useRealtimeToasts from './useRealtimeToasts';
 // Alerts and Settings get added when those pages exist (never link to a 404).
 const NAV: NavItem[] = [
   { label: 'Dashboard',   href: '/dashboard',    icon: LayoutDashboard, group: 'Monitor' },
-  { label: 'Replays',     href: '/live-cameras', icon: PlayCircle,      group: 'Monitor' },
+  { label: 'Replays',     href: '/replays', icon: PlayCircle,      group: 'Monitor' },
   { label: 'Database',    href: '/attendance',   icon: Database,        group: 'Monitor' },
   { label: 'Alerts',      href: '/alerts',       icon: Bell,            group: 'Monitor' },
   { label: 'Schedules',   href: '/schedules',    icon: GraduationCap,   group: 'Manage' },

@@ -132,7 +132,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/live-cameras" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><PlayCircle className="h-4 w-4" /> Replays</Link>
+          <Link href="/replays" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><PlayCircle className="h-4 w-4" /> Replays</Link>
           <Link href={reviewHref} className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover">
             <HelpCircle className="h-4 w-4" /> Identify unknowns{data.unknowns.length ? ` (${data.unknowns.length})` : ''}
           </Link>

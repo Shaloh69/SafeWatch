@@ -31,7 +31,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const nav: NavItem[] = [
     { label: 'Dashboard', href: '/dashboard',    icon: LayoutDashboard, group: 'Monitor' },
     { label: 'Unknowns',  href: '/unknowns',     icon: HelpCircle, badge: pendingUnknowns, group: 'Monitor' },
-    { label: 'Replays',   href: '/live-cameras', icon: PlayCircle,      group: 'Monitor' },
+    { label: 'Replays',   href: '/replays', icon: PlayCircle,      group: 'Monitor' },
     { label: 'Database',  href: '/attendance',   icon: Database,        group: 'Monitor' },
     { label: 'Alerts',    href: '/alerts',       icon: Bell,            group: 'Monitor' },
     { label: 'Schedules', href: '/schedule',     icon: GraduationCap,   group: 'My classes' },

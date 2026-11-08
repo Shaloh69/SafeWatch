@@ -12,7 +12,7 @@ const PAGES = [
   { label: 'Database',      href: '/attendance' },
   { label: 'Alerts',        href: '/alerts' },
   { label: 'Settings',      href: '/settings' },
-  { label: 'Replays',       href: '/live-cameras' },
+  { label: 'Replays',       href: '/replays' },
 ];
 
 // Cmd+K (Mac) / Ctrl+K (Windows/Linux) quick navigation — the

@@ -104,7 +104,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys bar chart, needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-09** | 3 |
 | admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
 | admin | cameras | ✓ | ✓ | ✓ | device-fleet cards (§2c): status control, masked RTSP (S-11), today's classes, last sighting, add (D-26 fixed), history-409 delete | **PASS 2026-11-09** | 2 |
-| admin | live-cameras | ✓ | – | – | – | – | 0 |
+| admin | live-cameras → **Replays** (`/replays`; old URL redirects). Video-library layout (§2c), class list (started only), scrubber + walk-by cards from real detections, honest "not processed yet" player. Clip + box overlay need the S3.0 events API (no mock data, §2c) | ✓ | ✓ | ✓ | – | **FAILED: blocked on S3.0** (events/clips API) | 2 |
 | admin | schedules | ✓ | ✓ | ✓ | calendar week view (overlap columns, now-line) + list grouped by department + detail/create sheets (§2c); create/409 overlap/delete verified in DB | **PASS 2026-11-09** | 3 |
 | admin | students | ✓ | ✓ | ✓ | contacts-directory table + profile sheet (§2c); add, rename, multi-angle enrollment via live AIserver (silhouette → "No face detected", no embedding written), honest AIserver-offline state | **PASS 2026-11-09** | 2 |
 | admin | teachers → **Instructors** | ✓ | ✓ | ✓ | team-directory card grid + profile sheet (Untitled UI team pattern, §2c); add (new account logs in), D-25 409 shown, remove verified in DB | **PASS 2026-11-09** | 1 |
@@ -115,7 +115,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |
-| teacher | live-cameras | ✓ | – | – | – | – | 0 |
+| teacher | live-cameras → **Replays** | ✓ | ✓ | ✓ | same twin, own classes | **FAILED: blocked on S3.0** | 2 |
 | teacher | schedule | ✓ | ✓ | ✓ | same twin, read-only, own classes; phone defaults to agenda list | **PASS 2026-11-09** | 3 |
 | teacher | students | ✓ | ✓ | ✓ | same twin; rename verified in DB | **PASS 2026-11-09** | 2 |
 | teacher | unknowns | ✓ | ✓ | ✓ | `DatabaseView` pre-filtered to Unknown; MY STUDENT / NOT MY STUDENT / INSTRUCTOR | **PASS 2026-11-09** | 2 |
