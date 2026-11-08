@@ -100,3 +100,4 @@
 }
 
 @keyframes sw-sheet { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes sw-sheet-r { from { transform: translateX(100%); } to { transform: none; } }

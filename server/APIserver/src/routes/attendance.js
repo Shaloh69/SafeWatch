@@ -59,6 +59,11 @@ router.get(
   async (req, res, next) => {
     try {
       const { schedule_id } = req.query;
+      // S-3: a teacher may only export their own class.
+      if (req.user.role === 'teacher') {
+        const [own] = await query('SELECT id FROM schedules WHERE id = ? AND teacher_id = ?', [schedule_id, req.user.id]);
+        if (!own) return res.status(403).json({ error: 'That class is not yours' });
+      }
 
       const rows = await query(
         `SELECT s.student_number,
@@ -146,8 +151,12 @@ router.post(
       const [student] = await query('SELECT id, name FROM students WHERE id = ? AND is_enrolled = 1', [student_id]);
       if (!student) return res.status(404).json({ error: 'Student not found or not enrolled' });
 
-      const [schedule] = await query('SELECT id FROM schedules WHERE id = ?', [schedule_id]);
+      const [schedule] = await query('SELECT id, teacher_id FROM schedules WHERE id = ?', [schedule_id]);
       if (!schedule) return res.status(404).json({ error: 'Schedule not found' });
+      // S-3: a teacher may only mark attendance in their own class.
+      if (req.user.role === 'teacher' && schedule.teacher_id !== req.user.id) {
+        return res.status(403).json({ error: 'That class is not yours' });
+      }
 
       // The manual path exists specifically for a student with NO clean
       // frame at all this session -- if any row already exists for this

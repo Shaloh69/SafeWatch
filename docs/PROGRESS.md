@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 4/15 PASS · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 7/15 PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -57,7 +57,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 |---|---|---|---|---|---|---|
 | S-1 | Socket.IO unauthenticated, global broadcast | CONFIRMED (code) | – | – | – | – |
 | S-2 | MediaMTX read/publish without auth | SUSPECTED | – | – | – | – |
-| S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped, requests + instructor ownership-checked | 403 on other-teacher row, live |
+| S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped; requests, instructor, export, manual ownership-checked (GET /schedules/:id, enroll still open) | 403 on other-teacher row, live |
 | S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |
 | S-5 | No login rate limiting | CONFIRMED | – | – | – | – |
 | S-6 | Public Supabase crop URLs | CONFIRMED (code), bucket TBD | – | – | – | – |
@@ -69,7 +69,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 ## REGISTER 2 — Defects (source: `track/SYSTEM-ANALYSIS.md` §4)
 | ID | Short | Status | Reproduced | Test seen failing | Fixed | Verified live |
 |---|---|---|---|---|---|---|
-| D-1 | CSV export sends no auth header | CONFIRMED (code) | – | – | – | – |
+| D-1 | CSV export sends no auth header | **FIXED 2026-11-09** | code | – | blob download with auth (`useDatabaseData.exportCsv`) | UI download → 7-line CSV (live) |
 | D-2 | Schedule match timezone | **REPRODUCED 2026-11-09** (UI) | admin dashboard "Today's sessions 0 / No schedules today" with 4 schedules dated today (local) at 20:57Z; Unknowns cards show local 04:30 rows as 12:45 PM (+8h): pool `timezone:'+00:00'` reads local wall-clock as UTC | – | – | – |
 | D-3 | Attendance only when tracklet ends | CONFIRMED (code) | – | – | – | – |
 | D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
@@ -99,7 +99,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 |---|---|---|---|---|---|---|---|
 | admin | login | ✓ | ✓ | ✓ | split auth after Untitled UI login-split-mockup (§2c); Figma splash kept; states: idle/submitting/error/offline/success on live API | **PASS 2026-11-09** | 3 |
 | admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys bar chart, needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-09** | 3 |
-| admin | attendance | ✓ | – | – | – | – | 0 |
+| admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
 | admin | cameras | ✓ | – | – | – | – | 0 |
 | admin | live-cameras | ✓ | – | – | – | – | 0 |
 | admin | schedules | ✓ | – | – | – | – | 0 |
@@ -107,11 +107,11 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | teachers | ✓ | – | – | – | – | 0 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
-| teacher | attendance | ✓ | – | – | – | – | 0 |
+| teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |
 | teacher | live-cameras | ✓ | – | – | – | – | 0 |
 | teacher | schedule | ✓ | – | – | – | – | 0 |
 | teacher | students | ✓ | – | – | – | – | 0 |
-| teacher | unknowns | ✓ | – | – | – | – | 0 |
+| teacher | unknowns | ✓ | ✓ | ✓ | `DatabaseView` pre-filtered to Unknown; MY STUDENT / NOT MY STUDENT / INSTRUCTOR | **PASS 2026-11-09** | 2 |
 
 ## REGISTER 4 — Endpoints (cases: 401 · 403 role · 403 owner · 400 · happy)
 APIserver (28): `POST /api/auth/admin/login` · `POST /api/auth/teacher/login` ·

@@ -9,7 +9,7 @@ export interface Schedule {
 export interface Unknown {
   id: number; camera_id: number; camera_name: string; schedule_id: number | null; status: string;
   detected_at: string; face_crop_url: string | null; person_crop_url: string | null;
-  possible_match_name: string | null; possible_match_distance: number | null;
+  possible_match_name: string | null; possible_match_distance: number | null; possible_match_student_id?: number | null;
 }
 export interface Attendance {
   id: number; student_id: number; student_name: string; student_number: string | null;
