@@ -1,0 +1,102 @@
+# S3 — Pipeline Correctness
+
+**Goal:** a class session produces correct attendance and records every real violation. Each item
+needs a regression test from S1 that was **seen failing**, plus live verification.
+
+## S3.0 — Record → process → replay (R-14, SYSTEM-ANALYSIS §1a)
+- [ ] Recording window = start − `DETECTION_LEAD_MINUTES` → end, in `recordingScheduler.js`, with the
+      same timezone source as S3.1. G8: MediaMTX writes segments from 7:00 for a 7:30–9:00 fixture
+      class and stops at 9:00
+- [ ] `processing_jobs` table (segment path, camera, schedule, state, attempts, error). A watcher
+      enqueues finished segments only, never the segment still being written
+- [ ] Offline worker (single process, models loaded once): motion pre-pass → decode the motion
+      stretches at ≈10–15 fps → detection, tracking, identity, per-person PPE → events.
+      Idempotent: re-running a segment doesn't duplicate rows
+- [ ] `events` table + event clip export (≈2 s before to 2 s after, H.264) + per-frame box JSON;
+      attendance and Unknown rows link to the event
+- [ ] Authenticated clip and annotation routes in APIserver (scoped per S-3); private storage
+- [ ] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
+      and admin
+- [ ] Regression test with a fixture video (actors or synthetic, **no real students**): known
+      walker → 1 event + 1 attendance row; Unknown walker → 1 Unknown with preview; re-run → no
+      duplicates
+
+## S3.1 — D-2 Timezone (if S0.2 confirmed it)
+- [ ] Set an explicit session time zone on both pools (`SET time_zone = '+08:00'`, or a configured
+      `APP_TZ`), or compute "now" in app code from one configured zone. **One source of truth**
+- [ ] G8: a schedule covering the current local time is returned as active
+
+## S3.2 — D-3 + D-4 Tracklets bounded
+- [ ] Keep only the top-K frames by quality per track (bounded memory). Store crops, not full
+      frames, where possible
+- [ ] **Provisional identification**: once a track has N good frames, identify and log attendance
+      without waiting for the track to end. Keep the 300s dedup
+- [ ] **Idle flush**: finalize tracks with no update for T seconds, driven by a timer, not by the
+      next frame. Attribute them to the schedule active at `last_seen`, not at flush time
+- [ ] Same cap and flush for `PersonPresenceTracker`
+- [ ] G8: the memory of a 2-hour synthetic run stays flat, and a seated student is logged within the
+      bounded time
+
+## S3.3 — D-7 Violations by unrecognised people
+- [ ] Record a violation event for unknown tracks and faceless confirmed presences **during** a
+      class (a new `violations` table, or `ppe_status` on `unknown_detections`; decide in the plan)
+- [ ] Teacher Portal shows them
+
+## S3.4 — D-1 CSV export
+- [ ] Download through `api` (axios, with the header) as a blob, in **both** apps
+- [ ] G8: a file is downloaded with rows, viewed in the browser
+
+## S3.5 — D-6 Roster (per R-1) and D-9 recurrence (per R-2)
+- [ ] Migration: new table(s) and API, with the summary computed against the roster
+- [ ] Admin UI to assign students to a class
+
+## S3.7 — Walk-past pipeline (D-16 to D-20, SYSTEM-ANALYSIS §4a)
+- [ ] D-16: PPE item boxes assigned to the person box that contains them; the verdict is per person,
+      not per frame. Regression test: two people in one frame, one missing a helmet → only that
+      person is flagged (seen failing first)
+- [ ] D-17: track matching uses the ArcFace embedding plus box overlap; `max_age` in seconds.
+      RULED 2026-10-19: superseded by R-14. Recordings give consecutive frames at ≈10–15 fps, so IoU
+      tracking holds. Revisit only if S5.5 shows fragmentation
+- [ ] D-17: walk-past PPE confirmation based on agreement across the frames that exist. RULED
+      2026-10-19: superseded by R-14, since a walker now yields dozens of frames. The count
+      threshold stays measured (S5.3)
+- [ ] D-17: identity from a quality-weighted top-K embedding mean, with a single high-quality
+      frame allowed
+- [ ] D-19: agent reader thread + asynchronous drop-oldest send queue + walkway crop/shrink, JPEG ≈85.
+      RULED 2026-10-19: superseded by R-14. The frame-posting agent is retired and the Pi only
+      relays RTSP
+- [ ] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
+- [ ] D-20: blur scored on the face crop
+- [ ] Quality gate before identity (§4c): minimum face px, det score, face-crop blur, yaw. Frames
+      below it never decide identity, set a preview, or become an enrolment sample. Regression test:
+      a 30 px face never produces an attendance row or an Unknown preview
+- [ ] D-18: entrance region cropped from the full-resolution frame before detection (region set
+      per camera)
+
+## S3.8 — Detection window and the Unknown flow (D-21, D-22, D-23, D-7; SYSTEM-ANALYSIS §4b)
+- [ ] D-22: `get_active_schedule` matches `start − DETECTION_LEAD_MINUTES ≤ now ≤ end` (per R-10).
+      Regression test: 7:00 for a 7:30–9:00 class → active; 6:59 → inactive; 9:01 → inactive
+- [ ] D-22: outside a window, `/api/frame/process` returns `{active:false, next_window_at}` with
+      **no model run**; the Pi agent sleeps until `next_window_at`. RULED 2026-10-19: superseded by
+      R-14. The window now gates recording and processing (S3.0), not frame posting
+- [ ] D-22 / R-11: back-to-back classes on one camera attribute arrivals correctly
+- [ ] D-21: unknowns saved with the **active** schedule's id. Regression test (seen failing):
+      `unknown_detections.schedule_id` is not NULL for an in-window unknown
+- [ ] D-7: `ppe_status` and `violations` stored on unknowns (per person, D-16) and shown on the
+      Teacher Portal preview card
+- [ ] D-23: a repeat sighting of a pending unknown upgrades the preview when the crop scores higher,
+      and keeps the top-K embeddings; naming enrolls all K
+- [ ] D-23 G8: a named fixture "student" walking past again is recognised (a log line plus an
+      attendance row), not re-created as a new unknown
+- [ ] R-12: naming turns that class's unknown sighting into attendance, if ruled yes
+- [ ] R-9: unsupervised-alert path removed or disabled, and the dashboard alert views updated to
+      match (the `unsupervised_alerts` table stays for history)
+
+## S3.6 — D-8, D-10, D-11, D-13, D-14, D-15
+- [ ] Unknown enroll inside a DB transaction; a cache-refresh failure is surfaced, not swallowed;
+      pending duplicates of the same face merged
+- [ ] Pagination (`limit` / `before`) on attendance, alerts and unknowns, in both apps
+- [ ] AIserver refuses to start with `WORKERS>1`, with a clear message
+- [ ] Unsupervised alerts use crops
+- [ ] Enrollment validates the student id (404, not 500)
+- [ ] FastAPI lifespan in place of `on_event`

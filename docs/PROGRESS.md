@@ -1,0 +1,231 @@
+# PROGRESS.md — SafeWatch Track, Live State
+
+> Read in full at the start of every session, after `CLAUDE.md`. Update before any `/clear` or
+> session end. **Keep under ~400 lines.** Rotate old session entries to `progress-log/YYYY-MM.md`.
+
+## STATUS LINE (paste at the top of every response)
+```
+[S4 · PPE model (Kaggle first, reordered by the user) · 1/6 sections · sec 0/9 · defects 0/23 · screens 0/15 PASS · G1 debt 0]
+```
+
+## NEXT CONCRETE STEP
+2026-11-09, the user reordered: **Kaggle first (S4.1/S4.3b) this session; design + UI testing of
+every page (S6) next session** via `docs/track/CONTINUE-S6-SESSION-1.md`. S0 is paused, not done.
+D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchData\kaggle`.
+
+## G2 PHASE TABLE — S4 (2026-11-09, derived from the phase file and the repo)
+| Section | State | Evidence |
+|---|---|---|
+| S4.1 Dataset build | **done 2026-11-09** | `scripts/kaggle/build_dataset.py` → `C:/SafeWatchData/kaggle/safewatch-ppe-v1.zip`; counts equal source totals |
+| S4.2 Taxonomy unification | todo | `ppe_detector.py:9` still old 10 classes; `keybinds.json` helmet/vest |
+| S4.3 Bootstrap/production | todo | `runs/train/safewatch_ppe_bootstrap` stopped at epoch 32/60 |
+| S4.3b Kaggle | **uploaded + run 1 RUNNING 2026-11-09** | private dataset `shemjoshuadumpor/safewatch-ppe-v1` (ready); private notebook `shemjoshuadumpor/safewatch-ppe-train-v1` v1 |
+| S4.5 Annotation | todo | rulebook draft in CLASSES.md §6 unconfirmed; Drive videos not downloaded (D: full) |
+| S4.4 Licence | todo | — |
+| Face test (§4e) | waiting on the user | naming sheets at `C:/SafeWatchData/face_naming/` (3 sheets, 24 groups, 150 faces) |
+
+## G2 PHASE TABLE — S0 (2026-10-19, derived from the phase file and the repo)
+| Section | State | Evidence |
+|---|---|---|
+| S0.1 Land WIP | todo | `git status`: 34 M, 13 ?? (2026-10-19). `tsc` clean in both apps |
+| S0.2 SUSPECTED items | todo | D-2, S-2, S-6, D-12, D-4 open |
+| S0.3 BEFORE shots | todo | `design/` doesn't exist yet |
+| S0.4 Doc hygiene | partly done | specs moved and the continuation doc archived 2026-10-19. README/SETUP/Documentation still to do |
+| S0.5 Registers | partly done | skeletons below, filled from SYSTEM-ANALYSIS. S0.2 results pending |
+| S0.6 Rulings | todo | R-1 to R-8 not asked yet |
+
+---
+
+## REGISTER 1 — Security (source: `track/SYSTEM-ANALYSIS.md` §3)
+| ID | Short | Status | Reproduced | Attack test | Fixed | Verified live |
+|---|---|---|---|---|---|---|
+| S-1 | Socket.IO unauthenticated, global broadcast | CONFIRMED (code) | – | – | – | – |
+| S-2 | MediaMTX read/publish without auth | SUSPECTED | – | – | – | – |
+| S-3 | Teacher routes not scoped to own schedules | CONFIRMED (code) | – | – | – | – |
+| S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |
+| S-5 | No login rate limiting | CONFIRMED | – | – | – | – |
+| S-6 | Public Supabase crop URLs | CONFIRMED (code), bucket TBD | – | – | – | – |
+| S-7 | Public repo vs closed licence | CONFIRMED, ruling R-3 | – | – | – | – |
+| S-8 | CORS `*`, one shared machine key | CONFIRMED | – | – | – | – |
+| S-9 | Student footage likely public: Roboflow project `<roboflow-workspace>/datasets-take-2-annotate-vid-4` (README: CC BY 4.0, Universe URL) and the Drive video folder listable by anyone with the link | CONFIRMED (Drive listing works without login); Roboflow visibility to check | – | – | – | – |
+
+## REGISTER 2 — Defects (source: `track/SYSTEM-ANALYSIS.md` §4)
+| ID | Short | Status | Reproduced | Test seen failing | Fixed | Verified live |
+|---|---|---|---|---|---|---|
+| D-1 | CSV export sends no auth header | CONFIRMED (code) | – | – | – | – |
+| D-2 | Schedule match timezone | SUSPECTED | – | – | – | – |
+| D-3 | Attendance only when tracklet ends | CONFIRMED (code) | – | – | – | – |
+| D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
+| D-5 | PPE taxonomy mismatch, no model deployed | CONFIRMED (code) | – | – | – | – |
+| D-6 | No class roster | CONFIRMED, ruling R-1 | – | – | – | – |
+| D-7 | Violations by unrecognised people in class not recorded | CONFIRMED (code) | – | – | – | – |
+| D-8 | Unknown enroll not transactional | CONFIRMED (code) | – | – | – | – |
+| D-9 | No schedule recurrence | CONFIRMED, ruling R-2 | – | – | – | – |
+| D-10 | No pagination | CONFIRMED (code) | – | – | – | – |
+| D-11 | WORKERS>1 trap | CONFIRMED (code) | – | – | – | – |
+| D-12 | MediaMTX host networking / `:latest` | SUSPECTED | – | – | – | – |
+| D-13 | Alerts upload full frame | CONFIRMED (code) | – | – | – | – |
+| D-14 | Enroll doesn't validate student id | CONFIRMED (code) | – | – | – | – |
+| D-15 | Deprecated startup hook, `--reload` | CONFIRMED | – | – | – | – |
+| D-16 | PPE verdict per frame, shared by everyone in it | CONFIRMED (code) | – | – | – | – |
+| D-17 | Walker's frames break into one-frame tracks; 3-frame PPE rule unreachable | CONFIRMED (logic) | – | – | – | – |
+| D-18 | Small faces lost at det_size 640 | SUSPECTED | – | – | – | – |
+| D-19 | Agent: blocking POST, full-res JPEG, stale RTSP frames | CONFIRMED / SUSPECTED | – | – | – | – |
+| D-20 | Blur ranked on the whole frame, not the face | CONFIRMED (code) | – | – | – | – |
+| D-21 | Unknowns never linked to their class (schedule_id NULL) | CONFIRMED (code) | – | – | – | – |
+| D-22 | No class detection window / lead time; processes 24/7 | CONFIRMED vs requirement | – | – | – | – |
+| D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
+
+## REGISTER 3 — Screens (15. Confirm in S0.5)
+| App | Screen | BEFORE | AFTER dark | AFTER light | Note | Status | Passes |
+|---|---|---|---|---|---|---|---|
+| admin | login | – | – | – | – | – | 0 |
+| admin | dashboard | – | – | – | – | – | 0 |
+| admin | attendance | – | – | – | – | – | 0 |
+| admin | cameras | – | – | – | – | – | 0 |
+| admin | live-cameras | – | – | – | – | – | 0 |
+| admin | schedules | – | – | – | – | – | 0 |
+| admin | students | – | – | – | – | – | 0 |
+| admin | teachers | – | – | – | – | – | 0 |
+| teacher | login | – | – | – | – | – | 0 |
+| teacher | dashboard | – | – | – | – | – | 0 |
+| teacher | attendance | – | – | – | – | – | 0 |
+| teacher | live-cameras | – | – | – | – | – | 0 |
+| teacher | schedule | – | – | – | – | – | 0 |
+| teacher | students | – | – | – | – | – | 0 |
+| teacher | unknowns | – | – | – | – | – | 0 |
+
+## REGISTER 4 — Endpoints (cases: 401 · 403 role · 403 owner · 400 · happy)
+APIserver (28): `POST /api/auth/admin/login` · `POST /api/auth/teacher/login` ·
+`GET /api/students` · `GET /api/students/:id` · `POST /api/students` · `PATCH /api/students/:id/name` ·
+`POST /api/students/:id/enroll-face` · `GET /api/students/:id/enrollment-status` ·
+`GET /api/attendance` · `GET /api/attendance/export` · `GET /api/attendance/summary/:schedule_id` ·
+`POST /api/attendance/manual` · `GET /api/schedules` · `GET /api/schedules/:id` · `POST /api/schedules` ·
+`DELETE /api/schedules/:id` · `GET /api/cameras` · `POST /api/cameras` · `PUT /api/cameras/:id/status` ·
+`DELETE /api/cameras/:id` · `GET /api/unknowns` · `POST /api/unknowns/:id/enroll` ·
+`POST /api/unknowns/:id/dismiss` · `GET /api/teachers` · `POST /api/teachers` · `DELETE /api/teachers/:id` ·
+`POST /api/internal/events` · `GET /api/alerts`
+AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POST /api/frame/process` ·
+`POST /api/faces/enroll` · `GET /api/faces/enrollment-status/:id` · `POST /api/faces/refresh-cache`
+*(S0.5 turns this into a per-route table with the five cases each.)*
+
+---
+
+## OPEN RULINGS (ask in S0.6, each with a recommendation)
+| ID | Question | Recommendation | Answer |
+|---|---|---|---|
+| R-1 | Roster model | `schedule_students` keyed per class, so "absent" means something | – |
+| R-2 | Schedule recurrence | weekly recurrence rule + generated sessions | – |
+| R-3 | Repo visibility | **private** (minors' biometrics, "closed" licence) | – |
+| R-4 | Crop delivery | private buckets + signed URLs (short TTL) | – |
+| R-5 | Retention window | ask. Crops doubled the volume | – |
+| R-6 | Recording | schedule-scoped (privacy, disk) | – |
+| R-7 | Enable cleanup schedule | yes, after one reviewed dry run | – |
+| R-8 | Live-view auth | MediaMTX JWT auth checked against APIserver | – |
+| R-9 | Detect only in class windows; retire unsupervised alerts | — | **DECIDED by the user 2026-10-19** |
+| R-10 | Lead time before class start | 30 min global default (`DETECTION_LEAD_MINUTES`), optional per-schedule override | – |
+| R-11 | Back-to-back classes on one camera | clip the lead window at the previous class's end; attribute by roster once R-1 exists | – |
+| R-12 | Naming an unknown backfills that class's attendance | yes | – |
+| R-13 | User added a YOLO `face` class (not in the repo yet, likely Roboflow) | remove it: identity uses SCRFD + landmark alignment, and person association already uses containment. If kept, add it to `CLASSES` (D-5) | – |
+| R-14 | Record → process offline → annotated replays; no live feed; no GPU, latency OK | — | **DECIDED by the user 2026-10-19** |
+| R-15 | Draw boxes in the browser from JSON vs burn them into the video | browser overlay (names update after an Unknown is named, one stored copy) | – |
+| R-5b | Retention: full recordings vs event clips | recordings ≈7 days, event clips for the term (ask) | – |
+| R-16 | Figma is the design source of truth; build only what Figma lacks; Claude-viewed Playwright gate | — | **DECIDED by the user 2026-11-09** |
+| R-17 | Train on Kaggle first; Claude-assisted annotation of new videos | — | **DECIDED by the user 2026-11-09** |
+| Q1–Q3 | Class questions | **ANSWERED 2026-11-09:** no vest (coverall upper/lower), no helmet, head = attendance, rulebook yes | final taxonomy + draft rulebook in `track/CLASSES.md` (❓ confirm) |
+| R-18 | Figma Camera page shows LIVEFEED vs R-14 no live feed | latest replays + event list in the Camera layout | – |
+| R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | – |
+| R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | – |
+| R-21 | Who uses the per-subject protection view (Desktop 9–12, phone frames) | ask | – |
+| R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | – |
+| R-23 | Where to put the Drive videos | — | **Resolved 2026-11-09:** user approved deleting the raw SH17 download (`scripts/bootstrap/sources/sh17`, 27 GB, can be re-downloaded from Kaggle); D: now 28 GB free. Videos can go to `D:\SafeWatchData\videos` |
+| R-24 | S6 design before S2/S3 | — | **DECIDED by the user 2026-11-09** (keep pages redoable) |
+| – | Commit the untracked `package-lock.json` files | yes (reproducible installs) | – |
+| – | Push 15 local commits (G11) | yes, after R-3 | – |
+
+## G1 — UNVERIFIED CHUNKS (max 1)
+*(none)*
+
+## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
+| Date | Boundary | Result |
+|---|---|---|
+| 2026-10-19 | Track setup (analysis + docs only, no product code changed) | No symptoms. Every finding was checked against code read this session. D-2 and S-2 are marked SUSPECTED rather than asserted |
+
+## SESSION LOG (rotate to `progress-log/` when the phase changes)
+### 2026-10-19 — Track setup
+Read the whole system at `7c34fa7`. Wrote `CLAUDE.md`, `docs/track/*`, and this file, modelled on
+EngiRent's `docs/redesign/` package with its gates. Moved the six spec docs to `docs/specs/` and
+archived `SAFEWATCH_CONTINUATION.md`. Added the gates hook and `tools/phase-report.mjs`.
+**Run:** both dashboards `tsc --noEmit` (exit 0), a secret sweep (clean), anonymous `ls-remote`
+(the repo is public). **Not run:** any server, any DB query, any browser.
+
+### 2026-10-19 — Walk-past constraint (user)
+User: students **walk past** the camera; they don't stop to be scanned. Re-analysed the AI pipeline
+against that and added SYSTEM-ANALYSIS §2a (the AI stack) and §4a (walk-past analysis), defects
+D-16 to D-20, S3.7 and S5.5. D-3 reframed: it hits people who linger, not walkers. Placement
+(walking toward the camera at a choke point) added as a ruling in S5.2. Code read only; nothing
+run.
+
+### 2026-10-19 — Detection rules (user)
+User rules: every new face starts Unknown; detect only in a class window (e.g. from 7:00 for a
+7:30–9:00 class); unknowns get PPE checked; teachers name them from a preview so they're recognised
+next time. Added SYSTEM-ANALYSIS §4b, D-21 to D-23, rulings R-9 (decided) to R-12, and S3.8.
+Found that `unknown_detections.schedule_id` is always NULL (D-21). Code read only.
+
+### 2026-10-19 — Face cropping and camera mounting (user)
+User: added a face class to the AI model (not found in any repo `data.yaml` or keybinds, so
+probably Roboflow); camera is beside the entrance, facing it; students walk toward it, then pass by.
+Added SYSTEM-ANALYSIS §4a mounting (a recognition zone at about 2.5–5 m; pass-by is profile),
+§4c (cropping and alignment are built in; zooming adds no information; quality gate; crop the region
+at full resolution), R-13, S3.7 quality-gate and region boxes, and the S5.2 zone check. Pixel
+numbers are estimates until S5.2.
+
+### 2026-10-19 — Architecture switch to record → process → replay (R-14, user)
+No GPU; latency is acceptable; no live feed. Dashboards show annotated replay clips per walk-by. The
+Pi relay and schedule-scoped MediaMTX recording already exist (`relay.sh`,
+`recordingScheduler.js`). Missing: lead time, the offline worker, events, clips, box JSON, the
+Replays UI. Added SYSTEM-ANALYSIS §1a, S3.0, S6.3b, and a rewritten S2.4. RULED as superseded: S3.7
+D-17 ×2 and D-19, S3.8 D-22 frame gating, S5 Pi-side frame picking (G9: kept with their
+rulings, not deleted).
+
+### 2026-11-09 — Figma, Playwright gate, Kaggle, dataset analysis (user)
+Rules added: Figma is the source of truth (TRACK-RULES §2b, S6.0); no page passes without a
+Claude-viewed Playwright screenshot (§3); train on Kaggle first (S4.3b, private datasets, G11);
+Claude-assisted annotation (S4.5); dataset images may be sent to Claude (§2a). Dataset analysis in
+SYSTEM-ANALYSIS §4d. **Run:** label statistics over all 4 datasets; viewed 2 frames plus 1 with
+its labels drawn (a scratchpad copy only, nothing committed). Key finding: `torso` marks the
+coverall top, not a vest, so the A0 rename plan may be wrong (CLASSES.md Q1).
+
+### 2026-11-09 — Answers, Figma inventory, take-2 dataset, Drive folder
+User answers: no vest, no helmet, head = attendance. Final taxonomy written in CLASSES.md (upper/
+lower PPE, face_front/back; R-13 reversed: face_front becomes the full-resolution crop region for
+SCRFD). **Run:** extracted `Thesis UI.zip` (107 PDFs) and the take-2 COCO zip into the scratchpad,
+rendered and viewed all 107 frames, computed take-2 stats (100 portrait frames, one clip, random
+split leaks), listed the public Drive folder (11 videos, nothing downloaded). Added `*.zip` to
+.gitignore. The two take-2 zips have the same file list but differ in content. Used the first;
+not investigated. Wrote FIGMA-INVENTORY.md, S-9, R-18 to R-23.
+
+### 2026-11-09 — Face recognition feasibility test (SYSTEM-ANALYSIS §4e)
+**Run:** buffalo_l on 156 take-2 Face_front boxes (scratchpad only). Detection 96% on crops; median
+face 50 px; 25% pass the ≥60 px / yaw ≤30° gate; clusters looked clean (no mixed person seen) but one
+person splits into several groups; ≈4 s per frame on CPU. Recognition rate NOT measured: it needs
+the user to name the clusters (ground truth). Next: a cluster-naming sheet, then match rates at
+0.40/0.45/0.50.
+
+### 2026-11-09 — Kaggle package built; face-naming sheets; next session = S6
+**Run:** `build_dataset.py` (421 imgs → 362 train / 59 val; val = `dji_0378`, chosen because take-2
+part a has 0 proper examples and part b has all of them). Counts verified; 2 converted frames viewed.
+Notebook smoke-tested by executing its own cells on CPU (caught a `
+` bug). Stray val plots
+written to `runs/detect/` were removed. Face-naming sheets built and sheet 1 viewed (loose 0.5
+grouping, so some groups are probably mixed: the user marks them). **Not run:** any Kaggle upload
+(G11), any GPU training. Take-2 is filmed in the real workshop (blue floor, backlit door).
+Next session: `docs/track/CONTINUE-S6-SESSION-1.md`.
+
+### 2026-11-09 — Kaggle run 1 launched; D: freed; commit; rule G7b
+User: (1) "you do it" → uploaded the private dataset and pushed the private notebook (status
+RUNNING); (2) yes → deleted `scripts/bootstrap/sources/sh17` (27 GB), D: 1.3 → 28 GB free;
+(3) "go" → committed the track docs and Kaggle code (not pushed; pushing is G11, public repo).
+New rule **G7b**: every session ends with the continuation prompt pasted in the conversation.
+The Kaggle CLI 2.2.5 lives in the scratchpad venv (`pip install kaggle six`). It mangles `C:/` paths,
+so run it from inside `C:/SafeWatchData/kaggle` with relative `-p`.
