@@ -373,7 +373,31 @@ the session scratchpad only (P1). Nothing committed.
 - **Not yet measured:** the actual recognition rate. That needs ground truth: who each face is.
   Next step: the user names the groups in a local contact sheet (kept local, never committed),
   then measure the true-match and false-match rates at 0.40/0.45/0.50 (S5.3).
-- **To improve it:**
+- **Recognition rate test (2026-11-09, placeholder labels).** The user asked Claude to name the
+test faces. Claude labelled the 91 of 150 faces it could identify confidently by eye (9 placeholder
+"Test Student A–I"). The other 59 were marked unsure and excluded. The labels live in
+`C:/SafeWatchData/face_naming/test_labels.csv`, never in the repo. Each person was enrolled from
+their 3 best faces (what naming an Unknown stores, D-23), and the other 68 faces were tested.
+
+| Test faces | thr 0.40 (current) correct / wrong / unknown | thr 0.45 | thr 0.50 |
+|---|---|---|---|
+| All 68 | 37% / 0% / 63% | 56% / 0% / 44% | 65% / 0% / 35% |
+| Front-ish (yaw ≤30°), 36 | 53% / 0% / 47% | 78% / 0% / 22% | **89% / 0% / 11%** |
+| Gated (≥60 px and yaw ≤30°), 17 | 41% / 0% / 59% | 71% / 0% / 29% | 82% / 0% / 18% |
+
+- **No wrong-person match at 0.40–0.50.** One face matched the wrong person at 0.55.
+- The current 0.40 setting misses half the front-facing faces. Around 0.45–0.50 looks better.
+- **Not calibration evidence** (the thresholds rule in CLAUDE.md still applies):
+  - one clip, so enrolment and test faces share the lighting and session (optimistic)
+  - the labels are Claude's judgement, not a teacher's
+  - only 9 people, and only 17 gated faces
+  - a DJI handheld, not the deployment camera
+
+  Calibrate for real in S5.3 on real-camera walk-bys with teacher-confirmed names.
+- Per **walk-by**, several frames each get a chance, so the per-pass rate should be higher than the
+  per-face rate above.
+
+**To improve it:**
   - faces of ≥80 px at the capture point (closer, or a narrower lens)
   - fix the backlight (the faces are blue-tinted and washed out)
   - enrol several gated embeddings per student from this camera
