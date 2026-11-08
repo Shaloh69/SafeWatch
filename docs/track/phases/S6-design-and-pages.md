@@ -26,8 +26,8 @@ change what screens show (sockets, pagination, roster, violations).
 - [ ] Teacher: login, dashboard, attendance, live-cameras, schedule, students, unknowns
 
 ## S6.3 — Dashboard Home redesign (§3.9) and Schedules table + drill-down (§3.11)
-- [ ] Admin and Teacher home show live, informative state (today's sessions, present/absent,
-      violations), not four flat buttons
+- [x] Admin and Teacher home show live, informative state (today's sessions, present/absent,
+      violations), not four flat buttons (2026-11-09, PASS, live socket refresh verified)
 - [ ] A schedules data table with a detail page
 
 ## S6.3b — Replays (replaces Live Cameras in both apps, R-14)

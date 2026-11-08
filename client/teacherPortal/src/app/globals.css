@@ -98,3 +98,5 @@
 .hazard-stripes {
   background-image: repeating-linear-gradient(-45deg, rgb(var(--shadow-rgb) / 0.06) 0 18px, transparent 18px 36px);
 }
+
+@keyframes sw-sheet { from { transform: translateX(-100%); } to { transform: none; } }

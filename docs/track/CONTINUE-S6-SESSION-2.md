@@ -1,0 +1,34 @@
+# Continue: S6 session 2 (written 2026-11-09, updated through the session)
+
+Read: CLAUDE.md · docs/PROGRESS.md (status line, S6 G2 table, register 3) · docs/track/TRACK-RULES.md
+(§2b, **§2c new**: Figma = scheme, bland pages rebuilt from online template layouts; every page
+tested against the real APIserver) · DESIGN.md (rewritten from Figma) · docs/track/phases/S6-design-and-pages.md.
+Open with the status line.
+
+## Stack (local, fixture data only, P1)
+- MySQL: `docker start safewatch-dev-mysql` (:33062). Schema + R-22 migration applied.
+  Reseed: `cd server/APIserver && node scripts/seed-dev-data.js && node scripts/seed-fixtures.js`
+  (the fixture seed refuses a non-local DB_HOST; times are relative to "now", so reseed each session).
+- APIserver: `node src/index.js` (:3001).
+- Dashboards on **:3100 (admin)** and **:3102 (teacher)**: `npx next dev -p 3100` / `-p 3102`.
+  :3000/:3002 are taken by ArchieShoppe's dev servers. Check `<title>` says SafeWatch before shooting.
+- Playwright: scratchpad `npm i playwright@1.56.1`, launch with
+  `executablePath: %LOCALAPPDATA%/ms-playwright/chromium-1248/chrome-win64/chrome.exe`.
+  Hide the Next dev badge: `nextjs-portal{display:none!important}`.
+
+## Done in session 1
+Rulings R-18..R-22 (all as recommended) · BEFORE shots (`design/before/`, d5bdc76) · Figma frames rendered
+to `design/figma/` (gitignored) · Figma tokens in both apps + DESIGN.md · **login PASS** (split layout,
+c0ea144) · **R-22 backend** (subjects/EDP/departments, 2d2e202).
+
+## Next, in order (user's order)
+dashboard (shell restyle first: red Figma sidebar via shared `ShellFrame` twin, mobile drawer) → database
+(detections + detail/identify, uses the `instructor` status) → schedules (grouped by department) →
+instructors → alerts (new page) → settings (add-subject + R-20 approvals) → camera/replays (R-18) →
+teacher pages → missing pages (sign-up/request access: see open question below).
+
+## Open for the user
+- Aiven: apply `server/database/migrations/2026-11-09_r22_departments_subjects.sql`? (P2, needs a yes)
+- The user said the "Sign Up page" is bland, but R-19 = admin-provisioned. Confirm: build "Request access"
+  (an admin-approved sign-up, which reuses the R-20 approval queue), or no sign-up at all?
+- Kaggle run 1 (`shemjoshuadumpor/safewatch-ppe-train-v1`) was RUNNING at the last check.

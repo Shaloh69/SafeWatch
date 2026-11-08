@@ -5,11 +5,11 @@ import { Command } from 'cmdk';
 
 const PAGES = [
   { label: 'Dashboard',     href: '/dashboard' },
-  { label: 'My Schedule',   href: '/schedule' },
+  { label: 'Schedules',     href: '/schedule' },
   { label: 'Students',      href: '/students' },
   { label: 'Unknowns',      href: '/unknowns' },
-  { label: 'Attendance',    href: '/attendance' },
-  { label: 'Live Cameras',  href: '/live-cameras' },
+  { label: 'Database',      href: '/attendance' },
+  { label: 'Replays',       href: '/live-cameras' },
 ];
 
 // Cmd+K (Mac) / Ctrl+K (Windows/Linux) quick navigation — same pattern as
@@ -43,12 +43,12 @@ export default function CommandPalette() {
       <div onClick={e => e.stopPropagation()} className="w-full max-w-lg">
         <Command
           label="Command Menu"
-          className="bg-canvas-raised border border-canvas-border rounded-xl shadow-2xl overflow-hidden"
+          className="bg-surface-raised border border-border rounded-xl shadow-2xl overflow-hidden"
         >
           <Command.Input
             autoFocus
             placeholder="Jump to a page…"
-            className="w-full bg-transparent px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted outline-none border-b border-canvas-border"
+            className="w-full bg-transparent px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted outline-none border-b border-border"
           />
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="px-3 py-6 text-center text-sm text-foreground-muted">
@@ -58,7 +58,7 @@ export default function CommandPalette() {
               <Command.Item
                 key={p.href}
                 onSelect={() => go(p.href)}
-                className="px-3 py-2 rounded-lg text-sm text-foreground cursor-pointer data-[selected=true]:bg-accent-500/20 data-[selected=true]:text-accent-300"
+                className="px-3 py-2 rounded text-sm text-foreground cursor-pointer data-[selected=true]:bg-accent/20 data-[selected=true]:text-accent"
               >
                 {p.label}
               </Command.Item>

@@ -19,6 +19,7 @@
     "ogl": "^1.0.11",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "recharts": "^2.15.4",
     "socket.io-client": "^4.7.5",
     "sonner": "^1.7.4"
   },

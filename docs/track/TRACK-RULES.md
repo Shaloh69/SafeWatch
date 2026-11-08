@@ -68,6 +68,12 @@ The user has the **UI theme and pages for the whole system designed in Figma.**
 
 ## 2c. Figma is the scheme, not the ceiling; real-API testing (user, 2026-11-09, mid-S6)
 
+- **UPDATE (user, 2026-11-09, later the same night): ALL Figma page layouts count as bland.**
+  Every page is re-laid out from real online templates (admin-dashboard / data-table / detail /
+  settings / auth templates such as Untitled UI, shadcn blocks, TailAdmin, Tremor), with new
+  components (KPI cards, charts, timelines, drawers, tabs, empty states). Figma keeps only the
+  colours, brand, fonts, page list and content (what each page must show). Matching a Figma
+  frame's layout is not a goal any more.
 - **Figma gives the scheme:** colours, brand, fonts, page list and content. Where a Figma
   frame (or a page Figma lacks) looks plain, generic or bland, **on ANY page**, improve on it
   with the same technique used for the login (user, 2026-11-09): search online for proven

@@ -42,6 +42,7 @@ feed.**
   pages, or parts of pages, that Figma doesn't have, and build those in Figma's style
   (`docs/track/TRACK-RULES.md` §2b).
 - **No page passes until Claude has viewed its Playwright screenshot and judged it matching** (§3).
+- **All Figma layouts are bland (user, 2026-11-09):** every page is re-laid out from real online templates with new components; Figma supplies only colours, brand, fonts and content.
 - **Figma is the scheme, not the ceiling (user, 2026-11-09):** any page that looks bland or generic
   (login and sign-up were named) gets rebuilt from a proven online template layout in Figma's
   colours and components (`TRACK-RULES.md` §2c).
