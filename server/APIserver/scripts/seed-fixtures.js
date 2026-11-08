@@ -1,0 +1,174 @@
+/**
+ * SafeWatch — FIXTURE data for screenshots and UI testing (P1: no real person).
+ *
+ * Every student here is fictional ("Test Student A".."L"), every crop is a grey
+ * silhouette PNG served from the dashboards' /fixtures/ folder, and every
+ * embedding is a zero vector. Safe to screenshot and commit.
+ *
+ * LOCAL DEV DB ONLY. Refuses to run unless DB_HOST is 127.0.0.1/localhost
+ * (P2: never seed the Aiven database).
+ *
+ * Idempotent: deletes the previous fixture rows (marked by the
+ * "fixture.safewatch.local" e-mail domain / "FX-" student numbers) and recreates
+ * them relative to today's date, so "today's classes" always look current.
+ *
+ * Usage: node scripts/seed-fixtures.js   (run seed-dev-data.js first)
+ */
+require('dotenv').config({ path: require('path').resolve(__dirname, '..', '.env') });
+
+const bcrypt = require('bcryptjs');
+const { query } = require('../src/db');
+
+if (!['127.0.0.1', 'localhost'].includes(process.env.DB_HOST)) {
+  console.error(`Refusing to seed fixtures into non-local DB_HOST=${process.env.DB_HOST} (P2).`);
+  process.exit(1);
+}
+
+const LETTERS = 'ABCDEFGHIJKL'.split('');
+const ZERO_EMB = JSON.stringify(new Array(512).fill(0));
+const crop = (n) => `/fixtures/face-${(n % 4) + 1}.png`;
+const person = (n) => `/fixtures/person-${(n % 2) + 1}.png`;
+
+// Local wall-clock strings, not Date objects: the pool runs with timezone '+00:00', so a Date
+// would be stored as UTC while schedule TIMEs are local wall-clock (see D-2).
+const pad = (n) => String(n).padStart(2, '0');
+function hhmm(d) {
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+function stamp(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hhmm(d)}`;
+}
+
+async function main() {
+  // --- wipe previous fixtures (children first) ---
+  await query(`DELETE FROM attendance_logs WHERE student_id IN (SELECT id FROM students WHERE student_number LIKE 'FX-%')`);
+  await query(`DELETE FROM unknown_detections WHERE clip_url LIKE '/fixtures/%'`);
+  await query(`DELETE FROM unsupervised_alerts WHERE thumbnail_url LIKE '/fixtures/%'`);
+  await query(`DELETE FROM schedules WHERE class_name LIKE '[FX] %'`);
+  await query(`DELETE FROM students WHERE student_number LIKE 'FX-%'`);
+  await query(`DELETE FROM teachers WHERE email LIKE '%@fixture.safewatch.local'`);
+
+  // --- cameras (reuse by name) ---
+  const camIds = [];
+  for (const [name, location, status] of [
+    ['CAM 1 - Workshop Entrance', 'Mechanical Shop, main door', 'online'],
+    ['CAM 2 - Welding Bay', 'Mechanical Shop, rear', 'offline'],
+  ]) {
+    const [row] = await query(`SELECT id FROM cameras WHERE name = ?`, [name]);
+    if (row) { camIds.push(row.id); continue; }
+    const res = await query(
+      `INSERT INTO cameras (name, location, stream_url, status) VALUES (?, ?, ?, ?)`,
+      [name, location, `rtsp://127.0.0.1:8554/cam${camIds.length + 1}`, status]
+    );
+    camIds.push(res.insertId);
+  }
+
+  // --- teachers: the dev teacher + two fixture instructors ---
+  const hash = await bcrypt.hash('password123', 10);
+  const [devTeacher] = await query(`SELECT id FROM teachers WHERE email = 'teacher@safewatch.local'`);
+  if (!devTeacher) throw new Error('Run seed-dev-data.js first (dev teacher missing).');
+  const teacherIds = [devTeacher.id];
+  for (const [name, email] of [
+    ['Instructor Rivera (Test)', 'rivera@fixture.safewatch.local'],
+    ['Instructor Santos (Test)', 'santos@fixture.safewatch.local'],
+  ]) {
+    const res = await query(`INSERT INTO teachers (name, email, password_hash) VALUES (?, ?, ?)`, [name, email, hash]);
+    teacherIds.push(res.insertId);
+  }
+
+  // --- students: 10 named + 2 unnamed ("Unknown") ---
+  const studentIds = [];
+  for (let i = 0; i < LETTERS.length; i++) {
+    const named = i < 10;
+    const res = await query(
+      `INSERT INTO students (name, student_number, enrolled_by, first_seen_camera, thumbnail_url, is_enrolled)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [named ? `Test Student ${LETTERS[i]}` : 'Unknown', `FX-2026-${String(i + 1).padStart(4, '0')}`,
+       named ? devTeacher.id : null, camIds[0], crop(i), named ? 1 : 0]
+    );
+    studentIds.push(res.insertId);
+  }
+
+  // --- schedules today: finished, in progress, upcoming (dev teacher) + one for Rivera ---
+  const now = new Date();
+  const at = (minOffset) => new Date(now.getTime() + minOffset * 60000);
+  const ts = (minOffset) => stamp(at(minOffset));
+  const sched = [
+    ['[FX] Machine Shop Practice 1', teacherIds[0], at(-210), at(-120)],
+    ['[FX] Welding Fundamentals', teacherIds[0], at(-40), at(50)],
+    ['[FX] Industrial Safety Lab', teacherIds[0], at(90), at(180)],
+    ['[FX] Marine Engine Workshop', teacherIds[1], at(-30), at(60)],
+  ];
+  const schedIds = [];
+  for (const [name, tid, s, e] of sched) {
+    const res = await query(
+      `INSERT INTO schedules (teacher_id, class_name, session_date, start_time, end_time, camera_ids)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [tid, name, stamp(now).slice(0, 10), hhmm(s), hhmm(e), JSON.stringify([camIds[0]])]
+    );
+    schedIds.push(res.insertId);
+  }
+
+  // --- attendance: finished class (8 students), current class (6 so far) ---
+  const statuses = [
+    ['COMPLIANT', null], ['COMPLIANT', null], ['NON_COMPLIANT', ['eyeshield_missing']],
+    ['COMPLIANT', null], ['UNKNOWN', null], ['NON_COMPLIANT', ['coverall_lower_missing', 'steeltoe_missing']],
+    ['COMPLIANT', null], ['COMPLIANT', null],
+  ];
+  const addAtt = async (sIdx, schedIdx, minOffset, [ppe, viol]) => {
+    await query(
+      `INSERT INTO attendance_logs (student_id, schedule_id, camera_id, source, ppe_status, violations,
+         thumbnail_url, face_crop_url, person_crop_url, detected_at)
+       VALUES (?, ?, ?, 'camera', ?, ?, ?, ?, ?, ?)`,
+      [studentIds[sIdx], schedIds[schedIdx], camIds[0], ppe, viol ? JSON.stringify(viol) : null,
+       crop(sIdx), crop(sIdx), person(sIdx), ts(minOffset)]
+    );
+  };
+  for (let i = 0; i < 8; i++) await addAtt(i, 0, -205 + i * 2, statuses[i]);
+  for (let i = 0; i < 6; i++) await addAtt(i + 2, 1, -38 + i * 3, statuses[(i + 3) % 8]);
+  // one manual mark
+  await query(
+    `INSERT INTO attendance_logs (student_id, schedule_id, source, marked_by, ppe_status, detected_at)
+     VALUES (?, ?, 'manual', ?, 'UNKNOWN', ?)`,
+    [studentIds[9], schedIds[1], devTeacher.id, ts(-10)]
+  );
+
+  // --- unknown detections: 3 pending (one with a possible match), 1 dismissed ---
+  const unk = [
+    [schedIds[1], 'pending', null, null, -25],
+    [schedIds[1], 'pending', studentIds[4], 0.48, -18],
+    [schedIds[3], 'pending', null, null, -12],
+    [schedIds[0], 'dismissed', null, null, -190],
+  ];
+  for (let i = 0; i < unk.length; i++) {
+    const [sid, status, pm, pmd, off] = unk[i];
+    await query(
+      `INSERT INTO unknown_detections (camera_id, schedule_id, clip_url, embedding, status,
+         possible_match_student_id, possible_match_distance, face_crop_url, person_crop_url, detected_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [camIds[0], sid, crop(i + 10), ZERO_EMB, status, pm, pmd, crop(i + 10), person(i), ts(off)]
+    );
+  }
+
+  // --- alerts (legacy unsupervised table, still read by GET /api/alerts) ---
+  for (const [sIdx, ppe, viol, off] of [
+    [5, 'NON_COMPLIANT', ['eyeshield_missing'], -15],
+    [null, 'UNKNOWN', null, -60],
+    [7, 'NON_COMPLIANT', ['steeltoe_missing'], -150],
+  ]) {
+    await query(
+      `INSERT INTO unsupervised_alerts (camera_id, student_id, ppe_status, violations, thumbnail_url, detected_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [camIds[0], sIdx === null ? null : studentIds[sIdx], ppe, viol ? JSON.stringify(viol) : null, crop(sIdx ?? 3), ts(off)]
+    );
+  }
+
+  console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ` +
+    `${schedIds.length} schedules today, 15 attendance rows, ${unk.length} unknowns, 3 alerts.`);
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error('Fixture seeding failed:', err.message);
+  process.exit(1);
+});

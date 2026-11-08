@@ -24,10 +24,12 @@ from landing the existing WIP and fixing docs.
       2s cadence
 
 ## S0.3 — BEFORE shots (one chance only)
-- [ ] Seed fixture data (`server/APIserver/scripts/seed-dev-data.js`), **no real students (P1)**
-- [ ] Capture all 15 screens at 1440×900 in dark and light into `design/before/`, plus the Teacher
-      Portal at 390×844. Name them `<app>-<screen>-<theme>.png`
-- [ ] Add `design/screenshots/` to `.gitignore`
+- [x] Seed fixture data (`seed-dev-data.js` logins + new `seed-fixtures.js`: Test Students, `[FX]`
+      classes, silhouette crops; refuses a non-local DB), **no real students (P1)**. 2026-11-09
+- [x] Capture all 15 screens at 1440×900 in dark and light into `design/before/`, plus the Teacher
+      Portal at 390×844. Name them `<app>-<screen>-<theme>.png`. 2026-11-09: 44 shots, viewed, fixture-only.
+      Taken of the working tree (uncommitted S0.1 WIP included), dashboards on :3100/:3102
+- [x] Add `design/screenshots/` to `.gitignore`
 
 ## S0.4 — Doc hygiene (`REPO-HYGIENE.md` "Still to check")
 - [ ] README: correct the helmet claim and the deployed-model claim

@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S4 · PPE model (Kaggle first, reordered by the user) · 1/6 sections · sec 0/9 · defects 0/23 · screens 0/15 PASS · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 0/15 PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -29,7 +29,7 @@ D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchDat
 |---|---|---|
 | S0.1 Land WIP | todo | `git status`: 34 M, 13 ?? (2026-10-19). `tsc` clean in both apps |
 | S0.2 SUSPECTED items | todo | D-2, S-2, S-6, D-12, D-4 open |
-| S0.3 BEFORE shots | todo | `design/` doesn't exist yet |
+| S0.3 BEFORE shots | **done 2026-11-09** | 44 PNGs in `design/before/` (15 screens × dark/light + teacher 390×844), all viewed, fixture-only (P1) |
 | S0.4 Doc hygiene | partly done | specs moved and the continuation doc archived 2026-10-19. README/SETUP/Documentation still to do |
 | S0.5 Registers | partly done | skeletons below, filled from SYSTEM-ANALYSIS. S0.2 results pending |
 | S0.6 Rulings | todo | R-1 to R-8 not asked yet |
@@ -53,7 +53,7 @@ D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchDat
 | ID | Short | Status | Reproduced | Test seen failing | Fixed | Verified live |
 |---|---|---|---|---|---|---|
 | D-1 | CSV export sends no auth header | CONFIRMED (code) | – | – | – | – |
-| D-2 | Schedule match timezone | SUSPECTED | – | – | – | – |
+| D-2 | Schedule match timezone | **REPRODUCED 2026-11-09** (UI) | admin dashboard "Today's sessions 0 / No schedules today" with 4 schedules dated today (local) at 20:57Z; Unknowns cards show local 04:30 rows as 12:45 PM (+8h): pool `timezone:'+00:00'` reads local wall-clock as UTC | – | – | – |
 | D-3 | Attendance only when tracklet ends | CONFIRMED (code) | – | – | – | – |
 | D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
 | D-5 | PPE taxonomy mismatch, no model deployed | CONFIRMED (code) | – | – | – | – |
@@ -79,21 +79,21 @@ D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchDat
 ## REGISTER 3 — Screens (15. Confirm in S0.5)
 | App | Screen | BEFORE | AFTER dark | AFTER light | Note | Status | Passes |
 |---|---|---|---|---|---|---|---|
-| admin | login | – | – | – | – | – | 0 |
-| admin | dashboard | – | – | – | – | – | 0 |
-| admin | attendance | – | – | – | – | – | 0 |
-| admin | cameras | – | – | – | – | – | 0 |
-| admin | live-cameras | – | – | – | – | – | 0 |
-| admin | schedules | – | – | – | – | – | 0 |
-| admin | students | – | – | – | – | – | 0 |
-| admin | teachers | – | – | – | – | – | 0 |
-| teacher | login | – | – | – | – | – | 0 |
-| teacher | dashboard | – | – | – | – | – | 0 |
-| teacher | attendance | – | – | – | – | – | 0 |
-| teacher | live-cameras | – | – | – | – | – | 0 |
-| teacher | schedule | – | – | – | – | – | 0 |
-| teacher | students | – | – | – | – | – | 0 |
-| teacher | unknowns | – | – | – | – | – | 0 |
+| admin | login | ✓ | – | – | – | – | 0 |
+| admin | dashboard | ✓ | – | – | – | – | 0 |
+| admin | attendance | ✓ | – | – | – | – | 0 |
+| admin | cameras | ✓ | – | – | – | – | 0 |
+| admin | live-cameras | ✓ | – | – | – | – | 0 |
+| admin | schedules | ✓ | – | – | – | – | 0 |
+| admin | students | ✓ | – | – | – | – | 0 |
+| admin | teachers | ✓ | – | – | – | – | 0 |
+| teacher | login | ✓ | – | – | – | – | 0 |
+| teacher | dashboard | ✓ | – | – | – | – | 0 |
+| teacher | attendance | ✓ | – | – | – | – | 0 |
+| teacher | live-cameras | ✓ | – | – | – | – | 0 |
+| teacher | schedule | ✓ | – | – | – | – | 0 |
+| teacher | students | ✓ | – | – | – | – | 0 |
+| teacher | unknowns | ✓ | – | – | – | – | 0 |
 
 ## REGISTER 4 — Endpoints (cases: 401 · 403 role · 403 owner · 400 · happy)
 APIserver (28): `POST /api/auth/admin/login` · `POST /api/auth/teacher/login` ·
@@ -133,11 +133,11 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | R-16 | Figma is the design source of truth; build only what Figma lacks; Claude-viewed Playwright gate | — | **DECIDED by the user 2026-11-09** |
 | R-17 | Train on Kaggle first; Claude-assisted annotation of new videos | — | **DECIDED by the user 2026-11-09** |
 | Q1–Q3 | Class questions | **ANSWERED 2026-11-09:** no vest (coverall upper/lower), no helmet, head = attendance, rulebook yes | final taxonomy + draft rulebook in `track/CLASSES.md` (❓ confirm) |
-| R-18 | Figma Camera page shows LIVEFEED vs R-14 no live feed | latest replays + event list in the Camera layout | – |
-| R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | – |
-| R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | – |
-| R-21 | Who uses the per-subject protection view (Desktop 9–12, phone frames) | ask | – |
-| R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | – |
+| R-18 | Figma Camera page shows LIVEFEED vs R-14 no live feed | latest replays + event list in the Camera layout | **DECIDED 2026-11-09:** replays in the Camera layout; nav renamed Replays |
+| R-19 | Figma self sign-up vs admin-provisioned accounts | admin-provisioned, or sign-up only with admin approval | **DECIDED 2026-11-09:** admin-provisioned; sign-up frames are drafts |
+| R-20 | Which teacher actions need admin approval (Figma "waiting for admin approval") | delete, dismiss, add subject | **DECIDED 2026-11-09:** teacher delete / dismiss-unknown / add-subject → admin request (Notifications); naming stays immediate |
+| R-21 | Who uses the per-subject protection view (Desktop 9–12, phone frames) | ask | **DECIDED 2026-11-09:** Teacher Portal per-class Replays/compliance page (phone-first); no student logins |
+| R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | **DECIDED 2026-11-09:** add departments, subjects + EDP code, shift (derived from start), INSTRUCTOR outcome. Dev DB only; Aiven needs its own yes (P2) |
 | R-23 | Where to put the Drive videos | — | **Resolved 2026-11-09:** user approved deleting the raw SH17 download (`scripts/bootstrap/sources/sh17`, 27 GB, can be re-downloaded from Kaggle); D: now 28 GB free. Videos can go to `D:\SafeWatchData\videos` |
 | R-24 | S6 design before S2/S3 | — | **DECIDED by the user 2026-11-09** (keep pages redoable) |
 | – | Commit the untracked `package-lock.json` files | yes (reproducible installs) | – |
@@ -229,3 +229,11 @@ RUNNING); (2) yes → deleted `scripts/bootstrap/sources/sh17` (27 GB), D: 1.3 �
 New rule **G7b**: every session ends with the continuation prompt pasted in the conversation.
 The Kaggle CLI 2.2.5 lives in the scratchpad venv (`pip install kaggle six`). It mangles `C:/` paths,
 so run it from inside `C:/SafeWatchData/kaggle` with relative `-p`.
+
+### 2026-11-09 — Face recognition rate test (placeholder labels)
+User: "for testing just name them randomly". Claude labelled 91 of 150 faces it could identify by
+eye (Test Student A–I) and left 59 out as unsure, because random names would only test the clustering
+against itself. Enrolled the 3 best faces per person and tested the remaining 68. Front-ish faces:
+53% correct at 0.40 → **89% at 0.50, 0 wrong-person**. Not calibration evidence: same clip, Claude
+labels, DJI camera (SYSTEM-ANALYSIS §4e). In production the assigned teacher names Unknowns on the
+Unknowns page (the Figma "THIS IS … ?" frame), as planned in §4b and D-23.

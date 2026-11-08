@@ -152,3 +152,6 @@ logs/
 
 # Rendered Figma frames: some show real classmates (P1)
 design/figma/
+
+# Disposable Playwright captures (AFTER shots at PASS go to design/after/)
+design/screenshots/
