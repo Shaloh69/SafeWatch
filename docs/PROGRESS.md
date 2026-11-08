@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 10/15 PASS + 2 new · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 10/15 PASS + 4 new · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -108,6 +108,8 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | teachers → **Instructors** | ✓ | ✓ | ✓ | team-directory card grid + profile sheet (Untitled UI team pattern, §2c); add (new account logs in), D-25 409 shown, remove verified in DB | **PASS 2026-11-09** | 1 |
 | admin | **alerts (new)** | n/a | ✓ | ✓ | inbox (GitHub/Linear notifications pattern, §2c): filter rail, pinned approvals with inline approve/reject (R-20), day groups; approve applied + reject verified in DB | **PASS 2026-11-09** | 3 |
 | teacher | **alerts (new)** | n/a | ✓ | ✓ | same twin; own classes + "My requests" status | **PASS 2026-11-09** | 3 |
+| admin | **settings (new)** | n/a | ✓ | ✓ | shadcn settings layout (§2c): subject catalogue + add (409 dup shown), departments, appearance | **PASS 2026-11-09** | 1 |
+| teacher | **settings (new)** | n/a | ✓ | ✓ | propose subject → R-20 request + "My proposals"; theme persists across reload (S6.1) | **PASS 2026-11-09** | 1 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |

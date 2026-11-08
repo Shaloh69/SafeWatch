@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
-import { Bell, Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
+import { Bell, Settings, Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
 import api from '@/lib/api';
 import CommandPalette from './CommandPalette';
 import ShellFrame, { type NavItem } from './ShellFrame';
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { label: 'Instructors', href: '/teachers',     icon: Users,           group: 'Manage' },
   { label: 'Students',    href: '/students',     icon: UserRound,       group: 'Manage' },
   { label: 'Cameras',     href: '/cameras',      icon: Cctv,            group: 'Manage' },
+  { label: 'Settings',    href: '/settings',     icon: Settings,        group: 'Manage' },
 ];
 
 // Persistent shell: mounted once in (dashboard)/layout.tsx (no remount on navigation).

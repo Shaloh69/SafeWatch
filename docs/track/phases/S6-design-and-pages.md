@@ -17,7 +17,7 @@ change what screens show (sockets, pagination, roster, violations).
 ## S6.1 — Foundation
 - [ ] Tokens: every colour comes from a `globals.css` variable, and a grep for hex literals in
       `src/` returns 0 in both apps
-- [ ] Light/dark toggle works and persists on every screen (§3.8)
+- [x] Light/dark toggle works and persists on every screen (§3.8) (2026-11-09: header toggle in the shared shell + Settings; reload-persistence verified)
 - [ ] Twin-component drift check: diff the shared components between the apps and reconcile them.
       Decide whether to extract a shared package
 
