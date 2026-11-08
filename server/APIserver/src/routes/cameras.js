@@ -5,9 +5,16 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const mediamtx = require('../services/mediamtx');
 
-router.get('/', requireAuth(['admin', 'teacher']), async (_req, res, next) => {
+// S-11: stream_url usually embeds RTSP credentials (rtsp://user:pass@host). Teachers never get it;
+// admins get it with the password masked. The full URL stays server-side (relay / MediaMTX config).
+function maskUrl(u) {
+  if (!u) return null;
+  try { const x = new URL(u); if (x.password) x.password = '****'; return x.toString(); } catch { return '(unparseable URL)'; }
+}
+router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
-    res.json(await query('SELECT * FROM cameras ORDER BY name'));
+    const rows = await query('SELECT id, name, location, stream_url, status, created_at, updated_at FROM cameras ORDER BY name');
+    res.json(rows.map(({ stream_url, ...c }) => (req.user.role === 'admin' ? { ...c, stream_url: maskUrl(stream_url) } : c)));
   } catch (e) {
     next(e);
   }
@@ -18,7 +25,8 @@ router.post(
   requireAuth(['admin']),
   body('name').trim().notEmpty().withMessage('name is required'),
   body('location').trim().notEmpty().withMessage('location is required'),
-  body('stream_url').optional({ values: 'falsy' }).isURL({ require_tld: false }).withMessage('stream_url must be a valid URL'),
+  // D-26: isURL's default protocols are http/https/ftp, which rejected every rtsp:// camera URL.
+  body('stream_url').optional({ values: 'falsy' }).isURL({ protocols: ['rtsp', 'rtsps', 'http', 'https'], require_protocol: true, require_tld: false }).withMessage('stream_url must be an rtsp:// (or http) URL'),
   validate,
   async (req, res, next) => {
     try {

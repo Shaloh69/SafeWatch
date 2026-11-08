@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 12/15 PASS + 4 new · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 13/15 PASS + 4 new · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -64,6 +64,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | S-7 | Public repo vs closed licence | CONFIRMED, ruling R-3 | – | – | – | – |
 | S-8 | CORS `*`, one shared machine key | CONFIRMED | – | – | – | – |
 | S-10 | `GET /api/unknowns` returned `ud.*` incl. 512-float **face embeddings** to every browser | **FIXED 2026-11-09** | yes (code + response) | – | explicit column list | `embedding` absent from live response |
+| S-11 | `GET /api/cameras` returned `stream_url` (RTSP credentials) to every logged-in user incl. teachers | **FIXED 2026-11-09** | yes (SELECT *) | – | teachers get no stream_url; admins get the password masked | teacher response has no field; admin sees `viewer:****@` (live) |
 | S-9 | Student footage likely public: Roboflow project `<roboflow-workspace>/datasets-take-2-annotate-vid-4` (README: CC BY 4.0, Universe URL) and the Drive video folder listable by anyone with the link | CONFIRMED (Drive listing works without login); Roboflow visibility to check | – | – | – | – |
 
 ## REGISTER 2 — Defects (source: `track/SYSTEM-ANALYSIS.md` §4)
@@ -93,6 +94,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | D-22 | No class detection window / lead time; processes 24/7 | CONFIRMED vs requirement | – | – | – | – |
 | D-24 | Admin enroll/dismiss wrote the admin id into `reviewed_by`/`enrolled_by` (TEACHERS FKs): wrong attribution | **FIXED 2026-11-09** | code | – | `reviewed_by_admin` column; teacher-only FK writes | admin dismiss → reviewed_by NULL, reviewed_by_admin 1 (live) |
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
+| D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 
 ## REGISTER 3 — Screens (15. Confirm in S0.5)
@@ -101,7 +103,7 @@ BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2
 | admin | login | ✓ | ✓ | ✓ | split auth after Untitled UI login-split-mockup (§2c); Figma splash kept; states: idle/submitting/error/offline/success on live API | **PASS 2026-11-09** | 3 |
 | admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys bar chart, needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-09** | 3 |
 | admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
-| admin | cameras | ✓ | – | – | – | – | 0 |
+| admin | cameras | ✓ | ✓ | ✓ | device-fleet cards (§2c): status control, masked RTSP (S-11), today's classes, last sighting, add (D-26 fixed), history-409 delete | **PASS 2026-11-09** | 2 |
 | admin | live-cameras | ✓ | – | – | – | – | 0 |
 | admin | schedules | ✓ | ✓ | ✓ | calendar week view (overlap columns, now-line) + list grouped by department + detail/create sheets (§2c); create/409 overlap/delete verified in DB | **PASS 2026-11-09** | 3 |
 | admin | students | ✓ | ✓ | ✓ | contacts-directory table + profile sheet (§2c); add, rename, multi-angle enrollment via live AIserver (silhouette → "No face detected", no embedding written), honest AIserver-offline state | **PASS 2026-11-09** | 2 |
