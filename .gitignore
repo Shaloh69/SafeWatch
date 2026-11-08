@@ -145,3 +145,7 @@ $RECYCLE.BIN/
 # ------------------------------------------------------------
 *.log
 logs/
+
+# Local archives (Figma exports, Roboflow/CVAT datasets). May contain real
+# students; never publish them (repo is public, CLAUDE.md P1).
+*.zip
