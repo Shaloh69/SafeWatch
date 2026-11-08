@@ -66,6 +66,23 @@ The user has the **UI theme and pages for the whole system designed in Figma.**
   map and the missing pages are in `docs/track/FIGMA-INVENTORY.md`. Compare each Playwright
   screenshot against the rendered PDF frame of the same name.
 
+## 2c. Figma is the scheme, not the ceiling; real-API testing (user, 2026-11-09, mid-S6)
+
+- **Figma gives the scheme:** colours, brand, fonts, page list and content. Where a Figma
+  frame (or a page Figma lacks) looks plain, generic or bland, **on ANY page**, improve on it
+  with the same technique used for the login (user, 2026-11-09): search online for proven
+  template layouts for that kind of page, pick one, and rebuild it with Figma's tokens and
+  components. Use proven
+  layouts from public templates (e.g. Untitled UI split-screen auth, dark control-room
+  dashboards), rebuilt with Figma's tokens, never copied with another product's branding.
+  "Matches the Figma frame" alone is no longer a PASS; the page also has to look finished and
+  intentional to the user's eye. Record the template reference in the screen register Note.
+- **Every page is tested against the real APIserver responses** (fixture data in the dev DB),
+  never mocked JSON: each data state is produced by the live API (populated, empty, 4xx, offline
+  via a blocked route), and every action the page offers is exercised end to end (the row in the
+  DB, or the response body, is the proof, per G8). A page whose action has no API yet is FAILED
+  until the endpoint exists.
+
 ## 3. Screenshot gate (S6, and any screen touched earlier)
 
 **No page passes until Claude has taken a Playwright screenshot, viewed it (Read the PNG), and

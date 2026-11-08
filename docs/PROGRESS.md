@@ -5,13 +5,29 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 0/15 PASS · G1 debt 0]
+[S6 · Design + pages (reordered by the user) · 0/6 sections · sec 0/9 · defects 0/23 · screens 2/15 PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-2026-11-09, the user reordered: **Kaggle first (S4.1/S4.3b) this session; design + UI testing of
-every page (S6) next session** via `docs/track/CONTINUE-S6-SESSION-1.md`. S0 is paused, not done.
+S6 session 1 (2026-11-09): rulings + BEFORE shots + Figma render done. Next: S6.0 token sampling
+from the Figma PDFs, then the **login** page through the screenshot gate (both apps).
+Kaggle run 1 still RUNNING at 04:5x local — check at the start of the next session.
 D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchData\kaggle`.
+
+## G2 PHASE TABLE — S6 (2026-11-09, derived from the phase file and the repo)
+Stack for screenshots: dev MySQL `safewatch-dev-mysql` :33062 + `seed-fixtures.js`; APIserver :3001;
+dashboards on **:3100 admin / :3102 teacher** (:3000/:3002 are taken by ArchieShoppe dev servers).
+Figma frames: `design/figma/*.png` (gitignored). Page order (user): login → dashboard → database →
+schedules → instructors → alerts → settings → camera/replays → teacher pages → missing pages.
+| Section | State | Evidence |
+|---|---|---|
+| S6.0 Figma intake | **tokens done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
+| S6.1 Foundation | part | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
+| S6.2 Existing 15 screens | todo | BEFORE ✓ (`design/before/`, commit d5bdc76); 0 PASS |
+| S6.3 Home + schedules table | todo | dashboards are 4 tiles + coloured buttons (BEFORE) |
+| S6.3b Replays (R-14/R-18/R-21) | todo | live-cameras shows "Offline" tiles; no events/clips exist yet (S3.0) → build against fixture events |
+| S6.4 New pages | todo | Alerts, Notifications/approvals (R-20), Settings/add-subject, Departments (R-22) |
+BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
 
 ## G2 PHASE TABLE — S4 (2026-11-09, derived from the phase file and the repo)
 | Section | State | Evidence |
@@ -79,7 +95,7 @@ D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchDat
 ## REGISTER 3 — Screens (15. Confirm in S0.5)
 | App | Screen | BEFORE | AFTER dark | AFTER light | Note | Status | Passes |
 |---|---|---|---|---|---|---|---|
-| admin | login | ✓ | – | – | – | – | 0 |
+| admin | login | ✓ | ✓ | ✓ | split auth after Untitled UI login-split-mockup (§2c); Figma splash kept; states: idle/submitting/error/offline/success on live API | **PASS 2026-11-09** | 3 |
 | admin | dashboard | ✓ | – | – | – | – | 0 |
 | admin | attendance | ✓ | – | – | – | – | 0 |
 | admin | cameras | ✓ | – | – | – | – | 0 |
@@ -87,7 +103,7 @@ D: was full; freed to 28 GB on 2026-11-09. Kaggle data lives in `C:\SafeWatchDat
 | admin | schedules | ✓ | – | – | – | – | 0 |
 | admin | students | ✓ | – | – | – | – | 0 |
 | admin | teachers | ✓ | – | – | – | – | 0 |
-| teacher | login | ✓ | – | – | – | – | 0 |
+| teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | – | – | – | – | 0 |
 | teacher | attendance | ✓ | – | – | – | – | 0 |
 | teacher | live-cameras | ✓ | – | – | – | – | 0 |

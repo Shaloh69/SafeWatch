@@ -42,6 +42,11 @@ feed.**
   pages, or parts of pages, that Figma doesn't have, and build those in Figma's style
   (`docs/track/TRACK-RULES.md` §2b).
 - **No page passes until Claude has viewed its Playwright screenshot and judged it matching** (§3).
+- **Figma is the scheme, not the ceiling (user, 2026-11-09):** any page that looks bland or generic
+  (login and sign-up were named) gets rebuilt from a proven online template layout in Figma's
+  colours and components (`TRACK-RULES.md` §2c).
+- **Test every page against the real APIserver responses**, never mocked JSON: every data state
+  and every action, end to end (§2c).
 - **Train the AI on Kaggle first** (private datasets, ask before each upload). Annotation of new
   videos is Claude-assisted with a human spot-check (S4.5).
 - **All classes are listed in `docs/track/CLASSES.md`.**

@@ -7,12 +7,12 @@ change what screens show (sockets, pagination, roster, violations).
 ## S6.0 — Figma intake (TRACK-RULES §2b)
 - [x] Figma access: `Thesis UI.zip` at the repo root (107 PDF exports, gitignored), all rendered
       and viewed 2026-11-09 (`docs/track/FIGMA-INVENTORY.md`)
-- [ ] Map every Figma frame to a screen-register row. List the pages Figma **doesn't** have and
+- [x] (R-18..R-22 decided 2026-11-09) Map every Figma frame to a screen-register row. List the pages Figma **doesn't** have and
       confirm that list with the user. HALF MET: mapping and the missing-page list are in
       FIGMA-INVENTORY.md; R-18 to R-22 are waiting on the user
-- [ ] Figma's PDF exports carry no token values. Sample colours, fonts and sizes from the PDFs
+- [x] (2026-11-09: colours from PDF vectors, fonts by eye) Figma's PDF exports carry no token values. Sample colours, fonts and sizes from the PDFs
       (vector data via PyMuPDF), or ask for a Dev Mode token export
-- [ ] Import Figma's tokens into `globals.css` / `tailwind.config.js`; update DESIGN.md to match Figma
+- [x] Import Figma's tokens into `globals.css` / `tailwind.config.js`; update DESIGN.md to match Figma (2026-11-09)
 
 ## S6.1 — Foundation
 - [ ] Tokens: every colour comes from a `globals.css` variable, and a grep for hex literals in

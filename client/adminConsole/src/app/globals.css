@@ -1,3 +1,99 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * SafeWatch design tokens. Source of truth: the Figma "Thesis UI" export
+ * (TRACK-RULES §2b, DESIGN.md). Values were sampled from the PDF vectors in S6.0
+ * (2026-11-09). Both apps use the SAME values: Figma gives one red/black
+ * family to both, replacing the old orange/teal split.
+ *
+ * Every colour is an RGB triplet so Tailwind opacity modifiers work
+ * (tailwind.config.js withAlpha). Dark is the default; light is a second
+ * value set under [data-theme="light"] with the same names.
+ */
+:root {
+  /* Figma "Thesis UI" (2026-11-09), sampled from the PDF vectors */
+  --bg-canvas-rgb: 16 16 16;           /* #101010  page background */
+  --bg-surface-rgb: 26 26 26;          /* #1a1a1a  panels, table body */
+  --bg-surface-raised-rgb: 43 43 43;   /* #2b2b2b  rows, list items, menus */
+  --border-rgb: 47 47 47;              /* #2f2f2f  dividers */
+  --text-primary-rgb: 255 255 255;     /* #ffffff */
+  --text-muted-rgb: 154 160 168;       /* #9aa0a8  Figma #6f757e lifted to AA on #101010 */
+
+  --status-compliant-rgb: 0 255 38;    /* #00ff26  "Active" / full PPE */
+  --status-violation-rgb: 255 48 48;   /* #ff3030  alert / lacking PPE */
+  --status-pending-rgb: 255 233 0;     /* #ffe900  identify / warning / next */
+  --status-idle-rgb: 82 82 82;         /* #525252  cancelled / offline */
+
+  --accent-rgb: 255 48 48;             /* #ff3030  brand red: sidebar, primary buttons */
+  --accent-hover-rgb: 255 77 77;       /* #ff4d4d */
+  --on-accent-rgb: 255 255 255;        /* text on red */
+  --nav-active-rgb: 217 217 217;       /* #d9d9d9  active sidebar item */
+  --on-nav-active-rgb: 16 16 16;
+  --card-light-rgb: 217 217 217;       /* #d9d9d9  login card, profile block */
+  --on-card-light-rgb: 34 34 34;       /* #222222 */
+  --field-rgb: 255 255 255;            /* login inputs */
+  --link-rgb: 77 166 181;              /* #4da6b5 */
+}
+
+:root[data-theme='light'] {
+  /* Figma has no light frames: derived from its own light greys (S6.0) */
+  --bg-canvas-rgb: 243 243 243;        /* #f3f3f3 */
+  --bg-surface-rgb: 255 255 255;       /* #ffffff */
+  --bg-surface-raised-rgb: 235 235 235;/* #ebebeb */
+  --border-rgb: 196 196 196;           /* #c4c4c4 */
+  --text-primary-rgb: 16 16 16;        /* #101010 */
+  --text-muted-rgb: 95 101 109;        /* #5f656d */
+
+  --status-compliant-rgb: 0 150 30;    /* #00961e  #00ff26 is unreadable on white */
+  --status-violation-rgb: 224 30 30;   /* #e01e1e */
+  --status-pending-rgb: 163 140 0;     /* #a38c00 */
+  --status-idle-rgb: 140 140 140;      /* #8c8c8c */
+
+  --accent-rgb: 255 48 48;             /* brand red is the same in both themes */
+  --accent-hover-rgb: 230 36 36;
+  --on-accent-rgb: 255 255 255;
+  --nav-active-rgb: 255 255 255;
+  --on-nav-active-rgb: 16 16 16;
+  --card-light-rgb: 217 217 217;
+  --on-card-light-rgb: 34 34 34;
+  --field-rgb: 255 255 255;
+  --link-rgb: 31 122 138;              /* #1f7a8a */
+}
+
+/* Admin Console named trait: a faint blueprint/schematic grid line texture
+   behind the main content area (DashboardShell's <main>) — reinforces
+   "control room." Deliberately not applied behind data tables/cards
+   themselves (those sit on opaque bg-surface, which covers it). */
+.admin-grid-texture {
+  background-image:
+    linear-gradient(rgb(var(--border-rgb) / 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--border-rgb) / 0.35) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Login splash (Figma Desktop 2→5). Used by components/LoginScreen.tsx. */
+@keyframes sw-pop   { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes sw-slide { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes sw-rise  { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*='animate-[sw-'] { animation: none !important; }
+}
+
+/* Shadow colour token (black in both themes) */
+:root { --shadow-rgb: 0 0 0; }
+
+/* A surface that always renders in the dark palette (e.g. the product preview on the red
+   brand panel), whatever the page theme. Same values as :root above. */
+.pin-dark {
+  --bg-canvas-rgb: 16 16 16; --bg-surface-rgb: 26 26 26; --bg-surface-raised-rgb: 43 43 43;
+  --border-rgb: 47 47 47; --text-primary-rgb: 255 255 255; --text-muted-rgb: 154 160 168;
+  --status-compliant-rgb: 0 255 38; --status-violation-rgb: 255 90 90; --status-pending-rgb: 255 233 0;
+}
+
+/* Brand-panel texture: faint diagonal hazard stripes over the red (Figma has the flat red;
+   the stripes are the §2c improvement and stay under 7% opacity). */
+.hazard-stripes {
+  background-image: repeating-linear-gradient(-45deg, rgb(var(--shadow-rgb) / 0.06) 0 18px, transparent 18px 36px);
+}
