@@ -9,7 +9,7 @@
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 6 (2026-11-10): D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
+S6 session 6 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-1.md`): D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
 dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31). Next: S3.0 worker.
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
@@ -163,7 +163,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-2 | Schedule match timezone | **REPRODUCED 2026-11-09** (UI) | admin dashboard "Today's sessions 0 / No schedules today" with 4 schedules dated today (local) at 20:57Z; Unknowns cards show local 04:30 rows as 12:45 PM (+8h): pool `timezone:'+00:00'` reads local wall-clock as UTC. **Also: the DB mixes two conventions**: detection times are local wall-clock, `created_at`/`reviewed_at` (CURRENT_TIMESTAMP/NOW()) are real UTC. UI reads them with `dbWall` vs `dbUtc` (format.ts) until S3 fixes the source | – | – | – |
 | D-3 | Attendance only when tracklet ends | CONFIRMED (code) | – | – | – | – |
 | D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
-| D-5 | PPE taxonomy mismatch, no model deployed | CONFIRMED (code) | – | – | – | – |
+| D-5 | PPE taxonomy mismatch, no model deployed | **TAXONOMY FIXED 2026-11-10** (S4.2); model deployed on the laptop only (`models/ppe.pt`, gitignored), not on the server (no AIserver there yet) | yes (old 10 names vs model 9) | startup check FAILs the bootstrap model | `ppe_taxonomy.json` + startup assertion | run-1 `best.pt` loads, classes match (9), live `/api/detect` |
 | D-6 | No class roster | CONFIRMED, ruling R-1 | – | – | – | – |
 | D-7 | Violations by unrecognised people in class not recorded | CONFIRMED (code) | – | – | – | – |
 | D-8 | Unknown enroll not transactional | CONFIRMED (code) | – | – | – | – |
@@ -284,55 +284,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## SESSION LOG (rotate to `progress-log/` when the phase changes)
 ### 2026-10-19 — Track setup, walk-past, detection rules, mounting, R-14 → `progress-log/2026-10.md`
 
-### 2026-11-09 — Figma, Playwright gate, Kaggle, dataset analysis (user)
-Rules added: Figma is the source of truth (TRACK-RULES §2b, S6.0); no page passes without a
-Claude-viewed Playwright screenshot (§3); train on Kaggle first (S4.3b, private datasets, G11);
-Claude-assisted annotation (S4.5); dataset images may be sent to Claude (§2a). Dataset analysis in
-SYSTEM-ANALYSIS §4d. **Run:** label statistics over all 4 datasets; viewed 2 frames plus 1 with
-its labels drawn (a scratchpad copy only, nothing committed). Key finding: `torso` marks the
-coverall top, not a vest, so the A0 rename plan may be wrong (CLASSES.md Q1).
-
-### 2026-11-09 — Answers, Figma inventory, take-2 dataset, Drive folder
-User answers: no vest, no helmet, head = attendance. Final taxonomy written in CLASSES.md (upper/
-lower PPE, face_front/back; R-13 reversed: face_front becomes the full-resolution crop region for
-SCRFD). **Run:** extracted `Thesis UI.zip` (107 PDFs) and the take-2 COCO zip into the scratchpad,
-rendered and viewed all 107 frames, computed take-2 stats (100 portrait frames, one clip, random
-split leaks), listed the public Drive folder (11 videos, nothing downloaded). Added `*.zip` to
-.gitignore. The two take-2 zips have the same file list but differ in content. Used the first;
-not investigated. Wrote FIGMA-INVENTORY.md, S-9, R-18 to R-23.
-
-### 2026-11-09 — Face recognition feasibility test (SYSTEM-ANALYSIS §4e)
-**Run:** buffalo_l on 156 take-2 Face_front boxes (scratchpad only). Detection 96% on crops; median
-face 50 px; 25% pass the ≥60 px / yaw ≤30° gate; clusters looked clean (no mixed person seen) but one
-person splits into several groups; ≈4 s per frame on CPU. Recognition rate NOT measured: it needs
-the user to name the clusters (ground truth). Next: a cluster-naming sheet, then match rates at
-0.40/0.45/0.50.
-
-### 2026-11-09 — Kaggle package built; face-naming sheets; next session = S6
-**Run:** `build_dataset.py` (421 imgs → 362 train / 59 val; val = `dji_0378`, chosen because take-2
-part a has 0 proper examples and part b has all of them). Counts verified; 2 converted frames viewed.
-Notebook smoke-tested by executing its own cells on CPU (caught a `
-` bug). Stray val plots
-written to `runs/detect/` were removed. Face-naming sheets built and sheet 1 viewed (loose 0.5
-grouping, so some groups are probably mixed: the user marks them). **Not run:** any Kaggle upload
-(G11), any GPU training. Take-2 is filmed in the real workshop (blue floor, backlit door).
-Next session: `docs/track/CONTINUE-S6-SESSION-1.md`.
-
-### 2026-11-09 — Kaggle run 1 launched; D: freed; commit; rule G7b
-User: (1) "you do it" → uploaded the private dataset and pushed the private notebook (status
-RUNNING); (2) yes → deleted `scripts/bootstrap/sources/sh17` (27 GB), D: 1.3 → 28 GB free;
-(3) "go" → committed the track docs and Kaggle code (not pushed; pushing is G11, public repo).
-New rule **G7b**: every session ends with the continuation prompt pasted in the conversation.
-The Kaggle CLI 2.2.5 lives in the scratchpad venv (`pip install kaggle six`). It mangles `C:/` paths,
-so run it from inside `C:/SafeWatchData/kaggle` with relative `-p`.
-
-### 2026-11-09 — Face recognition rate test (placeholder labels)
-User: "for testing just name them randomly". Claude labelled 91 of 150 faces it could identify by
-eye (Test Student A–I) and left 59 out as unsure, because random names would only test the clustering
-against itself. Enrolled the 3 best faces per person and tested the remaining 68. Front-ish faces:
-53% correct at 0.40 → **89% at 0.50, 0 wrong-person**. Not calibration evidence: same clip, Claude
-labels, DJI camera (SYSTEM-ANALYSIS §4e). In production the assigned teacher names Unknowns on the
-Unknowns page (the Figma "THIS IS … ?" frame), as planned in §4b and D-23.
+### 2026-11-09 — six pre-S6 entries (Figma, Kaggle, dataset analysis, face tests, G7b) → `progress-log/2026-11.md`
 
 ### 2026-11-09 — S6 session 1: rulings, BEFORE shots, full redesign on the live API (autonomous)
 User asleep; ran autonomously. Rulings R-18..R-22 decided (all as recommended). New rules (§2c):
@@ -383,3 +335,11 @@ status PUT) + admin Camera health page (8/8); full `run-all.mjs` (11 suites) on 
 validator found D-29 (dashboard green/red stack, deutan ΔE 2.3 in light). **Not run:** production, AIserver on the
 server, any Pi/Supabase write, any push (repo still public).
 
+### 2026-11-10 — S6 session 6: D-29, D-30, S4.2 (D-31)
+**Built + verified live (screenshots read, numbers vs SQL):** dashboard "Walk-bys today" in the emphasis form (D-29),
+new `tests/e2e/dashboard-ui.mjs` (41 checks, seen failing on the old build); found + fixed D-30 (dashboard hydration
+mismatch dropped the light theme on every load), Unknown sightings charted by their D-27 verdict, a 97 px phone
+scroll from my own sr-only table. **S4.2:** one taxonomy file, AIserver startup assertion (seen refusing the bootstrap
+model), label tool on model ids (D-31), `check_taxonomy.mjs`; run-1 `best.pt` copied to the laptop's `models/ppe.pt`.
+Server dev stack started for D-29 only and stopped after; production never touched. **Not run:** S3.0 worker (next
+phase), any push (repo public), production, any Pi/Supabase write.
