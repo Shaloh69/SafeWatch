@@ -37,7 +37,7 @@ async function open(role, theme, url, { vp = { width: 1440, height: 900 }, block
   await ctx.addInitScript((th) => { try { localStorage.setItem('sw-theme', th); } catch {} }, theme);
   const page = await ctx.newPage();
   const errors = []; const detailReqs = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); }); page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 120)}`));   // prod React reports hydration errors here (D-30)
   page.on('request', (r) => { const m = r.url().match(/\/api\/events\/(\d+)(\?|$)/); if (m) detailReqs.push(+m[1]); });
   if (block) await page.route(block, (r) => r.abort());
   await page.goto(`${APPS[role]}${url}`, { waitUntil: 'networkidle' });

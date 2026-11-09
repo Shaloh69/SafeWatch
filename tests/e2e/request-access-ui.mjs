@@ -34,7 +34,7 @@ async function page(theme, vp = { width: 1440, height: 900 }, { cookies } = {}) 
   if (cookies) await ctx.addCookies(cookies);
   const p = await ctx.newPage();
   const errors = [];
-  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); }); p.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 120)}`));   // prod React reports hydration errors here (D-30)
   return { p, ctx, errors };
 }
 const settle = async (p) => { await p.addStyleTag({ content: 'nextjs-portal{display:none!important}' }).catch(() => {}); await p.waitForTimeout(350); };

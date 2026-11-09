@@ -53,15 +53,20 @@ async function removePath(cameraId) {
   }
 }
 
-async function setRecording(cameraId, enabled) {
+/** Returns true only when MediaMTX accepted the change (the scheduler retries otherwise). A path that
+ *  was never registered (MediaMTX down when the camera was added) is added, then patched once more. */
+async function setRecording(cameraId, enabled, retried = false) {
   try {
     await axios.patch(
       `${BASE_URL}/v3/config/paths/patch/${pathName(cameraId)}`,
       { record: enabled },
-      authConfig(),
+      { timeout: 5000, ...authConfig() },
     );
+    return true;
   } catch (e) {
+    if (e.response?.status === 404 && !retried) { await addPath(cameraId); return setRecording(cameraId, enabled, true); }
     console.warn(`mediamtx.setRecording(${cameraId}, ${enabled}) failed: ${e.message}`);
+    return false;
   }
 }
 

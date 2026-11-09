@@ -28,7 +28,7 @@ async function open(theme, { vp = { width: 1440, height: 900 }, block } = {}) {
   await ctx.addCookies([{ name: 'token', value: token, url: ADMIN }, { name: 'user', value: encodeURIComponent(JSON.stringify(user)), url: ADMIN }]);
   await ctx.addInitScript((th) => { try { localStorage.setItem('sw-theme', th); } catch {} }, theme);
   const page = await ctx.newPage();
-  const errors = []; page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text().slice(0, 160)} @ ${m.location()?.url ?? ''}`); });
+  const errors = []; page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text().slice(0, 160)} @ ${m.location()?.url ?? ''}`); }); page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 120)}`));   // prod React reports hydration errors here (D-30)
   if (block) await page.route(block, (r) => r.abort());
   await page.goto(`${ADMIN}/camera-health`, { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });

@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 1 (S3.0a segments)]
 ```
 
 ## NEXT CONCRETE STEP
@@ -32,6 +32,17 @@ dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31
 5. Open from D-29 (small): (a) the dashboard "Violations" tile + Needs-attention count only identified students,
    while the chart now counts an Unknown seen lacking PPE (fixtures have none today, so they agree); decide with D-7.
    (b) the other UI suites only listen for `console` errors; add `pageerror` (prod React #418 shows there, D-30).
+
+## G2 PHASE TABLE — S3 session 1 (2026-11-10, derived from `CONTINUE-S3-SESSION-1.md` and the S3 phase file)
+**R-26 (user, 2026-11-10): "on all that's open, do what you recommend and just inform me."** Applied to every open
+design decision; NOT to P2/G11 actions (push, production, Pi, AIserver on the server, tunnel), which keep their
+own per-action yes (CLAUDE.md: earlier approval doesn't carry over).
+| Item | State | Evidence |
+|---|---|---|
+| Open items closed under R-26 | **done** | leftover laptop `next dev` :3100/:3102 stopped; `package-lock.json` + `TRAINING_SETUP.md` committed (scanned: no secrets/links); `pageerror` capture in the 6 other UI suites (run: below); D-7 tile → done inside S3.0 (worker writes Unknown PPE, backfill carries it) |
+| S3.0a recording window: `start − DETECTION_LEAD_MINUTES → end`, R-11 clip at the previous class's end, "now" from one `APP_TZ` (not MySQL `CURTIME()`), retry when MediaMTX was unreachable | **built, control side verified; segments NOT verified (G1 debt)** | `services/classWindows.js` + scheduler; `node --test test/` 6/6 (first APIserver unit tests). Live: real scheduler + real `mediamtx.js` + real dev-DB query, MediaMTX control API = local stand-in: 06:59:59 off · 07:00 MediaMTX 500 → not cached · 07:00:30 retried → record:true · 9:00 stays on (R-11 back-to-back) · 10:30 off. Found: a failed call used to be cached as done (class never recorded if MediaMTX was down at window start), and a never-registered path 404'd forever (now added + retried). **Blocked:** running a real MediaMTX — the auto-mode classifier denied downloading the binary; needs the user's choice |
+| S3.0b `processing_jobs` + watcher (finished segments only) | todo | — |
+| S3.0c offline worker → events (idempotent), clip + box JSON, Unknown PPE (D-7) | todo | — |
 
 ## G2 PHASE TABLE — S6 session 6 (2026-11-10, derived from `CONTINUE-S6-SESSION-6.md` and the repo)
 Stack: server-PC dev only (`dev-stack.ps1 start api,admin|teacher`, stopped after); production untouched.
@@ -268,7 +279,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | – | Push 15 local commits (G11) | yes, after R-3 | – |
 
 ## G1 — UNVERIFIED CHUNKS (max 1)
-*(none)*
+- **S3.0a recording window** (2026-11-10): scheduler decisions verified against a MediaMTX API stand-in; a real MediaMTX writing segments only inside the window is NOT yet seen (binary download blocked by auto mode; user to choose: allow the download, start MediaMTX in Docker, or use the server's installed binary on dev ports). Nothing else is built until this is closed.
 
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
