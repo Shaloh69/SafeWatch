@@ -163,3 +163,6 @@ design/screenshots/
 
 # S3.0 private clips + box JSON (real footage of minors once deployed; never commit)
 server/data/
+
+# e2e screenshots / outputs (fixture-only, but never committed: P1 habit)
+tests/e2e/out/
