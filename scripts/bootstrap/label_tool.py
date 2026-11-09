@@ -75,22 +75,32 @@ from PIL import Image, ImageTk
 # the dev-mode path works unchanged once packaged.
 if getattr(sys, "frozen", False):
     CONFIG_PATH = Path(sys._MEIPASS) / "keybinds.json"
+    TAXONOMY_PATH = Path(sys._MEIPASS) / "ppe_taxonomy.json"
 else:
     CONFIG_PATH = Path(__file__).parent / "keybinds.json"
+    # S4.2: the ONE class list, shared with AIserver's ppe_detector.py
+    TAXONOMY_PATH = Path(__file__).resolve().parents[2] / "server" / "AIserver" / "app" / "models" / "ppe_taxonomy.json"
+
+# S4.2: class index = position in ppe_taxonomy.json `classes` (the trained model's id order),
+# NOT alphabetical: an alphabetical index wrote labels the model reads as other classes.
+TAXONOMY_CLASSES: list[str] = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))["classes"]
 
 # Presence-only classes a bootstrap model can output (see module docstring
 # for why auto-label defaults these to the _proper variant on arrival).
+# helmet / vest / suit have no class any more (no helmet, no vest; suit can't
+# separate upper from lower, CLASSES.md §3): their boxes are skipped.
 BOOTSTRAP_CATEGORY_TO_PROPER = {
-    "helmet": "helmet_proper",
     "eyeshield": "eyeshield_proper",
-    "vest": "vest_proper",
-    "suit": "suit_proper",
-    "boots": "boots_proper",
+    "boots": "steel_toe_proper",
 }
 
 
 def load_config() -> dict:
-    return json.loads(CONFIG_PATH.read_text())
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    unknown = [c for c in config["classes"].values() if c not in TAXONOMY_CLASSES]
+    if unknown:
+        raise SystemExit(f"keybinds.json classes not in ppe_taxonomy.json: {unknown}")
+    return config
 
 
 @dataclass
@@ -197,6 +207,8 @@ class ModelWrapper:
                 # raw class name isn't already one of the full taxonomy names.
                 is_draft = cls_name in BOOTSTRAP_CATEGORY_TO_PROPER
                 target_class = BOOTSTRAP_CATEGORY_TO_PROPER.get(cls_name, cls_name)
+                if target_class not in TAXONOMY_CLASSES:
+                    continue   # e.g. a bootstrap "helmet"/"vest"/"suit" box: no such class now
                 boxes.append(Box.from_pixels(x1, y1, x2, y2, img_w, img_h,
                                               class_name=target_class, is_draft_guess=is_draft))
         return boxes
@@ -204,13 +216,12 @@ class ModelWrapper:
 
 class LabelStore:
     """Reads/writes the YOLO .txt + .uncertain.json sidecar pair for one
-    image. Class-index<->name mapping comes from the config's `classes`
-    dict values, indexed alphabetically -- matching every other place in
-    this codebase that assigns YOLO class indices (see
-    merge_bootstrap_dataset.py's own comment on this convention)."""
+    image. Class-index<->name mapping is the ORDER of ppe_taxonomy.json's
+    `classes` (S4.2), i.e. the trained model's ids. (It used to be the
+    keybinds sorted alphabetically, which no longer matches the model.)"""
 
     def __init__(self, class_names: list[str]):
-        self.class_names = sorted(set(class_names))
+        self.class_names = list(class_names)
         self.class_to_index = {name: i for i, name in enumerate(self.class_names)}
         self.index_to_class = {i: name for name, i in self.class_to_index.items()}
 
@@ -312,7 +323,7 @@ class LabelToolApp:
         self.labels_dir = labels_dir
         self.model = model
         self.config = config
-        self.store = LabelStore(list(config["classes"].values()))
+        self.store = LabelStore(TAXONOMY_CLASSES)
 
         self.image_paths = sorted(
             p for p in images_dir.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")

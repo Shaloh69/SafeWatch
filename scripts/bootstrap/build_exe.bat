@@ -10,6 +10,7 @@ echo output file and several minutes to build)...
 
 pyinstaller --onefile --windowed --name SafeWatchLabelTool ^
     --add-data "keybinds.json;." ^
+    --add-data "..\..\server\AIserver\app\models\ppe_taxonomy.json;." ^
     label_tool.py
 
 echo.

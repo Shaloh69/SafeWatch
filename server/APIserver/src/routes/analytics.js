@@ -157,3 +157,4 @@ router.get(
 );
 
 module.exports = router;
+module.exports.itemOf = itemOf;   // S4.2: scripts/check_taxonomy.mjs checks it against ppe_taxonomy.json

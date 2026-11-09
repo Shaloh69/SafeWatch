@@ -1,0 +1,21 @@
+{
+  "_comment": "S4.2: the ONE PPE class list (docs/track/CLASSES.md §1). `classes` is in YOLO class-id order and must equal the deployed model's `names` (AIserver refuses to start otherwise). Read by app/models/ppe_detector.py and scripts/bootstrap/label_tool.py; dashboard + API copy is checked against it by scripts/check_taxonomy.mjs. No helmet, no vest (user, 2026-11-09). face_front/face_back are planned (CLASSES.md §1) but not trained yet: add them here only together with a model that has them.",
+  "classes": [
+    "eyeshield_proper",
+    "eyeshield_improper",
+    "upper_ppe_proper",
+    "upper_ppe_improper",
+    "lower_ppe_proper",
+    "lower_ppe_improper",
+    "steel_toe_proper",
+    "steel_toe_improper",
+    "person"
+  ],
+  "categories": {
+    "eyeshield": { "proper": "eyeshield_proper", "improper": "eyeshield_improper", "label": "eye shield", "item": "eye" },
+    "upper_ppe": { "proper": "upper_ppe_proper", "improper": "upper_ppe_improper", "label": "coverall (upper)", "item": "upper" },
+    "lower_ppe": { "proper": "lower_ppe_proper", "improper": "lower_ppe_improper", "label": "coverall (lower)", "item": "lower" },
+    "steel_toe": { "proper": "steel_toe_proper", "improper": "steel_toe_improper", "label": "steel-toe shoes", "item": "boots" }
+  },
+  "helpers": ["person"]
+}

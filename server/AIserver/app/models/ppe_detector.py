@@ -1,26 +1,36 @@
 from ultralytics import YOLO
 import cv2
+import json
 import numpy as np
+from pathlib import Path
 from typing import Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
-CLASSES = [
-    "eyeshield_improper",
-    "eyeshield_proper",
-    "head",
-    "legs_improper",
-    "legs_proper",
-    "person",
-    "steel-toe_improper",
-    "steel-toe_proper",
-    "torso_improper",
-    "torso_proper",
-]
+# S4.2: ONE class list, in ppe_taxonomy.json next to this file (CLASSES.md §1). Its order is the
+# model's class-id order; the label tool reads the same file.
+TAXONOMY = json.loads((Path(__file__).with_name("ppe_taxonomy.json")).read_text(encoding="utf-8"))
+CLASSES: list[str] = list(TAXONOMY["classes"])
 
-# Any class with "improper" is a violation
-VIOLATION_CLASSES = {c for c in CLASSES if "improper" in c}
+# The `_improper` class of each category is a violation
+VIOLATION_CLASSES = {c["improper"] for c in TAXONOMY["categories"].values()}
+
+
+class ModelTaxonomyMismatch(RuntimeError):
+    """The model's class names are not ppe_taxonomy.json's `classes` (S4.2)."""
+
+
+def check_model_names(names: dict | list) -> None:
+    """S4.2 startup assertion: the model's `names` (id → name) must equal CLASSES exactly, in order.
+    A model trained on another taxonomy would otherwise put every box under the wrong class."""
+    got = [names[i] for i in sorted(names)] if isinstance(names, dict) else list(names)
+    if got != CLASSES:
+        logger.error("PPE model classes do not match ppe_taxonomy.json")
+        logger.error(f"  model    ({len(got)}): {got}")
+        logger.error(f"  taxonomy ({len(CLASSES)}): {CLASSES}")
+        raise ModelTaxonomyMismatch(f"PPE model classes {got} != taxonomy {CLASSES}")
+    logger.info(f"PPE model classes match ppe_taxonomy.json ({len(CLASSES)}): {CLASSES}")
 
 # SAFEWATCH_DETECTION_RELIABILITY.md Fix 3: the single global confidence
 # threshold (CONFIDENCE_THRESHOLD, passed to __init__) is tuned for benchmark
@@ -36,17 +46,11 @@ VIOLATION_CLASSES = {c for c in CLASSES if "improper" in c}
 # trade-off actually chosen at, not just a single global guess).
 PER_CLASS_CONFIDENCE_THRESHOLDS: dict[str, float] = {}
 
-# The 4 PPE categories the model can judge proper/improper for ("head" has no
-# improper counterpart in this model, so it isn't part of the compliance
-# verdict — see the note in the fix this constant belongs to). A category with
-# neither label detected (occluded, out of frame) can't be judged either way —
+# The 4 PPE categories the model judges proper/improper (eyeshield, upper_ppe, lower_ppe,
+# steel_toe; no helmet, CLASSES.md). Helpers such as "person" are not part of the verdict. A
+# category with neither label detected (occluded, out of frame) can't be judged either way —
 # that's a genuinely different case from "detected and worn correctly."
-REQUIRED_CATEGORIES = {
-    "eyeshield": ("eyeshield_proper", "eyeshield_improper"),
-    "torso":     ("torso_proper", "torso_improper"),
-    "legs":      ("legs_proper", "legs_improper"),
-    "steel-toe": ("steel-toe_proper", "steel-toe_improper"),
-}
+REQUIRED_CATEGORIES = {k: (c["proper"], c["improper"]) for k, c in TAXONOMY["categories"].items()}
 
 
 class PPEDetector:
@@ -60,6 +64,7 @@ class PPEDetector:
         except Exception as e:
             logger.error(f"Failed to load PPE model: {e}")
             raise RuntimeError(f"Could not load model at {model_path}: {e}")
+        check_model_names(self.model.names)   # S4.2: refuse a model on another taxonomy
 
     def detect(self, image_bytes: bytes, confidence: Optional[float] = None) -> dict:
         conf = confidence if confidence is not None else self.confidence
@@ -91,7 +96,7 @@ class PPEDetector:
                 score   = float(box.conf[0].cpu().numpy())
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().tolist()
 
-                label = self.model.names.get(cls_id, CLASSES[cls_id] if cls_id < len(CLASSES) else "unknown")
+                label = CLASSES[cls_id]   # equal to model.names, checked at load (S4.2)
 
                 # Fix 3: per-class threshold, falling back to the global
                 # default for any class without a calibrated value yet.

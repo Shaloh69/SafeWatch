@@ -192,6 +192,14 @@ def find_matching_pending_unknown(embedding: list[float], pending: list[dict]) -
 
 @app.on_event("startup")
 async def startup():
+    # S4.2: load a deployed PPE model now, so a model on another taxonomy stops the service at
+    # startup (ModelTaxonomyMismatch, both class lists logged) instead of mislabelling boxes later.
+    # No model file yet = PPE stays unavailable, as before (lazy load fails on first use).
+    model_path = os.getenv("MODEL_PATH", "./models/ppe.pt")
+    if os.path.exists(model_path):
+        await run_in_threadpool(get_ppe_detector)
+    else:
+        logger.warning(f"No PPE model at {model_path}: PPE detection unavailable until one is deployed")
     if os.getenv("DB_HOST"):
         await run_in_threadpool(refresh_embeddings_cache)
 

@@ -17,12 +17,17 @@ Detail spec: `docs/specs/SAFEWATCH_MODEL_TRAINING.md`. S4.1 can run in parallel 
       frame 2990 drawn and viewed, boxes aligned
 
 ## S4.2 — Taxonomy unification (D-5)
-- [ ] **One** class list, shared or generated, used by `ppe_detector.CLASSES`,
+- [x] **One** class list, shared or generated, used by `ppe_detector.CLASSES`,
       `REQUIRED_CATEGORIES` (eyeshield, upper_ppe, lower_ppe, steel_toe; **no helmet**, per
       CLASSES.md), the label tool's keybinds, and dashboard copy (Figma: Coverall / Eye Shield /
       Steel Toe)
-- [ ] **Startup assertion**: AIserver refuses to start when the model's `names` don't match
+      **Done 2026-11-10:** `server/AIserver/app/models/ppe_taxonomy.json` (9 classes in model-id order + 4
+      categories with label/item); read by `ppe_detector.py` and `label_tool.py`; `scripts/check_taxonomy.mjs`
+      checks both dashboards' `violationLabel`, APIserver `itemOf` and `keybinds.json` (21/21; FAILs on the old keybinds)
+- [x] **Startup assertion**: AIserver refuses to start when the model's `names` don't match
       `CLASSES`, and logs both lists
+      **Done 2026-11-10:** bootstrap model (5 classes) → both lists logged, "Application startup failed", exit 3;
+      run-1 `best.pt` → "classes match (9)", healthy
 
 ## S4.3 — Bootstrap and production training
 - [ ] Ruling: resume the bootstrap run from `last.pt` (stopped at epoch 32/60, mAP50 0.735) or accept
@@ -53,7 +58,7 @@ Detail spec: `docs/specs/SAFEWATCH_MODEL_TRAINING.md`. S4.1 can run in parallel 
       steel_toe_improper mAP50 0.78. Optimistic: one val clip from the training room, not the
       deployment camera
 - [x] Per-class P/R/mAP50 recorded in PROGRESS (S4 table, 2026-11-09)
-- [ ] Download `best.pt` to `server/AIserver/models/ppe.pt` (gitignored): **after S4.2** (taxonomy
+- [x] Download `best.pt` to `server/AIserver/models/ppe.pt` (gitignored, laptop; 2026-11-10): **after S4.2** (taxonomy
       in `ppe_detector.py` must match the 9 trained classes first)
 
 ## S4.5 — Annotating the unannotated videos (Claude-assisted)

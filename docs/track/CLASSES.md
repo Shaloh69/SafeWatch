@@ -57,7 +57,8 @@ is the biggest data need.
 useful only for **pretraining** eyeshield and boots detection on Kaggle. Its `suit` can't
 separate top from bottom.
 
-## 4. Code and tools still on the old names (fixed in S4.2)
+## 4. Code and tools that were on the old names (**fixed in S4.2, 2026-11-10**: one list in
+`server/AIserver/app/models/ppe_taxonomy.json`, checked by `scripts/check_taxonomy.mjs`)
 - `ppe_detector.py` `CLASSES` and `REQUIRED_CATEGORIES`: old 10 classes, compliance uses
   eyeshield/torso/legs/steel-toe
 - `scripts/bootstrap/keybinds.json`: helmet/vest/suit/boots, which is wrong now
