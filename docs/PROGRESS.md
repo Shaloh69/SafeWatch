@@ -5,11 +5,12 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/29 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/29 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 11 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 4 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-5.md`).
+S6 session 5 finished 2026-11-10 (continuation: `docs/track/CONTINUE-S6-SESSION-6.md`). S6.4 done
+(Analytics + Camera health PASS). Next: D-29 (dashboard green/red stack) → S4.2 taxonomy → S3.0 worker.
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
    developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
@@ -20,8 +21,8 @@ S6 session 4 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-
    live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
    `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
-1. Next work: S6.4 **Analytics** and **Camera health** (template-first, real API, dataviz rules: one axis,
-   status colour only with icon + word, hover layer) → S4.2 taxonomy → S3.0 worker (R-10 lead window).
+1. Next work: **D-29** (use the Analytics emphasis form on the dashboard chart) → S4.2 taxonomy → S3.0 worker
+   (R-10 lead window, `processing_jobs`, which makes Camera health's backlog and the Replays estimate real).
 2. **R-25 media (user, 2026-11-09): server-PC disk**, on the least-used disk with the most space = D:
    (`D:\SafeWatchData\media`). Still todo (S2): AIserver `storage.py` → local disk + signed URLs (R-4), drop the
    Supabase + Aiven SSL leftovers in `db.py`/`db.js`/`cleanup_storage.py`.
@@ -43,6 +44,7 @@ stack fails deutan in light mode (ΔE 2.3) → finding D-29.
 | Fixtures span 14 days (synthetic, P1) + `events-api` counts derived from the DB | **done** | `seed-fixtures.js`: 22 past sessions (weekday pattern, seeded PRNG), 114 attendance rows, 7 dismissed Unknowns, 121 events; violations thin out towards today. `events-api` 22/22 with DB-derived counts (141 admin / 128 teacher) |
 | `GET /api/analytics` + live matrix (401/400/403/happy, numbers equal to independent SQL) | **done** | `tests/e2e/analytics-api.mjs` 23/23 live (API on the laptop, :3011, against `safewatch_dev` via the tunnel): totals 141/37/91, per-item eye 17 / boots 14, Machine Shop rate 0.917 = 44/(6×8), previous period, teacher scope 128, foreign class 403, empty instructor zeros. Found by the test: a class seeded "+90 min" wraps past midnight late at night (fixture artefact, check made clock-independent) |
 | S6.4 Analytics page, both apps (screens: populated, filtered, table view, empty, API down; 1440 both themes + teacher 390) | **PASS** | `tests/e2e/analytics-ui.mjs` 16/16 (tiles = SQL: 141, class 47, 7 d 81, teacher 128; hover tooltip; table 14 rows; S-3; 390 no page scroll; empty; API down). Shots read: admin dark/light/hover/table/filtered/API-down, teacher 1440 + 390 both, empty. Fixed after looking: dead space under the walk-bys chart, flat sparklines on empty data, wrapped delta text on phones, legend over the table view |
+| Server-PC dev stack: bundle → `9358998`, both dashboards rebuilt, full `run-all.mjs` | **PASS** (after 2 test fixes) | 9/11 first: `unknown-clip-ui` + `replays-ui` locators assumed one class per subject / a pending Unknown in the default class (14-day fixtures + a seed at 00:30 tied two classes at 00:00). Fixed in the tests (newest session; open a pending Unknown's class from SQL); rerun 21/21 + replays probes, shots read. Stack stopped after; prod services Stopped/Manual, untouched |
 | S6.4 Camera health (admin) | **PASS** | `GET /api/cameras/health` (admin only; MediaMTX path/recordings read with a 2 s budget, reported unreachable instead of fine; backlog `tracked:false` until `processing_jobs`): `camera-health-api.mjs` 15/15 (per-day walk-bys = SQL, silent windows = SQL, teacher 403, real PUT online → attention). UI `camera-health-ui.mjs` 8/8, shots read: 1440 both themes, hover readout, attention, 390, API down. Fixed after looking: banner wording. Found by the test: today's fixture classes wrapped past midnight → seeder clamps them to today |
 
 ## G2 PHASE TABLE — S6 session 4 (2026-11-09, derived from the continuation + the server inventory)
@@ -257,6 +259,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-10 | S6 session 5 (Analytics, Camera health, 14-day fixtures) | No symptoms. Caught: another project on laptop 127.0.0.1:3001 (API moved to :3011), two `waitForResponse` races and a role=alert double count (test bugs), my `\| tail` pipe hid run-all's exit 1 (reported as a runner bug, then corrected). Found by looking: dead chart space, flat sparklines on empty data, wrapped deltas at 390, legend over the table view. Fixture artefact left open: seeding between ~21:00 and ~04:00 gives today's classes odd times (clamped to the day; walk-bys keep yesterday's evening times) |
 | 2026-11-09 | S6 session 4 (server PC: dev + production) | No symptoms. Mistakes caught and fixed: PowerShell array flattening and a `-replace` escape in remote scripts (nothing applied, rerun as .ps1), `Add-Content` glued `HOST=` onto `CLIPS_DIR` (seen in the API log `*:4001`, fixed, writer now ends with a newline), a test race (`networkidle` before the panel mounted). Reported correction: the WinSW switch was announced but never happened (the blocked command carried the copy); NSSM was installed as originally approved. Found by looking, not by builds: D-28, the seed guard gap, MoQ, Tailscale-In exposure |
 | 2026-11-09 | S6 session 3 (R-25, S6.3b link, D-27, S-5, request access, student profile, S1.0) | No symptoms. 4 test-script bugs caught as test bugs (hard-coded ids after reseed, innerText newlines, player buttons matched as list rows, Python escaping in patch scripts → switched to Edit). 4 app bugs found only by looking at screenshots: crops pushing identify actions below the fold, manual mark with empty tiles, profile API-down state claiming "No replays / Waiting for a name" (false all-clear), pre-registered names read as unnamed. My own runner first reported a probe-only suite as PASS; relabelled RAN |
 | 2026-11-09 | S6 session 2 (Kaggle, rulings, S3.0 slice, Replays) | No symptoms. 6 test-script bugs were caught as test bugs (locators, a heredoc escape, wrong Unknown targeted) and re-run; 4 real app bugs were found by looking at screenshots, not by tsc: overlay one frame ahead, crowded phone tags, missing-clip retry never fired (identical signed URL in the same second), false "not processed" when the API is down. All fixed and re-shot |
@@ -357,3 +360,11 @@ MediaMTX v1.21.3 without live view, Quick Tunnel), real admin login, sockets thr
 re-checked from the laptop. **Fixed:** D-28 (enrollment-status 500 → 503), seeds could write into prod,
 prod API reachable from the tailnet, MoQ on. **Not run:** Analytics / Camera health, AIserver on the server,
 any Pi/Supabase write, any push (repo still public).
+
+### 2026-11-10 — S6 session 5: Analytics + Camera health (S6.4 done)
+**Built + verified live (screenshots read, numbers vs independent SQL):** 14-day synthetic fixture history;
+`GET /api/analytics` (23/23) + Analytics page in both apps (16/16); `GET /api/cameras/health` (15/15, incl. a real
+status PUT) + admin Camera health page (8/8); full `run-all.mjs` (11 suites) on the server-PC dev stack. Dataviz
+validator found D-29 (dashboard green/red stack, deutan ΔE 2.3 in light). **Not run:** production, AIserver on the
+server, any Pi/Supabase write, any push (repo still public).
+
