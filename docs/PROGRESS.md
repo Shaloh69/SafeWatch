@@ -5,11 +5,11 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · S3.0 1/6 (recording window) · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 6 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-1.md`): D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
+S3 session 1 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-2.md`): S3.0a recording window done on a real MediaMTX. Before that, S6 session 6: D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
 dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31). Next: S3.0 worker.
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
@@ -21,7 +21,7 @@ dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31
    live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
    `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
-1. Next work: **S3.0 worker** (`best.pt` is at `server/AIserver/models/ppe.pt` on the laptop, gitignored)
+1. Next work: **S3.0b `processing_jobs` + watcher → S3.0c worker** (`best.pt` at `server/AIserver/models/ppe.pt` on the laptop, gitignored). Measure the worker's RAM/CPU per class before asking about AIserver on the server (0.67 GB free there)
    (R-10 lead window, `processing_jobs`, which makes Camera health's backlog and the Replays estimate real).
 2. **R-25 media (user, 2026-11-09): server-PC disk**, on the least-used disk with the most space = D:
    (`D:\SafeWatchData\media`). Still todo (S2): AIserver `storage.py` → local disk + signed URLs (R-4), drop the
@@ -284,6 +284,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-10 | S3 session 1 (R-26 open items, S3.0a) | One test-fixture contradiction caught (R-10 case sharing a day with a back-to-back class; test fixed, not code). One script bug: backslashes eaten through SSH in a remote file listing (re-listed with forward slashes; the recording itself was fine). Auto mode denied downloading MediaMTX; stopped and asked instead of working around it. Context long by the end: stopped at the S3.0a boundary rather than start the worker |
 | 2026-11-10 | S6 session 6 (D-29, D-30) | Slips caught: (1) G2: implementation edits made before the dated phase table; table added right after, reported. (2) `(tsc; echo) && git commit` let a non-compiling change through as `8a0b313` (the server build failed, nothing ran on it); fixed in `780e0ee`, the chain now tests both exit codes. (3) test bugs: table name `attendance` → `attendance_logs`, an alpha-blind colour compare that passed the old green (seen and fixed before trusting it), expected numbers that missed Unknown sightings. Found by looking, not by builds: D-30 (the "light" BEFORE shot was dark), 97 px phone scroll from my own sr-only table |
 | 2026-11-10 | S6 session 5 (Analytics, Camera health, 14-day fixtures) | No symptoms. Caught: another project on laptop 127.0.0.1:3001 (API moved to :3011), two `waitForResponse` races and a role=alert double count (test bugs), my `\| tail` pipe hid run-all's exit 1 (reported as a runner bug, then corrected). Found by looking: dead chart space, flat sparklines on empty data, wrapped deltas at 390, legend over the table view. Fixture artefact left open: seeding between ~21:00 and ~04:00 gives today's classes odd times (clamped to the day; walk-bys keep yesterday's evening times) |
 | 2026-11-09 | S6 session 4 (server PC: dev + production) | No symptoms. Mistakes caught and fixed: PowerShell array flattening and a `-replace` escape in remote scripts (nothing applied, rerun as .ps1), `Add-Content` glued `HOST=` onto `CLIPS_DIR` (seen in the API log `*:4001`, fixed, writer now ends with a newline), a test race (`networkidle` before the panel mounted). Reported correction: the WinSW switch was announced but never happened (the blocked command carried the copy); NSSM was installed as originally approved. Found by looking, not by builds: D-28, the seed guard gap, MoQ, Tailscale-In exposure |
@@ -354,3 +355,12 @@ scroll from my own sr-only table. **S4.2:** one taxonomy file, AIserver startup 
 model), label tool on model ids (D-31), `check_taxonomy.mjs`; run-1 `best.pt` copied to the laptop's `models/ppe.pt`.
 Server dev stack started for D-29 only and stopped after; production never touched. **Not run:** S3.0 worker (next
 phase), any push (repo public), production, any Pi/Supabase write.
+
+### 2026-11-10 — S3 session 1: open items under R-26, S3.0a recording window
+User: R-26 "on all that's open, do what you recommend and just inform me" (P2/G11 actions excluded); later chose the
+server's MediaMTX on dev ports for S3.0a and allowed the laptop download and Docker for future tests. **Done:** leftover
+laptop dev servers stopped, lockfile + training guide committed (scanned), page-error capture in all UI suites (all pass on
+the server), S3.0a (`classWindows.js`: R-10 lead, R-11 clipping, APP_TZ; scheduler retries failed MediaMTX calls;
+first APIserver unit tests 6/6; segments only inside the window on a real MediaMTX). Answered "how's the AI": PPE run-1
+mAP50 0.903 (same-room val, boots weakest), face recognition unmeasured on real labels, CPU speed and server RAM are the
+risks. **Not run:** production, any push, Pi, AIserver on the server.
