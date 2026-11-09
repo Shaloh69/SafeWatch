@@ -7,22 +7,22 @@
  * TWIN COMPONENT: identical in both apps; `variant` picks admin or teacher content.
  * All data: live APIserver via useDashboardData (teachers only receive their own schedules).
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, ArrowRight, CameraOff, CheckCircle2, Clock3, HelpCircle, PlayCircle, RefreshCw, ShieldCheck, Users, Video,
+  AlertTriangle, ArrowRight, CameraOff, CheckCircle2, Clock3, HelpCircle, PlayCircle, RefreshCw, ShieldCheck, ShieldX, Users, Video,
 } from 'lucide-react';
 import useDashboardData from '@/lib/useDashboardData';
 import {
   type SchedStatus, type Schedule, WEEKDAYS, clock, dbWall, localDate, scheduleStatuses, sessionDay, shiftOf, timeAgo, timeRange, toMin, violationLabel,
 } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import { Column, INK, TipBox, tok } from '@/components/chartMarks';
 
 type Variant = 'admin' | 'teacher';
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
-const tok = (v: string, a = 1) => `rgb(var(${v}) / ${a})`;
 
 const STATUS: Record<SchedStatus, { label: string; chip: string; bar: string }> = {
   active: { label: 'In session', chip: 'bg-compliant/15 text-compliant', bar: 'bg-compliant/80' },
@@ -48,9 +48,15 @@ function CardHead({ title, sub, right }: { title: string; sub?: string; right?: 
 export default function DashboardView({ variant, userName }: { variant: Variant; userName: string }) {
   const { data, state, error, reload } = useDashboardData();
   const [shift, setShift] = useState<'All' | 'Morning' | 'Afternoon'>('All');
-  const now = new Date();
+  // D-30: the clock exists only after mount. `next build` prerenders this page, so a render-time
+  // `new Date()` put the BUILD time in the HTML → React #418 → the root re-rendered on the client and
+  // dropped `data-theme` (light-theme users got the dashboard dark). Ticks so statuses don't freeze.
+  const [clientNow, setClientNow] = useState<Date | null>(null);
+  useEffect(() => { setClientNow(new Date()); const t = setInterval(() => setClientNow(new Date()), 30_000); return () => clearInterval(t); }, []);
+  const now = clientNow ?? new Date(0);
   const today = localDate(now);
-  const loading = state === 'loading';
+  const minute = clientNow ? Math.floor(clientNow.getTime() / 60_000) : 0;
+  const loading = state === 'loading' || !clientNow;
   const failed = state === 'error'; // never show zeros or "all clear" when the data did not load
   const reviewHref = variant === 'teacher' ? '/unknowns' : '/attendance';
 
@@ -77,7 +83,9 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
     const h0 = Math.min(...span, 7), h1 = Math.max(...span, 17);
     const chart = Array.from({ length: h1 - h0 + 1 }, (_, i) => {
       const h = h0 + i; const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0 };
-      return { hour: `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`, ...r };
+      const hh = (x: number) => `${x % 12 || 12}:00 ${x % 24 < 12 ? 'AM' : 'PM'}`;
+      // emphasis form (D-29): only "lacking PPE" gets a status colour; full PPE + not checked share one neutral ink
+      return { hour: `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`, range: `${hh(h)} – ${hh(h + 1)}`, ...r, other: r.compliant + r.unknown, total: r.compliant + r.unknown + r.violation };
     });
 
     const items: Item[] = [
@@ -101,10 +109,10 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
 
     return { todays, statuses, present, compliant, checked: checked.length, violations: violations.length, online, running, chart, items, perClass, unknownsToday: unkToday.length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, today]);
+  }, [data, today, minute]);
 
   const rate = d.checked ? Math.round((d.compliant / d.checked) * 100) : null;
-  const hello = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  const hello = !clientNow ? 'Hello' : now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
   const shown = d.todays.filter((s) => shift === 'All' || shiftOf(s.start_time) === shift);
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const tl0 = Math.min(7 * 60, ...d.todays.map((s) => toMin(s.start_time))), tl1 = Math.max(18 * 60, ...d.todays.map((s) => toMin(s.end_time)));
@@ -125,7 +133,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-accent">{WEEKDAYS[now.getDay()]} · {clock(now)}</p>
+          <p className="text-sm font-medium text-accent">{clientNow ? `${WEEKDAYS[now.getDay()]} · ${clock(now)}` : ' '}</p>
           <h1 className="mt-1 text-[30px] sm:text-[34px] font-extrabold leading-tight tracking-tight">{hello}, {userName.split(' ')[0]}</h1>
           <p className="mt-1 text-[15px] text-foreground-muted">
             {loading ? 'Loading today…' : failed ? 'Today’s classes could not be loaded' : `${d.todays.length} ${variant === 'teacher' ? 'of your classes' : 'classes'} today · ${d.running} in session now`}
@@ -166,27 +174,43 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
       {/* Chart + needs attention */}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Card>
-          <CardHead title="Walk-bys today" sub="Every camera sighting by hour, by PPE result"
-            right={<div className="flex gap-3 text-xs text-foreground-muted">
-              {[['Full PPE', '--status-compliant-rgb'], ['Lacking PPE', '--status-violation-rgb'], ['Unknown', '--status-pending-rgb']].map(([l, v]) => (
-                <span key={l} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: tok(v) }} />{l}</span>))}
+          {/* Emphasis form (D-29, same as Analytics): lacking PPE = violation red + icon, the rest one neutral ink */}
+          <CardHead title="Walk-bys today" sub="Every camera sighting by hour; lacking PPE stacked on top"
+            right={<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-muted" data-testid="walkbys-legend">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: tok('--status-violation-rgb') }} /><ShieldX className="h-3.5 w-3.5 text-violation" aria-hidden />Lacking PPE</span>
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: tok(INK) }} />Full PPE or not checked</span>
             </div>} />
           <div className="h-[260px] px-2 pb-3 pt-4">
             {loading ? <Skeleton className="mx-3 h-full" /> : failed ? (
               <p className="flex h-full items-center justify-center text-sm text-foreground-muted">Chart unavailable until the server answers.</p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={d.chart} margin={{ left: -18, right: 12, top: 6 }} barCategoryGap="22%">
-                  <CartesianGrid vertical={false} stroke={tok('--border-rgb')} />
-                  <XAxis dataKey="hour" tickLine={false} axisLine={false} tick={{ fill: tok('--text-muted-rgb'), fontSize: 12 }} />
-                  <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: tok('--text-muted-rgb'), fontSize: 12 }} />
-                  <Tooltip cursor={{ fill: tok('--bg-surface-raised-rgb', 0.6) }}
-                    contentStyle={{ background: tok('--bg-surface-raised-rgb'), border: `1px solid ${tok('--border-rgb')}`, borderRadius: 10, color: tok('--text-primary-rgb') }} />
-                  <Bar stackId="1" dataKey="compliant" name="Full PPE" fill={tok('--status-compliant-rgb', 0.85)} />
-                  <Bar stackId="1" dataKey="violation" name="Lacking PPE" fill={tok('--status-violation-rgb', 0.9)} />
-                  <Bar stackId="1" dataKey="unknown" name="Unknown" fill={tok('--status-pending-rgb', 0.9)} radius={[5, 5, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={d.chart} margin={{ left: -18, right: 12, top: 6 }} barCategoryGap="22%">
+                    <CartesianGrid vertical={false} stroke={tok('--border-rgb')} />
+                    <XAxis dataKey="hour" tickLine={false} axisLine={{ stroke: tok('--border-rgb') }} tick={{ fill: tok('--text-muted-rgb'), fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: tok('--text-muted-rgb'), fontSize: 12 }} />
+                    <Tooltip cursor={{ fill: tok('--bg-surface-raised-rgb', 0.6) }} wrapperStyle={{ outline: 'none' }}
+                      content={({ active, payload }) => {
+                        const r = active && payload?.[0]?.payload as (typeof d.chart)[number] | undefined;
+                        if (!r) return null;
+                        return <TipBox title={r.range} rows={[
+                          ['walk-bys', r.total], ['lacking PPE', r.violation, tok('--status-violation-rgb')],
+                          ['full PPE', r.compliant, tok(INK)], ['not checked', r.unknown, tok(INK)],
+                        ]} />;
+                      }} />
+                    <Bar stackId="w" dataKey="other" name="Full PPE or not checked" fill={tok(INK)} maxBarSize={28} isAnimationActive={false}
+                      shape={(s: unknown) => <Column {...(s as object)} top={(s as { payload: { violation: number } }).payload.violation === 0} />} />
+                    <Bar stackId="w" dataKey="violation" name="Lacking PPE" fill={tok('--status-violation-rgb')} maxBarSize={28} isAnimationActive={false}
+                      shape={(s: object) => <Column {...s} top />} />
+                  </BarChart>
+                </ResponsiveContainer>
+                <table className="sr-only">
+                  <caption>Walk-bys today by hour</caption>
+                  <thead><tr><th>Hour</th><th>Walk-bys</th><th>Lacking PPE</th><th>Full PPE</th><th>Not checked</th></tr></thead>
+                  <tbody>{d.chart.filter((r) => r.total).map((r) => <tr key={r.hour}><td>{r.range}</td><td>{r.total}</td><td>{r.violation}</td><td>{r.compliant}</td><td>{r.unknown}</td></tr>)}</tbody>
+                </table>
+              </>
             )}
           </div>
         </Card>
@@ -227,7 +251,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
 
       {/* Timeline + table */}
       <Card>
-        <CardHead title={`Today's classes · ${WEEKDAYS[now.getDay()]}`} sub="Detection runs inside each class window"
+        <CardHead title={`Today's classes${clientNow ? ` · ${WEEKDAYS[now.getDay()]}` : ''}`} sub="Detection runs inside each class window"
           right={<div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-sm" role="tablist" aria-label="Shift">
             {(['All', 'Morning', 'Afternoon'] as const).map((s) => (
               <button key={s} role="tab" aria-selected={shift === s} onClick={() => setShift(s)}
@@ -243,7 +267,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
             ))}
           </div>
           <div className="relative space-y-1.5 rounded-xl bg-canvas p-2">
-            {nowMin >= tl0 && nowMin <= tl1 && (
+            {clientNow && nowMin >= tl0 && nowMin <= tl1 && (
               <span className="absolute inset-y-0 z-10 w-0.5 bg-accent" style={{ left: pct(nowMin) }} aria-label="Now">
                 <span className="absolute -top-1 -left-[3px] h-2 w-2 rounded-full bg-accent" />
               </span>

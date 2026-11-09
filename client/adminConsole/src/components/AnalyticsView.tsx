@@ -19,14 +19,13 @@ import {
 import useAnalytics, { type Analytics, type ClassStat, type DayItems, type DayStat } from '@/lib/useAnalytics';
 import { clock } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import { Column, INK, TipBox, tok } from '@/components/chartMarks';
 
 type Role = 'admin' | 'teacher';
 const RANGES = [7, 14, 30] as const;
 const ITEMS: { k: keyof Omit<DayItems, 'date'>; label: string }[] = [
   { k: 'eye', label: 'Eye shield' }, { k: 'upper', label: 'Coverall (upper)' }, { k: 'lower', label: 'Coverall (lower)' }, { k: 'boots', label: 'Steel-toe shoes' },
 ];
-const tok = (v: string, a = 1) => `rgb(var(${v}) / ${a})`;
-const INK = '--text-muted-rgb';           // de-emphasis ink (validated against violation red)
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -91,29 +90,6 @@ function Sparkline({ values }: { values: (number | null)[] }) {
       <polyline points={pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke={tok(INK, 0.9)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x(last.i)} cy={y(last.v)} r={4} fill={tok('--text-primary-rgb')} stroke={tok('--bg-surface-rgb')} strokeWidth={2} />
     </svg>
-  );
-}
-
-/** Column segment: 4px rounded data-end only when it is the top of its stack; square at the baseline. */
-function Column(props: { x?: number; y?: number; width?: number; height?: number; fill?: string; top?: boolean }) {
-  const { x = 0, y = 0, width = 0, height = 0, fill, top } = props;
-  if (height <= 0) return null;
-  const r = top ? Math.min(4, width / 2, height) : 0;
-  const d = `M${x},${y + height} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + width - r},${y} Q${x + width},${y} ${x + width},${y + r} L${x + width},${y + height} Z`;
-  return <path d={d} fill={fill} stroke={tok('--bg-surface-rgb')} strokeWidth={2} />;
-}
-
-function TipBox({ title, rows }: { title: string; rows: [string, string | number, string?][] }) {
-  return (
-    <div className="min-w-[180px] rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs shadow-lg">
-      <p className="mb-1.5 font-medium text-foreground-muted">{title}</p>
-      {rows.map(([label, value, key]) => (
-        <p key={label} className="flex items-center gap-2 py-0.5">
-          {key ? <span className="h-0.5 w-3 rounded-full" style={{ background: key }} /> : <span className="w-3" />}
-          <b className="tabular-nums text-foreground">{value}</b><span className="text-foreground-muted">{label}</span>
-        </p>
-      ))}
-    </div>
   );
 }
 
