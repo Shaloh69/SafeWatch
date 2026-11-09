@@ -22,7 +22,17 @@ S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-
    cloudflared 2025.8.1 (an old tunnel credential JSON from 2026-04-19, no config.yml, no service),
    Tailscale, sshd, Cloudflare WARP running. **NOT present: MySQL (no service, binary or :3306), Docker,
    pm2, ffmpeg, no SafeWatch folder.** So R-25's "production MySQL on the server PC" does not exist yet:
-   there is no production database to migrate; it has to be installed first (decision pending).
+   there is no production database to migrate; it has to be installed first.
+   **DONE 2026-11-09 (user: start empty, native MySQL, two DBs/two users, production builds):** MySQL 8.4.8
+   (binaries were already installed) initialised at `D:\SafeWatchData\mysql\data`, service `MySQL84`
+   Running/Automatic, `127.0.0.1:3306` only (unreachable over Tailscale, checked), UTC, utf8mb4. DBs
+   `safewatch` (user `sw_prod`) + `safewatch_dev` (user `sw_dev`); `sw_dev` → `safewatch` = ERROR 1044 (checked).
+   Passwords generated on the server, only in `D:\SafeWatchData\secrets\mysql.env` (Admins+SYSTEM ACL).
+   Both DBs are EMPTY (no schema yet). Undo: `Stop-Service MySQL84; sc.exe delete MySQL84`, remove
+   `D:\SafeWatchData\mysql`. Next: code via git bundle → `C:\SafeWatch` (or D:), schema + fixtures into
+   `safewatch_dev`, schema into `safewatch` (yes per step), APIserver + `next build/start` there.
+   Remote shell gotchas: the SSH shell is PowerShell 5.1 (`;` not `&`); multi-line scripts must be copied
+   as `.ps1` and run with `-File` (stdin mode breaks here-strings).
 1. **Ask the user (P2):** apply the 4 dev-only migrations (r22, r20, s30 events, s64 access_requests)
    to the **production MySQL on the server PC** (R-25: no Aiven). Each needs its own yes; schema dump first.
 2. **R-25 follow-up:** AIserver still uploads crops to Supabase (`storage.py`) and `db.py`/`db.js` carry

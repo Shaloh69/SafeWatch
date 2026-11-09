@@ -4,7 +4,9 @@ Read: CLAUDE.md · docs/PROGRESS.md (status line, NEXT CONCRETE STEP, S6 tables,
 docs/track/TRACK-RULES.md §2b, §2c, §3 · DESIGN.md · docs/track/phases/S6-design-and-pages.md.
 Open with the status line.
 
-## 0a. Server PC (decided 2026-11-09; do this first)
+## 0a. Server PC (decided 2026-11-09; do this first). STATE: SSH works as `unkno`; MySQL 8.4 service
+## `MySQL84` is up (127.0.0.1 only) with EMPTY DBs `safewatch` (sw_prod) + `safewatch_dev` (sw_dev);
+## secrets in D:\SafeWatchData\secrets\mysql.env. No Docker/pm2/ffmpeg. See PROGRESS NEXT STEP item 0.
 - `desktop-vf3d79q`, Tailscale 100.73.32.85, Windows 10 22H2, OpenSSH on 22. The user wants the dev servers
   to run THERE, not on the laptop, and both a dev stack and production set up.
 - Test: `ssh -o BatchMode=yes <admin-user>@100.73.32.85 hostname`. If refused, the user still has to add the
