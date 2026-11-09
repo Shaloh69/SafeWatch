@@ -1,0 +1,47 @@
+# SafeWatch production MediaMTX on the server PC (Windows, native binary, pinned v1.21.3).
+# R-14: NO live feed. Only RTSP ingest from the Pi relay (raspi-camera-agent/relay.sh) and the
+# control API that APIserver's recordingScheduler uses to record class windows only (R-6, R-10).
+# S-2: publish only from Tailscale addresses, read/playback/API only from this machine.
+# R-5: raw recordings kept 7 days.
+
+logLevel: info
+logDestinations: [stdout]
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ['100.64.0.0/10']
+    permissions:
+      - action: publish
+  - user: any
+    pass:
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: publish
+      - action: read
+      - action: playback
+      - action: api
+
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: false
+pprof: false
+playback: false
+
+rtsp: true
+rtspAddress: :8554
+rtspTransports: [tcp]
+rtspEncryption: "no"
+
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+
+pathDefaults:
+  recordPath: D:/SafeWatchData/media/recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordDeleteAfter: 7d
+
+paths: {}
