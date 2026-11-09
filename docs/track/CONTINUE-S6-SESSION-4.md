@@ -8,7 +8,7 @@ Open with the status line.
 - `desktop-vf3d79q`, Tailscale 100.73.32.85, Windows 10 22H2, OpenSSH on 22. The user wants the dev servers
   to run THERE, not on the laptop, and both a dev stack and production set up.
 - Test: `ssh -o BatchMode=yes <admin-user>@100.73.32.85 hostname`. If refused, the user still has to add the
-  laptop key to `C:\ProgramData\sshadministrators_authorized_keys` (admin account) and tell you the username.
+  laptop key to `C:\ProgramData\ssh\administrators_authorized_keys` (admin account) and tell you the username.
 - Read-only inventory first (OS, disk, Node, Git, Docker, MySQL service, existing SafeWatch folder, pm2,
   cloudflared, what listens on which port). Report, then plan.
 - Code: `git bundle create safewatch.bundle --all` → `scp` → `git clone` there. No push (repo public).
