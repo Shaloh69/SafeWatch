@@ -5,16 +5,18 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 6 new PASS (request access, student profile) · S1.0 e2e suite 7 · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 3 started 2026-11-09. **R-25 (user): there is no Aiven.** Production MySQL and everything else
-run on the server PC. The Aiven-credential wait is closed; applying r22/r20/s30 to the server-PC MySQL
-is a P2 action that needs its own yes. Stale session-1 processes (31348, 30688) were stopped with the
-user's yes → API :3001, dashboards :3100/:3102. Repo is still public (anonymous ls-remote OK) → no push.
-Work order: S6.3b Unknowns → clip link · S6.4 Request access, Student profile, Analytics, Camera health ·
-S1 suite · S4.2 → S3.0 worker.
+S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-4.md`).
+1. **Ask the user (P2):** apply the 4 dev-only migrations (r22, r20, s30 events, s64 access_requests)
+   to the **production MySQL on the server PC** (R-25: no Aiven). Each needs its own yes; schema dump first.
+2. **R-25 follow-up:** AIserver still uploads crops to Supabase (`storage.py`) and `db.py`/`db.js` carry
+   Aiven SSL. Confirm with the user that media moves to local disk (served like the event clips, R-4).
+3. Next work: S6.4 **Analytics** and **Camera health** (template-first, real API, dataviz rules: one axis,
+   status colour only with icon + word, hover layer) → S4.2 taxonomy → S3.0 worker (R-10 lead window).
+4. S1.1–S1.3 (pytest, disposable-DB route matrix, socket auth) still open; `tests/e2e/run-all.mjs` is S1.0.
 
 ## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
 | Item | State | Evidence |
@@ -208,6 +210,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-09 | S6 session 3 (R-25, S6.3b link, D-27, S-5, request access, student profile, S1.0) | No symptoms. 4 test-script bugs caught as test bugs (hard-coded ids after reseed, innerText newlines, player buttons matched as list rows, Python escaping in patch scripts → switched to Edit). 4 app bugs found only by looking at screenshots: crops pushing identify actions below the fold, manual mark with empty tiles, profile API-down state claiming "No replays / Waiting for a name" (false all-clear), pre-registered names read as unnamed. My own runner first reported a probe-only suite as PASS; relabelled RAN |
 | 2026-11-09 | S6 session 2 (Kaggle, rulings, S3.0 slice, Replays) | No symptoms. 6 test-script bugs were caught as test bugs (locators, a heredoc escape, wrong Unknown targeted) and re-run; 4 real app bugs were found by looking at screenshots, not by tsc: overlay one frame ahead, crowded phone tags, missing-clip retry never fired (identical signed URL in the same second), false "not processed" when the API is down. All fixed and re-shot |
 | 2026-11-09 | S6 session 1 (long autonomous run, ~30 commits) | No symptoms seen. Every PASS rests on a viewed screenshot + live-API flow with SQL checks; 3 test-script mistakes were caught as test bugs (not app bugs) and re-run. State saved continuously in PROGRESS + CONTINUE file |
 | 2026-10-19 | Track setup (analysis + docs only, no product code changed) | No symptoms. Every finding was checked against code read this session. D-2 and S-2 are marked SUSPECTED rather than asserted |
@@ -320,3 +323,13 @@ fixture clips (no people), `ReplayPlayer` canvas overlay, Replays PASS in both a
 live relabel after naming. Security hygiene: `.env.*`, `certs/`, `*.pem` now gitignored. Scripts
 promoted to `tests/e2e/`. **Not run:** any Aiven/Supabase/Pi write, any push, the offline worker.
 Flag: `memory.md` (CLAUDE.md reading list item 4) does not exist at the repo root.
+
+### 2026-11-09 — S6 session 3: R-25, Unknown clips, S-5, Request access, Student profile, S1.0
+User answers: **R-25: there is no Aiven**, "everything is hosted in the server pc with the database"
+(CLAUDE.md, hook and memory updated); stop stale session processes (yes, twice); repo stays public, no push.
+**Built + verified live (screenshots read, DB checked):** S6.3b Unknown/Database sheets play the walk-by
+clip with deep links both ways; D-27 (Unknown PPE hidden) fixed; **S-5 fixed** (failed-login throttle,
+seen failing first); Request access (public Teacher Portal page → admin approves in Alerts → account from
+the requester's own password; no enumeration, honeypot, 5/h per IP); Student profile page (both apps);
+S1.0 `tests/e2e/run-all.mjs` (7 suites, reseed per suite). New migration `s64_access_requests` (dev only).
+**Not run:** any server-PC MySQL / Supabase / Pi write, any push, the offline worker, Analytics/Camera health.

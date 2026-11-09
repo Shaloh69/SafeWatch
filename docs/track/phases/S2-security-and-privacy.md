@@ -34,7 +34,10 @@ failing.
 - [ ] G8: an anonymous request for a clip URL, and for `media.<domain>/camera_1/index.m3u8`, both fail
 
 ## S2.5 — S-5, S-6, S-8
-- [ ] Rate limiting on login routes (`express-rate-limit`, per-IP plus per-account backoff)
+- [x] Rate limiting on login routes (`express-rate-limit`, per-IP plus per-account backoff)
+      (2026-11-09, `8eed96f`: in-house `middleware/rateLimit.js` instead of the package, failed
+      attempts only, 10 per IP+email / 30 per IP per 15 min; `tests/e2e/auth-ratelimit.mjs` seen
+      failing then 9/9; box ticked late, in the session wrap-up commit)
 - [ ] Crops delivered by signed, expiring URLs (per R-4); buckets set to private
 - [ ] CORS limited to the two dashboard origins; timing-safe key compare; plan separate per-Pi keys
       (at least documented)
