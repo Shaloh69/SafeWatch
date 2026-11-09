@@ -16,6 +16,14 @@ harness. It doesn't fix defects, but the S2/S3 regression tests are written here
 - [ ] D-3 and D-4 regression tests written now and **seen failing**: "a seated track is logged
       within N seconds", "a tracklet holds at most K frames"
 
+## S1.0 — End-to-end suite on the live dev stack (added 2026-11-09, S6 session 3)
+- [x] `tests/e2e/run-all.mjs` (`npm test` / `npm run test:own-api` in `tests/e2e`): refuses any DB but
+      the local dev one, checks the stack, reseeds before every suite and on teardown, runs 7 suites
+      (events API, access-requests API, S-5 throttle, Unknown clip, student profile, request access,
+      replays probes), exits non-zero on any failure, labels probe-only suites "RAN" rather than PASS.
+      First full run 2026-11-09 with `--own-api`: 6 asserting suites PASS, replays-ui RAN. This is
+      NOT S1.2: no disposable DB, no `supertest` route-level matrix for every route yet.
+
 ## S1.2 — APIserver integration tests (disposable Docker MySQL)
 - [ ] Test runner (`node:test` + `supertest`, or Jest) with an `npm test` script
 - [ ] A fixture DB built from `schema.sql` plus a seed (2 teachers, 2 schedules, students), created

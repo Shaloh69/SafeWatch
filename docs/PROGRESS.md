@@ -24,7 +24,7 @@ S1 suite · S4.2 → S3.0 worker.
 | S6.4 Student profile page | **PASS** | `/students/[id]` both apps; `/api/events?student_id=` (S-3: teacher gets none for a student seen only in another teacher's class, live); `tests/e2e/student-profile-ui.mjs` 13/13; shots read (admin 1440 ×2, teacher 1440 ×2 + 390 ×2, empty, scoped, 404, API down). Found by looking: API-down showed "No replays yet / Waiting for a name" (false all-clear) and pre-registered names read "Waiting for a name"; both fixed |
 | S6.4 Analytics page | todo | — |
 | S6.4 Camera health page | todo | — |
-| S1 checked-in e2e suite with setup/teardown | todo | — |
+| S1 checked-in e2e suite with setup/teardown | **done** (S1.0 only) | `tests/e2e/run-all.mjs --own-api`: 7 suites, reseed per suite, own API restart for the limiter; first full run: 6 PASS + replays-ui RAN (probe-only). S1.1 pytest / S1.2 disposable-DB route matrix / S1.3 sockets still todo |
 
 ## G2 PHASE TABLE — S6 (2026-11-09, derived from the phase file and the repo)
 Stack for screenshots: dev MySQL `safewatch-dev-mysql` :33062 + `seed-fixtures.js`; APIserver :3001;

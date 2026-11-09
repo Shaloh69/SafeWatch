@@ -1,4 +1,4 @@
-# tests/e2e: seed of the S1 harness (not a harness yet)
+# tests/e2e: end-to-end suite (S1.0)
 
 Throwaway session scripts promoted so they stop getting lost with the session scratchpad.
 They run against the **live local stack with fixture data only** (P1), never mocked JSON (§2c).
@@ -16,4 +16,9 @@ They run against the **live local stack with fixture data only** (P1), never moc
 Setup: `cd tests/e2e && npm ci` (pinned playwright 1.56.1), Chrome installed (Playwright's Chromium has no H.264).
 Stack: `docker start safewatch-dev-mysql`; reseed; APIserver; dashboards (see docs/track/CONTINUE-*.md for ports).
 Synthetic clips: `server/AIserver/.venv-test/Scripts/python.exe server/AIserver/scripts/make_fixture_clips.py`.
-S1 turns these into a real suite (runner, fixtures setup/teardown, CI-able exit codes).
+**Run everything:** `cd tests/e2e && npm ci && npm run test:own-api` (stop your own APIserver first; the
+runner starts it, restarts it before suites that use up the per-IP limiter, and stops it). With your own
+API already running: `npm test`. Options: `--only a,b`, `--no-ui`. It refuses any DB but 127.0.0.1:33062,
+reseeds before every suite and on teardown, and exits non-zero on any failure. `replays-ui` is
+probe-only (no assertions): the runner reports it as RAN, and its screenshots must be read.
+Still to come (S1.1–S1.3): pytest for AIserver, a disposable-DB route matrix, socket auth tests.
