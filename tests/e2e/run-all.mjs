@@ -38,6 +38,8 @@ const only = (args[args.indexOf('--only') + 1] && args.includes('--only')) ? arg
 const SUITES = [
   ['events-api', 'events-api.mjs', [], false, false],
   ['access-requests-api', 'access-requests-api.mjs', [], false, false],
+  ['analytics-api', 'analytics-api.mjs', [], false, false],
+  ['analytics-ui', 'analytics-ui.mjs', ['@out'], true, false],
   ['auth-ratelimit', 'auth-ratelimit.mjs', ['@out'], true, false],
   ['unknown-clip-ui', 'unknown-clip-ui.mjs', ['@out'], true, false],
   ['student-profile-ui', 'student-profile-ui.mjs', ['@out'], true, false],

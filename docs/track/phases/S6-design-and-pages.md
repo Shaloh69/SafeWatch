@@ -48,4 +48,5 @@ change what screens show (sockets, pagination, roster, violations).
 - [x] Request access (R-19 amended): public Teacher Portal page → admin approval in Alerts; account
       created on approve from the password the requester chose (2026-11-09, PASS; API 24/24, UI 18/18)
 - [x] Student profile page, both apps (2026-11-09, PASS; 13/13 live, shots read)
-- [ ] Analytics · Camera health (Activity feed = Alerts, Settings PASS 2026-11-09 session 1)
+- [ ] Analytics · Camera health (Activity feed = Alerts, Settings PASS 2026-11-09 session 1; **Analytics PASS
+      2026-11-09 session 5**: `/api/analytics` 23/23, UI 16/16, both apps; Camera health todo)

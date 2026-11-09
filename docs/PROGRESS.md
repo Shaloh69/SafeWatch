@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/28 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 6 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/29 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 7 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -28,6 +28,22 @@ S6 session 4 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-
 3. Production follow-ups (each its own yes): AIserver on the server (needs RAM), a named tunnel on an owned
    domain (stable URL), the Pi relay pointed at `100.73.32.85:8554`, R-3 (repo still public 2026-11-09).
 4. S1.1–S1.3 (pytest, disposable-DB route matrix, socket auth) still open; `tests/e2e/run-all.mjs` is S1.0.
+
+## G2 PHASE TABLE — S6 session 5 (2026-11-09, derived from the continuation and the repo)
+Stack: server-PC dev only (`dev-stack.ps1 start api[,admin|,teacher]`, stopped after); production untouched.
+Design (Claude): Analytics = Tremor/Plausible-style analytics layout (one filter row → KPI stat tiles with delta vs
+the previous period → chart cards with a Chart/Table toggle → per-class table). Data: `GET /api/analytics?from&to&at&class`
+(S-3: teacher sees own classes, foreign class → 403). Walk-bys = `events` inside a class; attendance rate = present
+per held session ÷ students seen in that class in the range (no rosters yet, R-1: said on the page). Colour: emphasis
+form (lacking PPE = violation red, other walk-bys = neutral ink), validator CVD ΔE 14.5 dark / 10.7 light; violations by
+item = small multiples in one ink (no categorical palette needed). Found while validating: the dashboard's green/red
+stack fails deutan in light mode (ΔE 2.3) → finding D-29.
+| Item | State | Evidence |
+|---|---|---|
+| Fixtures span 14 days (synthetic, P1) + `events-api` counts derived from the DB | **done** | `seed-fixtures.js`: 22 past sessions (weekday pattern, seeded PRNG), 114 attendance rows, 7 dismissed Unknowns, 121 events; violations thin out towards today. `events-api` 22/22 with DB-derived counts (141 admin / 128 teacher) |
+| `GET /api/analytics` + live matrix (401/400/403/happy, numbers equal to independent SQL) | **done** | `tests/e2e/analytics-api.mjs` 23/23 live (API on the laptop, :3011, against `safewatch_dev` via the tunnel): totals 141/37/91, per-item eye 17 / boots 14, Machine Shop rate 0.917 = 44/(6×8), previous period, teacher scope 128, foreign class 403, empty instructor zeros. Found by the test: a class seeded "+90 min" wraps past midnight late at night (fixture artefact, check made clock-independent) |
+| S6.4 Analytics page, both apps (screens: populated, filtered, table view, empty, API down; 1440 both themes + teacher 390) | **PASS** | `tests/e2e/analytics-ui.mjs` 16/16 (tiles = SQL: 141, class 47, 7 d 81, teacher 128; hover tooltip; table 14 rows; S-3; 390 no page scroll; empty; API down). Shots read: admin dark/light/hover/table/filtered/API-down, teacher 1440 + 390 both, empty. Fixed after looking: dead space under the walk-bys chart, flat sparklines on empty data, wrapped delta text on phones, legend over the table view |
+| S6.4 Camera health (admin) | todo | — |
 
 ## G2 PHASE TABLE — S6 session 4 (2026-11-09, derived from the continuation + the server inventory)
 User yes (2026-11-09, this session): dev-stack steps 1–3 on the server PC; media → the least-used disk
@@ -155,6 +171,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
 | D-27 | Database/Unknowns showed "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | **FIXED 2026-11-09** | UI: clip "Unknown · full PPE", row "not checked" | yes (`unknown-clip-ui.mjs` D-27 checks 2 FAIL before) | `/api/unknowns` returns the worst walk-by PPE + violations (S-3 scoped); row chips + sheet PPE check | eye-shield-missing event → row "Eye shield: missing", sheet "Missing" (live, 21/21) |
+| D-29 | Dashboard "Walk-bys today" stacks status green on status red: the dataviz validator gives deutan ΔE **2.3** in light theme (dark 20.7), so colour-blind viewers can't tell full PPE from lacking PPE (legend has no icons either) | CONFIRMED 2026-11-09 (validator) | validator output | – | – | – |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 | D-28 | `GET /api/students/:id/enrollment-status` answered **500** whenever AIserver was unreachable (axios network error fell through to the error handler) | **FIXED 2026-11-09** | yes: server-PC stack (no AIserver), API log AggregateError, `student-profile-ui` FAIL | yes (500 in the console) | 503 `{"error":"Face recognition service offline"}` when the request got no response | live 503 from 100.73.32.85; panel shows "service is offline"; suite accepts that one 503 only while the banner shows (13/13) |
 
@@ -172,6 +189,7 @@ clip, so optimistic; not deployment-camera evidence.
 | admin | **alerts (new)** | n/a | ✓ | ✓ | inbox (GitHub/Linear notifications pattern, §2c): filter rail, pinned approvals with inline approve/reject (R-20), day groups; approve applied + reject verified in DB | **PASS 2026-11-09** | 3 |
 | teacher | **alerts (new)** | n/a | ✓ | ✓ | same twin; own classes + "My requests" status | **PASS 2026-11-09** | 3 |
 | admin | **settings (new)** | n/a | ✓ | ✓ | shadcn settings layout (§2c): subject catalogue + add (409 dup shown), departments, appearance | **PASS 2026-11-09** | 1 |
+| admin + teacher | **analytics (new)** | n/a | ✓ | ✓ | Tremor analytics + Plausible overview (§2c): one filter row (7/14/30 days, class), KPI tiles with delta vs prior period + sparkline, walk-bys/day in the emphasis form (lacking PPE red vs neutral, validated CVD), attendance by class as ranked bars (click = filter), lacking PPE by item as small multiples, per-class table; Chart/Table toggles; states loading/populated/filtered/empty/API down (no false all-clear) | **PASS 2026-11-09** | 3 |
 | admin + teacher | **student profile (new)** | n/a | ✓ | ✓ | TailAdmin/shadcn profile pattern (§2c): identity card, KPI strip, PPE-by-item meters (one neutral ink, dataviz rules), attendance by class → Database sheet, walk-by replays player; states loading/populated/empty/scoped/404/API down (no false all-clear) | **PASS 2026-11-09** | 3 |
 | teacher | **request access (new, public)** | n/a | ✓ | ✓ | Untitled UI sign-up split + steps panel on the shared `AuthFrame` (§2c); live departments, password checklist, honeypot; states idle/400/offline/429/success; admin decides in Alerts ("Approve account"), bell counts approvals | **PASS 2026-11-09** | 2 |
 | teacher | **settings (new)** | n/a | ✓ | ✓ | propose subject → R-20 request + "My proposals"; theme persists across reload (S6.1) | **PASS 2026-11-09** | 1 |

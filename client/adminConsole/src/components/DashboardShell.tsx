@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
-import { Bell, Settings, Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
+import { BarChart3, Bell, Settings, Cctv, Database, GraduationCap, LayoutDashboard, PlayCircle, UserRound, Users } from 'lucide-react';
 import api from '@/lib/api';
 import CommandPalette from './CommandPalette';
 import ShellFrame, { type NavItem } from './ShellFrame';
@@ -15,6 +15,7 @@ const NAV: NavItem[] = [
   { label: 'Replays',     href: '/replays', icon: PlayCircle,      group: 'Monitor' },
   { label: 'Database',    href: '/attendance',   icon: Database,        group: 'Monitor' },
   { label: 'Alerts',      href: '/alerts',       icon: Bell,            group: 'Monitor' },
+  { label: 'Analytics',   href: '/analytics',    icon: BarChart3,       group: 'Monitor' },
   { label: 'Schedules',   href: '/schedules',    icon: GraduationCap,   group: 'Manage' },
   { label: 'Instructors', href: '/teachers',     icon: Users,           group: 'Manage' },
   { label: 'Students',    href: '/students',     icon: UserRound,       group: 'Manage' },

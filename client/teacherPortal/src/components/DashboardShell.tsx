@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
-import { Bell, Settings, Database, GraduationCap, HelpCircle, LayoutDashboard, PlayCircle, UserRound } from 'lucide-react';
+import { BarChart3, Bell, Settings, Database, GraduationCap, HelpCircle, LayoutDashboard, PlayCircle, UserRound } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import ShellFrame, { type NavItem } from './ShellFrame';
 import useRealtimeAlerts from './useRealtimeAlerts';
@@ -34,6 +34,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     { label: 'Replays',   href: '/replays', icon: PlayCircle,      group: 'Monitor' },
     { label: 'Database',  href: '/attendance',   icon: Database,        group: 'Monitor' },
     { label: 'Alerts',    href: '/alerts',       icon: Bell,            group: 'Monitor' },
+    { label: 'Analytics', href: '/analytics',    icon: BarChart3,       group: 'Monitor' },
     { label: 'Schedules', href: '/schedule',     icon: GraduationCap,   group: 'My classes' },
     { label: 'Students',  href: '/students',     icon: UserRound,       group: 'My classes' },
     { label: 'Settings',  href: '/settings',     icon: Settings,        group: 'My classes' },
