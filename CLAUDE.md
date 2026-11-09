@@ -2,11 +2,15 @@
 
 Camera-based **attendance + PPE compliance** monitoring for a shop/workshop classroom. Raspberry Pi
 capture agents sample RTSP cameras and POST frames to **AIserver** (FastAPI: YOLO PPE detection +
-InsightFace recognition with SORT tracklets). AIserver writes to MySQL (Aiven) and Supabase Storage,
-then pushes events through **APIserver** (Express + Socket.IO) to two Next.js 15 dashboards: the
+InsightFace recognition with SORT tracklets). AIserver writes to MySQL and stores media, then pushes events through **APIserver** (Express + Socket.IO) to two Next.js 15 dashboards: the
 **Admin Console** (`client/adminConsole`, :3000) and the **Teacher Portal**
 (`client/teacherPortal`, :3002). **MediaMTX** (`media-server/`) handles live view and recording. It
 is meant to be self-hosted on one PC behind a Cloudflare Tunnel, with Tailscale for admin access.
+
+**No Aiven (R-25, user, 2026-11-09):** "everything is hosted in the server PC with the database".
+Production MySQL runs on the server PC. The code still carries Aiven SSL/CA settings (`APIserver/src/db.js`,
+`AIserver/app/db.py`) and Supabase Storage (`AIserver/app/storage.py`, `cleanup_storage.py`). Those are
+leftovers from the old hosted setup, and moving them to local disk is tracked work, not current reality.
 
 The people being watched are **students, many of them minors**, and the system stores their
 **face embeddings**. That fact sets most of the hard rules below.
@@ -78,8 +82,8 @@ everything fills context, which is the failure this file exists to prevent.
   that contain a real person. Use seeded fixture students (`server/APIserver/scripts/seed-dev-data.js`)
   for every screenshot. Dataset images stay gitignored.
 - **Production-data gate (P2). Never write to a live system without an explicit yes in this
-  session.** That covers the Aiven database (including the pending index migration), Supabase
-  Storage deletes (`cleanup_storage.py` without `--dry-run`), the Pi services, and the host PC's pm2
+  session.** That covers the production MySQL on the server PC (including the pending
+  migrations), any remaining Supabase Storage deletes (`cleanup_storage.py` without `--dry-run`), the Pi services, and the host PC's pm2
   and tunnel. Say what will change and how to undo it, then wait. Approval given earlier in a
   session does not carry over to a later action.
 - **Thresholds move only on measured evidence.** `SIMILARITY_THRESHOLD=0.4`,

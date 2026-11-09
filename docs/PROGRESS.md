@@ -9,15 +9,22 @@
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 2 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-3.md`).
-1. **Waiting on the user:** Aiven credentials. The user said YES to migrating Aiven (r22 + r20), but no Aiven
-   credentials exist on this machine. They go in `server/APIserver/.env.aiven` + `server/APIserver/certs/ca.pem`
-   (both gitignored since `85c498c`). The S3.0 `events` migration is a third file and needs its own yes.
-2. Stale APIserver from session 1 still holds :3001 (PID 31348; auto mode refused to stop it). This
-   session ran API :3011 + dashboards :3110/:3112 with `NEXT_PUBLIC_API_URL=http://localhost:3011`.
-   Next.js HMR drops that override after an edit → restart the dashboards after every frontend edit.
-3. Next work: S6.3b leftovers (Unknowns page → clip link), S6.4 Analytics / Camera health / Student
-   profile / Request-access sign-up (R-19 amended), S1 harness from `tests/e2e/`, then S4.2 → S3.0 worker.
+S6 session 3 started 2026-11-09. **R-25 (user): there is no Aiven.** Production MySQL and everything else
+run on the server PC. The Aiven-credential wait is closed; applying r22/r20/s30 to the server-PC MySQL
+is a P2 action that needs its own yes. Stale session-1 processes (31348, 30688) were stopped with the
+user's yes → API :3001, dashboards :3100/:3102. Repo is still public (anonymous ls-remote OK) → no push.
+Work order: S6.3b Unknowns → clip link · S6.4 Request access, Student profile, Analytics, Camera health ·
+S1 suite · S4.2 → S3.0 worker.
+
+## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
+| Item | State | Evidence |
+|---|---|---|
+| S6.3b Unknowns → replay clip link (both apps) | todo | — |
+| S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | todo | — |
+| S6.4 Student profile page | todo | — |
+| S6.4 Analytics page | todo | — |
+| S6.4 Camera health page | todo | — |
+| S1 checked-in e2e suite with setup/teardown | todo | — |
 
 ## G2 PHASE TABLE — S6 (2026-11-09, derived from the phase file and the repo)
 Stack for screenshots: dev MySQL `safewatch-dev-mysql` :33062 + `seed-fixtures.js`; APIserver :3001;
@@ -188,6 +195,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | **DECIDED 2026-11-09:** add departments, subjects + EDP code, shift (derived from start), INSTRUCTOR outcome. Dev DB only; Aiven needs its own yes (P2). **Backend done 2026-11-09**: `migrations/2026-11-09_r22_departments_subjects.sql` applied to dev DB only; `/api/subjects` (+`/departments`), schedules join subject/EDP/department; verified 401/403/400/409/201 live. **Aiven NOT migrated (needs yes)** |
 | R-23 | Where to put the Drive videos | — | **Resolved 2026-11-09:** user approved deleting the raw SH17 download (`scripts/bootstrap/sources/sh17`, 27 GB, can be re-downloaded from Kaggle); D: now 28 GB free. Videos can go to `D:\SafeWatchData\videos` |
 | R-24 | S6 design before S2/S3 | — | **DECIDED by the user 2026-11-09** (keep pages redoable) |
+| R-25 | Where production data lives | — | **DECIDED by the user 2026-11-09:** "no aiven, everything is hosted in the server pc with the database". Code still has Aiven SSL + Supabase Storage leftovers (`db.js`, `db.py`, `storage.py`) → migrate media to local disk (todo, S2) |
 | – | Commit the untracked `package-lock.json` files | yes (reproducible installs) | – |
 | – | Push 15 local commits (G11) | yes, after R-3 | – |
 
