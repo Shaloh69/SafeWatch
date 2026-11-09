@@ -20,6 +20,17 @@ docs/track/TRACK-RULES.md · docs/track/phases/S3-pipeline-correctness.md (S3.0 
 - Everything stopped: no API, no MediaMTX, no worker. Production Stopped + Manual. The laptop SSH tunnel on :33063
   predates the session.
 
+## Real-footage test (started 2026-11-10, user: "use the videos on the Google Drive")
+- Drive folder link: ONLY in the 2026-11-09 session transcript (never put it in the repo: public, S-9). 11 DJI videos.
+  Download: `curl -L "https://drive.usercontent.google.com/download?id=<ID>&export=download&confirm=t"` into
+  `D:\SafeWatchData\videos` (outside the repo); a 2 KB file = Drive "Quota exceeded" (0077 hit it). IDs in the transcript.
+- 0083 was TRAINING data (take-2): never test on it. 0084 tested: `scripts/eval_video.py` (no DB, outputs to
+  `D:\SafeWatchData\eval\<stem>`). Result: uniforms correctly flagged improper; nobody wears PPE in 0084, so proper
+  recognition is untested; faces small + backlit; people outside the door become walk-bys.
+- Next: a video WITH students in coveralls / eye shields (ask the user which), then Claude-assisted per-person labels on
+  sampled frames + user spot-check → first measured PPE precision/recall per item; entrance region (D-18) to drop
+  people outside the door.
+
 ## 1. Then, in order
 1. If the user picked cost levers: measure each on the laptop with `bench_worker.py` / a worker run (PROCESS_FPS 5,
    OpenVINO export of the same `ppe.pt` (needs `openvino`), YOLO on every 2nd frame with tracking in between, yolo26s).
