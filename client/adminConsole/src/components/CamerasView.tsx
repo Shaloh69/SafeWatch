@@ -7,13 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Cctv, MapPin, Plus, RefreshCw, Trash2, Video, X } from 'lucide-react';
+import { AlertTriangle, Cctv, Footprints, MapPin, Plus, RefreshCw, Trash2, Video, X } from 'lucide-react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import { type Attendance, type Camera, type Schedule, dbWall, localDate, sessionDay, timeAgo, timeRange } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import EntranceRegionEditor, { type Region } from '@/components/EntranceRegionEditor';
 
-type Cam = Camera & { stream_url?: string | null; updated_at: string };
+type Cam = Camera & { stream_url?: string | null; updated_at: string; entrance_region?: Region | null };
 const STATUS = { online: ['Online', 'bg-compliant', 'text-compliant'], offline: ['Offline', 'bg-idle', 'text-foreground-muted'], error: ['Error', 'bg-violation', 'text-violation'] } as const;
 
 export default function CamerasView() {
@@ -25,6 +26,7 @@ export default function CamerasView() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [confirmDel, setConfirmDel] = useState<number | null>(null);
+  const [regionFor, setRegionFor] = useState<Cam | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -101,6 +103,12 @@ export default function CamerasView() {
                   <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Detections today</dt><dd className="mt-0.5 font-semibold tabular-nums">{i.today}</dd></div>
                   <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Last sighting</dt><dd className="mt-0.5 truncate font-semibold">{i.last ? timeAgo(dbWall(i.last.detected_at)) : 'never'}</dd></div>
                 </dl>
+                <div className="mt-2 flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-sm">
+                  <Footprints className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate"><span className="text-xs text-foreground-muted">Entrance region </span>
+                    <span className="font-semibold" data-testid={`region-state-${c.id}`}>{c.entrance_region ? `${c.entrance_region.length} corners` : 'Whole frame'}</span></span>
+                  <button onClick={() => setRegionFor(c)} className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-accent hover:bg-surface-raised">{c.entrance_region ? 'Edit' : 'Draw'}</button>
+                </div>
                 {i.classes.length > 0 && <p className="mt-3 truncate text-xs text-foreground-muted">Today: {i.classes.map((s) => `${s.subject_code ?? 'class'} ${timeRange(s.start_time, s.end_time)}`).join(' · ')}</p>}
                 <div className="mt-4 flex items-center gap-2">
                   <div className="inline-flex flex-1 rounded-lg border border-border bg-canvas p-0.5" role="group" aria-label={`Status of ${c.name}`}>
@@ -120,6 +128,7 @@ export default function CamerasView() {
         })}
         {!loading && state !== 'error' && cams.length === 0 && <p className="col-span-full rounded-2xl border border-border bg-surface px-5 py-12 text-center text-sm text-foreground-muted">No cameras yet. Add the workshop entrance camera first.</p>}
       </div>
+      {regionFor && <EntranceRegionEditor cam={regionFor} onClose={() => setRegionFor(null)} onSaved={() => { setRegionFor(null); load(); }} />}
       {adding && <AddCamera onClose={() => setAdding(false)} onAdded={() => { setAdding(false); load(); }} />}
     </div>
   );
