@@ -58,12 +58,14 @@ def _pipe(args: list[str], frame_bytes: int) -> Iterator[bytes]:
             raise RuntimeError(f"ffmpeg: {err[-500:]}")
 
 
-def motion_scores(path: str, info: dict) -> list[float]:
-    """Changed-pixel share per MOTION_FPS sample (sample i is at i / MOTION_FPS seconds)."""
+def motion_scores(path: str, info: dict, t0: float = 0.0, dur: float | None = None) -> list[float]:
+    """Changed-pixel share per MOTION_FPS sample (sample i is at t0 + i / MOTION_FPS seconds). The worker scores
+    whole segments (defaults); eval_video passes a range so a long video isn't decoded end to end."""
     w = MOTION_WIDTH
     h = max(2, int(round(info["height"] * w / info["width"] / 2)) * 2)
     scores, prev = [], None
-    for buf in _pipe(["-i", path, "-an", "-vf", f"fps={MOTION_FPS},scale={w}:{h},format=gray",
+    rng = (["-ss", f"{t0:.3f}"] if t0 else []) + (["-t", f"{dur:.3f}"] if dur else [])
+    for buf in _pipe([*rng, "-i", path, "-an", "-vf", f"fps={MOTION_FPS},scale={w}:{h},format=gray",
                       "-f", "rawvideo", "-"], w * h):
         g = cv2.GaussianBlur(np.frombuffer(buf, np.uint8).reshape(h, w), (5, 5), 0)
         scores.append(0.0 if prev is None else float((cv2.absdiff(g, prev) > MOTION_PIXEL_DELTA).mean()))
