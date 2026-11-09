@@ -9,6 +9,13 @@
 //             request-access-ui within the hour needs a manual API restart.
 // UI suites write screenshots to design/screenshots/e2e/<suite>/ (gitignored). A green run is NOT
 // a screen PASS: the screenshots still have to be read (TRACK-RULES §3).
+//
+// Server-PC dev stack (2026-11-09): the stack runs on desktop-vf3d79q, the DB is reached through an
+// SSH tunnel as sw_dev (which cannot see the production `safewatch` DB):
+//   ssh -N -L 33063:127.0.0.1:3306 unkno@100.73.32.85     (keep open)
+//   node --env-file=.env.server run-all.mjs                 (.env.server is gitignored; see CONTINUE)
+// .env.server sets API/ADMIN/TEACHER to http://100.73.32.85:<port>, DB_* for the tunnel, and
+// API_RESTART_CMD (run in a shell) to restart the remote API before suites that need a fresh limiter.
 import { spawn, spawnSync } from 'child_process';
 import path from 'path';
 import { createRequire } from 'module';
@@ -62,9 +69,18 @@ async function stopApi() {
 }
 
 // ---- setup ----
-if (process.env.DB_HOST !== '127.0.0.1' || process.env.DB_PORT !== '33062') {
-  console.error('Refusing to run: server/APIserver/.env is not the local dev DB (127.0.0.1:33062). P2.');
+const localDocker = process.env.DB_HOST === '127.0.0.1' && process.env.DB_PORT === '33062';
+const serverDevTunnel = process.env.DB_HOST === '127.0.0.1' && process.env.DB_NAME === 'safewatch_dev' && process.env.DB_USER === 'sw_dev';
+if (!localDocker && !serverDevTunnel) {
+  console.error('Refusing to run: DB is neither the local dev DB (127.0.0.1:33062) nor the server-PC safewatch_dev tunnel (sw_dev). P2.');
   process.exit(2);
+}
+const remoteRestart = process.env.API_RESTART_CMD || '';
+if (ownApi && remoteRestart) { console.error('--own-api starts a LOCAL API; with API_RESTART_CMD the API is remote. Drop --own-api.'); process.exit(2); }
+async function restartRemoteApi() {
+  const r = spawnSync(remoteRestart, { shell: true, encoding: 'utf8', timeout: 120_000 });
+  if (r.status !== 0) throw new Error('API_RESTART_CMD failed:\n' + (r.stderr || r.stdout));
+  if (!(await waitUp(`${API}/health`, 60000))) throw new Error('remote APIserver did not come back on ' + API);
 }
 if (ownApi) {
   if (await up(`${API}/health`)) { console.error(`--own-api: something already answers on ${API}. Stop it first.`); process.exit(2); }
@@ -83,12 +99,18 @@ try {
     if (noUi && ui && name !== 'auth-ratelimit') { summary.push([name, 'SKIP (--no-ui)']); continue; }
     reseed();
     if (fresh && ownApi) { await stopApi(); await startApi(); }
+    if (fresh && remoteRestart) await restartRemoteApi();
     const out = path.join(root, 'design/screenshots/e2e', name);
     const argv = extra.map((a) => (a === '@out' ? out : a));
     const env = { ...process.env, API, ADMIN, TEACHER, ...(noUi ? { NO_UI: '1' } : {}) };
     console.log(`\n=== ${name} ===`);
     const t = Date.now();
-    const r = spawnSync(process.execPath, [path.join(here, file), ...argv], { cwd: root, env, encoding: 'utf8', timeout: 15 * 60_000 });
+    // access-requests-api fakes client IPs with 127.x source addresses, so it must run on the API's
+    // own machine: with E2E_REMOTE_RUN (a shell template, {file} = suite file) it runs there over SSH.
+    const onApiHost = name === 'access-requests-api' && process.env.E2E_REMOTE_RUN;
+    const r = onApiHost
+      ? spawnSync(process.env.E2E_REMOTE_RUN.replace('{file}', file), { shell: true, encoding: 'utf8', timeout: 15 * 60_000 })
+      : spawnSync(process.execPath, [path.join(here, file), ...argv], { cwd: root, env, encoding: 'utf8', timeout: 15 * 60_000 });
     const lines = (r.stdout || '').split('\n');
     process.stdout.write((probesOnly ? lines.slice(0, 12) : lines.filter((l) => /^(PASS|FAIL|ALL PASS|\d+ FAILED)/.test(l) || /FAIL/.test(l))).join('\n') + '\n');
     if (r.status !== 0 && r.stderr) process.stdout.write(r.stderr.split('\n').slice(0, 8).join('\n') + '\n');

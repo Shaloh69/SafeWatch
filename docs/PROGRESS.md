@@ -41,6 +41,18 @@ S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-
    status colour only with icon + word, hover layer) → S4.2 taxonomy → S3.0 worker (R-10 lead window).
 4. S1.1–S1.3 (pytest, disposable-DB route matrix, socket auth) still open; `tests/e2e/run-all.mjs` is S1.0.
 
+## G2 PHASE TABLE — S6 session 4 (2026-11-09, derived from the continuation + the server inventory)
+User yes (2026-11-09, this session): dev-stack steps 1–3 on the server PC; media → the least-used disk
+with the most space (checked: D: = Seagate HDD, 328 GB free, not the OS disk; C: = NVMe, OS + games,
+319 GB) → `D:\SafeWatchData\media`; production (step 4) asked only after the dev stack passes.
+| Item | State | Evidence |
+|---|---|---|
+| 0a.1 bundle → clone `D:\SafeWatch` + `.env` from `mysql.env` (sw_dev) | **done** | clone at HEAD; `.env` keys only printed; JWT/internal keys generated there; dashboards `NEXT_PUBLIC_API_URL=http://100.73.32.85:3001` |
+| 0a.2 npm ci + schema/fixtures into `safewatch_dev` + synthetic clips (`CLIPS_DIR` on D:) | **done** | npm 11 refused the admin lockfile (missing optional platform entries) → regenerated, additions only. **`schema.sql` already contains all 4 migrations** (14 tables; the migration files are only for upgrading existing DBs, so a fresh DB needs schema.sql alone). Seeds OK; the 10 synthetic clip files copied to `D:\SafeWatchData\media\dev\clips\fixtures` |
+| 0a.3 build + run API :3001 / admin :3100 / teacher :3102, firewall Tailscale-only, e2e from the laptop | **PASS** | `next build` 68 s / 72 s; `D:\SafeWatchData\run\dev-stack.ps1 start\|stop\|status\|restart-api` (WMI-launched, survives SSH logout; logs `D:\SafeWatchData\logs\dev`); rule "SafeWatch dev (Tailscale only)" 3001/3100/3102 from 100.64.0.0/10, no node.exe app rules exist; tunnel `-L 33063` as sw_dev → `@@hostname` DESKTOP-VF3D79Q / `safewatch_dev`, `safewatch.*` denied. `run-all.mjs` server mode: **7/7** (6 PASS + replays RAN); shots read (admin profile, teacher replays 390 light, admin alerts). Found D-28 |
+| S6.4 Analytics | todo | — |
+| S6.4 Camera health | todo | — |
+
 ## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
 | Item | State | Evidence |
 |---|---|---|
@@ -152,6 +164,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
 | D-27 | Database/Unknowns showed "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | **FIXED 2026-11-09** | UI: clip "Unknown · full PPE", row "not checked" | yes (`unknown-clip-ui.mjs` D-27 checks 2 FAIL before) | `/api/unknowns` returns the worst walk-by PPE + violations (S-3 scoped); row chips + sheet PPE check | eye-shield-missing event → row "Eye shield: missing", sheet "Missing" (live, 21/21) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
+| D-28 | `GET /api/students/:id/enrollment-status` answered **500** whenever AIserver was unreachable (axios network error fell through to the error handler) | **FIXED 2026-11-09** | yes: server-PC stack (no AIserver), API log AggregateError, `student-profile-ui` FAIL | yes (500 in the console) | 503 `{"error":"Face recognition service offline"}` when the request got no response | live 503 from 100.73.32.85; panel shows "service is offline"; suite accepts that one 503 only while the banner shows (13/13) |
 
 ## REGISTER 3 — Screens (15. Confirm in S0.5)
 | App | Screen | BEFORE | AFTER dark | AFTER light | Note | Status | Passes |

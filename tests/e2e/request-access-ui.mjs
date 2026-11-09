@@ -183,9 +183,13 @@ try {
   }
 
   // 7) real 429: use up this machine's browser-IP budget with plain API calls, then submit in the UI
-  for (const host of ['127.0.0.1', '[::1]']) {
+  // A loopback API sees the browser as 127.0.0.1 or ::1; a remote API (server-PC stack) sees this
+  // machine's own address, so burn the budget on the API host itself.
+  const apiUrl = new URL(API);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(apiUrl.hostname);
+  for (const host of loopback ? [`127.0.0.1:${apiUrl.port}`, `[::1]:${apiUrl.port}`] : [apiUrl.host]) {
     for (let i = 0; i < 6; i++) {
-      await fetch(`http://${host}:${new URL(API).port}/api/access-requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Budget Burn', email: `burn-${i}-${run}${DOMAIN}`, password: 'burnburn1' }) }).catch(() => {});
+      await fetch(`http://${host}/api/access-requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Budget Burn', email: `burn-${i}-${run}${DOMAIN}`, password: 'burnburn1' }) }).catch(() => {});
     }
   }
   {
