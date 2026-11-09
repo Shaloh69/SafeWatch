@@ -62,7 +62,8 @@ if (mode === 'shots') {
         await page.getByRole('button', { name: 'Lacking PPE', exact: true }).click(); await page.waitForTimeout(300);
         console.log('  empty filter text:', await page.locator('section ul li').first().innerText());
         await page.screenshot({ path: `${out}/replays-admin-1440-dark-emptyfilter.png` });
-        await page.getByRole('button', { name: /^MET 211/ }).click(); await page.waitForTimeout(800);
+        // fixtures hold 14 days of sessions: the list is newest first, so take the newest MET 211
+        await page.getByRole('button', { name: /^MET 211/ }).first().click(); await page.waitForTimeout(800);
         await page.getByRole('button', { name: 'Lacking PPE', exact: true }).click();
         await page.locator('section ul li button').first().click();
         await waitVideo(page); await page.waitForTimeout(400);

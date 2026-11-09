@@ -115,7 +115,12 @@ try {
 
   // 2b) Teacher: Replays (Unknown filter) → Identify → own Unknowns page with that sheet open
   {
-    const { page, ctx } = await open('teacher', 'dark', '/replays');
+    // open the class + walk-by of a PENDING Unknown in this teacher's classes (a dismissed Unknown
+    // rightly has no Identify link, and with 14 days of fixtures the default class may hold only those)
+    const [[pu]] = await db.query(`SELECT e.id, e.schedule_id FROM events e JOIN unknown_detections ud ON ud.id = e.unknown_detection_id
+      JOIN schedules sc ON sc.id = e.schedule_id JOIN teachers t ON t.id = sc.teacher_id
+      WHERE ud.status = 'pending' AND t.email = 'teacher@safewatch.local' ORDER BY e.started_at DESC LIMIT 1`);
+    const { page, ctx } = await open('teacher', 'dark', `/replays?schedule=${pu.schedule_id}&event=${pu.id}`);
     await page.getByRole('button', { name: 'Unknown', exact: true }).click();
     await page.locator('ul button').filter({ hasText: 'Unknown student' }).first().click();
     await waitVideo(page);
