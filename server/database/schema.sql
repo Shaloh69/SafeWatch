@@ -323,3 +323,25 @@ CREATE TABLE IF NOT EXISTS events (
     CONSTRAINT fk_event_unknown    FOREIGN KEY (unknown_detection_id) REFERENCES unknown_detections(id) ON DELETE SET NULL,
     CONSTRAINT fk_event_attendance FOREIGN KEY (attendance_log_id)    REFERENCES attendance_logs(id)    ON DELETE SET NULL
 );
+
+-- ------------------------------------------------------------
+-- access_requests (S6.4 Request access, R-19 amended): see migrations/2026-11-09_s64_access_requests.sql
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS access_requests (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name           VARCHAR(150) NOT NULL,
+    email          VARCHAR(255) NOT NULL,
+    department_id  INT UNSIGNED DEFAULT NULL,
+    password_hash  VARCHAR(255) DEFAULT NULL,           -- bcrypt; NULL once reviewed
+    status         ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    teacher_id     INT UNSIGNED DEFAULT NULL,           -- the account created on approve
+    reviewed_by    INT UNSIGNED DEFAULT NULL,           -- admin_users.id
+    review_note    VARCHAR(500) DEFAULT NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at    DATETIME     DEFAULT NULL,
+    FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+    FOREIGN KEY (teacher_id)    REFERENCES teachers(id)    ON DELETE SET NULL,
+    FOREIGN KEY (reviewed_by)   REFERENCES admin_users(id) ON DELETE SET NULL,
+    INDEX idx_status (status),
+    INDEX idx_email (email)
+);

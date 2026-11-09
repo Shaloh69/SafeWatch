@@ -20,7 +20,7 @@ S1 suite · S4.2 → S3.0 worker.
 | Item | State | Evidence |
 |---|---|---|
 | S6.3b Unknowns → replay clip link (both apps) | **PASS** | `event_ids` live (admin 3 unknowns, teacher 2; schedule-less Unknown in another teacher's class → `[]`); `tests/e2e/unknown-clip-ui.mjs` 19/19; shots read: admin 1440 ×2, teacher 1440 ×2 + 390 ×2, deep link, 2 walk-bys, manual (no clip), API down |
-| S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | todo | — |
+| S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | **part** (API done) | `access_requests` (dev DB; `SHOW CREATE TABLE` = migration); `/api/access-requests` matrix 24/24 live with DB checks. Design (Claude, 2026-11-09): requester picks the password (bcrypt at once, cleared on review), same 202 for every case (no enumeration), honeypot, 5/h per IP, 100 pending cap. UI todo |
 | S6.4 Student profile page | todo | — |
 | S6.4 Analytics page | todo | — |
 | S6.4 Camera health page | todo | — |

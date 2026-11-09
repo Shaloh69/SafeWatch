@@ -49,6 +49,7 @@ app.use('/api/alerts',     alertsRoutes);
 app.use('/api/subjects',   require('./routes/subjects'));
 app.use('/api/requests',   require('./routes/requests'));
 app.use('/api/events',     require('./routes/events'));
+app.use('/api/access-requests', require('./routes/accessRequests')); // S6.4: public POST, rate-limited
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
 
