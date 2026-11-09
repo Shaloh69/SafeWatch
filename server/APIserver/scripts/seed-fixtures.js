@@ -113,6 +113,10 @@ async function main() {
   const now = new Date();
   const at = (minOffset) => new Date(now.getTime() + minOffset * 60000);
   const ts = (minOffset) => stamp(at(minOffset));
+  // Today's classes are offsets from now; seeded late at night, "+90 min" would wrap to 01:xx TODAY
+  // (a class that already ended). Clamp to today's edges so upcoming stays upcoming, past stays past.
+  const clampToday = (d, isEnd) => (d.toDateString() === now.toDateString() ? hhmm(d)
+    : d > now ? (isEnd ? '23:59:59' : '23:59:00') : (isEnd ? '00:01:00' : '00:00:00'));
   const sched = [
     ['[FX] Machine Shop Practice 1', teacherIds[0], at(-210), at(-120), subjIds[0]],
     ['[FX] Welding Fundamentals', teacherIds[0], at(-40), at(50), subjIds[1]],
@@ -124,7 +128,7 @@ async function main() {
     const res = await query(
       `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [tid, subj, name, stamp(now).slice(0, 10), hhmm(s), hhmm(e), JSON.stringify([camIds[0]])]
+      [tid, subj, name, stamp(now).slice(0, 10), clampToday(s, false), clampToday(e, true), JSON.stringify([camIds[0]])]
     );
     schedIds.push(res.insertId);
   }
@@ -266,6 +270,17 @@ async function main() {
         await writeEvent(`fx:hu${u.insertId}`, at, { unk: u.insertId, ppe, viol, sIdx: 11 });
       }
     }
+  }
+
+  // --- S6.4 Camera health: one past class recorded on the offline CAM 2 that produced no walk-bys
+  //     (a "silent" class window: the camera was down, so nobody was seen). ---
+  {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3);
+    await query(
+      `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids)
+       VALUES (?, ?, ?, ?, '15:30:00', '17:00:00', ?)`,
+      [teacherIds[0], subjIds[1], sched[1][0], stamp(day).slice(0, 10), JSON.stringify([camIds[1]])]);
+    hSched++;
   }
 
   // --- alerts (legacy unsupervised table, still read by GET /api/alerts) ---

@@ -65,4 +65,25 @@ async function setRecording(cameraId, enabled) {
   }
 }
 
-module.exports = { addPath, removePath, setRecording, pathName };
+// Camera health (S6.4): is the recorder reachable, is the Pi publishing this path, and when did
+// the newest recording segment start. Read-only, 2 s budget; never throws.
+async function pathHealth(cameraId) {
+  const name = pathName(cameraId);
+  const cfg = { ...authConfig(), timeout: 2000 };
+  try {
+    const { data: p } = await axios.get(`${BASE_URL}/v3/paths/get/${name}`, cfg).catch((e) => {
+      if (e.response?.status === 404) return { data: null }; // path not registered / nobody publishing
+      throw e;
+    });
+    let lastSegment = null;
+    try {
+      const { data: r } = await axios.get(`${BASE_URL}/v3/recordings/get/${name}`, cfg);
+      lastSegment = (r.segments || []).map((s) => s.start).sort().pop() || null;
+    } catch { /* no recordings yet */ }
+    return { reachable: true, publishing: !!p?.ready, last_segment_at: lastSegment };
+  } catch {
+    return { reachable: false, publishing: null, last_segment_at: null };
+  }
+}
+
+module.exports = { addPath, removePath, setRecording, pathName, pathHealth };
