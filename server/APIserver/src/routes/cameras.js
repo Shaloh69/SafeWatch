@@ -4,6 +4,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const mediamtx = require('../services/mediamtx');
+const backlog = require('../services/backlog');
 
 // S-11: stream_url usually embeds RTSP credentials (rtsp://user:pass@host). Teachers never get it;
 // admins get it with the password masked. The full URL stays server-side (relay / MediaMTX config).
@@ -91,7 +92,7 @@ router.get(
         range: { from, to, days: span },
         cameras: out,
         recorder_reachable: recorder.some((r) => r.reachable),
-        backlog: { tracked: false, reason: 'The offline processing worker (S3.0) and its job queue are not built yet.' },
+        backlog: await backlog.overall(),
       });
     } catch (e) { next(e); }
   }

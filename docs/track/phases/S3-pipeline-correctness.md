@@ -39,6 +39,8 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       and naming an Unknown relabels its clip (R-15) with the row checked in MySQL)
 - [ ] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
       and admin
+      (2026-11-10 PART: API done and verified live, `services/backlog.js` in `/api/cameras/health` +
+      `/api/events/summary`; the admin Camera health tile and the Replays estimate badge are not built yet)
 - [x] Regression test with a fixture video (actors or synthetic, **no real students**): known
       walker → 1 event + 1 attendance row; Unknown walker → 1 Unknown with preview; re-run → no
       duplicates

@@ -20,6 +20,7 @@ const { param, query: queryValidator } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const backlog = require('../services/backlog');
 
 const CLIPS_DIR = path.resolve(process.env.CLIPS_DIR || path.join(__dirname, '..', '..', '..', 'data', 'clips'));
 const CLIP_TOKEN_TTL_S = 300;
@@ -99,9 +100,21 @@ router.get('/summary', requireAuth(['admin', 'teacher']), async (req, res, next)
     const params = [];
     if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
     sql += ' GROUP BY e.schedule_id';
-    res.json((await query(sql, params)).map((r) => ({
-      schedule_id: r.schedule_id, events: Number(r.events), violations: Number(r.violations), unknowns: Number(r.unknowns),
-    })));
+    const rows = await query(sql, params);
+    // S3.0 backlog: classes whose recordings still wait for the offline worker (Replays "processing" estimate).
+    // A class with jobs but no events yet is listed too, with events: 0. Same S-3 scope as above.
+    let jobSql = 'SELECT DISTINCT pj.schedule_id FROM processing_jobs pj JOIN schedules sc ON sc.id = pj.schedule_id WHERE 1=1';
+    const jobParams = [];
+    if (req.user.role === 'teacher') { jobSql += ' AND sc.teacher_id = ?'; jobParams.push(req.user.id); }
+    const withJobs = await query(jobSql, jobParams).catch((err) => { if (err.code === 'ER_NO_SUCH_TABLE') return []; throw err; });
+    const ids = [...new Set([...rows.map((r) => r.schedule_id), ...withJobs.map((r) => r.schedule_id)])];
+    const proc = await backlog.perSchedule(ids);
+    const byId = new Map(rows.map((r) => [r.schedule_id, r]));
+    res.json(ids.map((id) => {
+      const r = byId.get(id) || { events: 0, violations: 0, unknowns: 0 };
+      return { schedule_id: id, events: Number(r.events), violations: Number(r.violations || 0), unknowns: Number(r.unknowns || 0),
+        processing: proc[id] || null };   // null = no job recorded for this class (fixtures / before S3.0)
+    }));
   } catch (e) { next(e); }
 });
 
