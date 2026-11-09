@@ -47,7 +47,8 @@ try {
     const [[{ n }]] = await db.query("SELECT COUNT(*) n FROM cameras WHERE status <> 'online'");
     check(`${theme}: banner says ${n} camera down; CAM 2 card lists the silent Welding window; no console errors`,
       t.includes(`${n} camera${n > 1 ? 's' : ''} down`) && /Welding Fundamentals\s*· recorded nobody/.test(t) && t.includes('Camera is offline') && errors.length === 0, errors.join(' | '));
-    check(`${theme}: backlog says "Not tracked" (no processing_jobs yet), not 0`, t.includes('Not tracked'));
+    // S3.0 (2026-11-10): processing_jobs exists; the fixtures hold no jobs → "Up to date · nothing recorded yet", never a bare 0
+    check(`${theme}: backlog tile says "Up to date" + "nothing recorded yet" (no jobs in fixtures)`, t.includes('Up to date') && t.includes('nothing recorded yet'));
     if (theme === 'dark') {
       const strip = page.getByRole('list', { name: /CAM 1 - Workshop Entrance/ }).getByRole('listitem');
       await strip.nth((await strip.count()) - 2).hover();

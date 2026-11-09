@@ -5,14 +5,17 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · S3.0 6/7 (backlog metric left) · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 13/31 fixed (D-1, D-7, D-16, D-21, D-22, D-24..D-31; worker path) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 · S1.1 pytest 20 · worker cost: ~1.0 GB RAM, 1.3–3.0 s/frame (laptop) · server PC: prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · S3.0 7/7 · S3.7 D-16 + D-18 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 15/32 fixed (D-1, D-7, D-16, D-18, D-21, D-22, D-24..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 18 suites · pytest 29 · node 13 · real footage: coverall upper P1.0/R0.91, lower P1.0/R0.80 (n=17, spot-check pending) · worker ~1.1 GB RAM; OpenVINO opt-in 1.4–2.2x faster · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S3 session 2 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-3.md`): S3.0b jobs + watcher (real MediaMTX),
-S3.0c worker + synthetic regression ALL PASS, backlog API live; worker cost measured (too slow / too big for the server
-as is). **Next: (a) the user's call on the cost levers + AIserver on the server, (b) backlog UI (Camera health tile,
-Replays badge), (c) S2 R-25 media incl. serving the worker's local crops.**
+S3 session 3 (2026-11-10, user asleep: "keep doing, check every page, implement missing features"; continuation:
+`docs/track/CONTINUE-S3-SESSION-4.md`). Done this session: D-18 entrance region (worker + API + admin editor), D-32
+stretch overlap, backlog UI (S3.0 complete), worker crops served via signed URLs, Analytics URL filters + CSV, D-29 a/c
+(dashboard counts every walk-by), first real-footage PPE precision/recall, OpenVINO engine (opt-in). **Next: (a) the
+user's spot-check of the 0081 labels, esp. the coverall wearers' shoes (5/6 called improper); (b) the user's call on the
+server RAM (0.67 GB free vs ~1.1 GB worker) before any AIserver on the server; (c) Settings read-only detection values
+(spec §3.10, needs the worker to publish its effective config); (d) S3.7 30 px gate test, S3.8 D-23, S1.2–S1.3.**
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
    developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
@@ -23,7 +26,7 @@ Replays badge), (c) S2 R-25 media incl. serving the worker's local crops.**
    live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
    `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
-1. **Worker cost decision (asked 2026-11-10, waiting):** ~1.0 GB RSS vs 0.67 GB free on the server; 1.4–16 h per class
+1. **Worker cost (2026-11-10 session 3: OpenVINO built, opt-in; RAM unchanged ~1.1 GB, see S3 session 3 table):** was: ~1.0 GB RSS vs 0.67 GB free on the server; 1.4–16 h per class
    per camera on the laptop CPU depending on motion share (unmeasured). Recommended order: PROCESS_FPS 5 → OpenVINO
    export of the same `ppe.pt` → YOLO every 2nd frame → yolo26s retrain; measure each on the laptop, then real footage.
    Then backlog UI (API ready: `/api/cameras/health` `backlog`, `/api/events/summary` `processing`).
@@ -36,6 +39,22 @@ Replays badge), (c) S2 R-25 media incl. serving the worker's local crops.**
 5. Open from D-29 (small): (a) the dashboard "Violations" tile + Needs-attention count only identified students,
    while the chart now counts an Unknown seen lacking PPE (fixtures have none today, so they agree); decide with D-7.
    (b) the other UI suites only listen for `console` errors; add `pageerror` (prod React #418 shows there, D-30).
+
+## G2 PHASE TABLE — S3 session 3 (2026-11-10, derived from `CONTINUE-S3-SESSION-3.md` and the S3 phase file)
+User (this session): ALL other Drive videos show students in PPE (0075/0076/0077/0079/0081 trims/0082). Stack: laptop
+only (worker, eval, tests); dev API/dashboards on the laptop or the server dev stack only when a task needs them, stopped
+after; production, Pi, AIserver on the server untouched. Design calls under R-26 listed in the session log.
+| Item | State | Evidence |
+|---|---|---|
+| Real-footage PPE accuracy: a PPE video → eval_video → Claude-labelled sampled frames → precision/recall per item (user spot-check pending) | **first measurement (small n; spot-check pending)** | Drive quota blocked 0077/0082/0081-pt2 ("Quota exceeded" after ~1 download); 0081 trim pt1 fetched in 256 MB ranges until the quota hit at 1.34 GB, then the 1.1 MB moov fetched alone and written at its offset into a sparse file → first ~3 min playable (1920×1080 @ 59.94). `eval_video` (now with a ranged pre-pass, raw frames, `samples.json`, `--region`) on 0–175 s @ 5 fps: 266 frames, **2.99 s/frame**, 16 walkers, all NON_COMPLIANT/UNKNOWN. `scripts/score_labels.py` (blind sheets: person boxes only) → I labelled 13 frames / 17 people (+1 false box: a REFLECTION in the window glass). Per person-frame, violation precision / recall: **coverall upper 1.0 / 0.91 (proper recognised 6/6)**, **coverall lower 1.0 / 0.80 (proper 5/6)**, eye shield 1.0 / 1.0 (n=3, no proper seen), steel-toe 1.0 / 1.0 (n=4 sneakers). **Unverifiable but suspicious:** coverall wearers' dark shoes called improper 5/6: likely false alarms if they wear steel-toe (needs the user's spot-check). People here: coverall wearers + students in polo/khaki/sneakers; nobody seen with an eye shield on |
+| D-18 per-camera entrance region (people outside the door are not walk-bys); 0084 re-run | **done** | Design (R-26): floor polygon, foot-point FILTER (not a crop: a crop of the floor cuts off heads). `region.py` + `PUT /api/cameras/:id/region` (`camera-region-api.mjs` 16/16 live, SQL-checked; 400 shapes, 403 teacher, 404) + worker reads it per job (seen from the dev DB); pytest seen failing (outside walker counted). **0084 re-run** (G8 named first: 12/13/16/17/18 drop, 8/27/35/37 stay): 28 → 17 walkers; all 4 predicted keeps kept, all 5 predicted drops dropped, plus 25 (camera pointed outside, viewed) and 32–34/24/26 (people on the threshold who walked off sideways, viewed: borderline, depends where the admin draws the line on the fixed camera). Handheld footage drifts, so the region there is approximate. Regression ALL PASS with no region. **Found D-32** |
+| Worker cost levers measured on the laptop (PROCESS_FPS 5, OpenVINO export of `ppe.pt`, YOLO every 2nd frame) | **measured (OpenVINO + per-component profile); not switched** | Same `ppe.pt` exported to OpenVINO FP32 @1280 (`D:\SafeWatchData\models_bench`, no retrain). `scripts/bench_backends.py` (one backend per process, parity compare) on 40 local frames: **YOLO 0.87–0.91 → 0.35–0.37 s/frame (~2.5×)**, alternated runs agree; detections agree **93.1%** (215 matched, 16 unmatched near the 0.5 threshold, mean |Δconf| 0.024). **RSS via ultralytics 0.73 → 1.45 GB** (torch + OV both loaded); **bare OpenVINO runtime without torch ≈ 0.50 GB**. Profile of the real worker path (0081, 1080p60 → 5 fps): decode 0.03 s/frame, faces 0.12, YOLO the rest; YOLO alone swings 0.8–2.7 s/frame between runs = laptop P/E-core + thermal scheduling (convolution time in the profile), so absolute laptop numbers are ±3×; the server CPU needs its own run. Estimate (same conditions): PyTorch @10 fps ≈ 10.5 s compute per motion second → **OpenVINO @5 fps ≈ 2.5 s** (10 min of motion ≈ 25 min). **Built (R-26): torch-free OpenVINO engine, opt-in** `PPE_BACKEND=openvino` (`app/models/ppe_openvino.py`: letterbox → end-to-end [1,300,6] → PPEDetector's exact per-class thresholds → original pixels; taxonomy check at load; `ppe_classes.py` split out so the worker no longer imports torch at all; pytest 29, OV decode tests seen failing on a stub). **Real-footage parity (0081, 95 frames, full `analyze` incl. faces): 90.9% detection agreement**; alternated runs 1.67–2.11 vs 2.94–3.68 s/frame (**1.4–2.2× faster**), torch never loaded. **RAM NOT reduced**: streamed peak RSS 1,108 MB (OV) vs 1,138 MB (PyTorch); both models ~0.5 GB each + InsightFace. ⇒ OpenVINO solves time, not the server's 0.67 GB free RAM: that needs RAM freed on the server, or smaller models (yolo26s retrain + a smaller face pack), each its own decision. Default stays PyTorch until the switch is approved with the server run. YOLO-every-2nd-frame not measured |
+| D-29 (a): dashboard Violations tile counted identified students only (Unknown / faceless walk-bys lacking PPE missing) | **PASS** | Tile + per-class column now count walk-bys from `/api/events/summary` (fallback: identified rows), foot says how many were not identified. `dashboard-violations.mjs` 9/9; **seen failing on the old code** (stash: tile stayed 3 after a faceless lacking-PPE walk-by, want 4); `dashboard-ui` 41/41 still. Shots read (admin + teacher; foot truncation fixed). **D-29 (c) done too:** `GET /api/events/hourly?date=` (S-3 scoped; 400 bad date, 401 no token) feeds the chart from the events; `dashboard-ui` expected numbers moved to events SQL and **seen failing on the old chart** (20 walk-bys in events vs 19 charted: a repeat sighting folded into one attendance row), 41/41 after. Shot read: tile 3 = chart red 3 = per-class 3 |
+| Analytics: filters in the URL + CSV export (missing per spec §3.10), both apps | **PASS** | URL read after mount, written with replaceState; CSV = summary/previous/daily/items/classes for the current filters, BOM, formula-injection guard on text cells. `analytics-export.mjs` 22/22 live: CSV totals = `/api/analytics` (admin 9/2, teacher 29/6), 7 daily rows, 1 class row when filtered, no instructor column for teachers, ?days=30 survives reload. Shot read (teacher 30 days). Formula guard not exercised live (no fixture name starts with =) |
+| S2 R-25 / R-4 worker crops served (missing feature: worker Unknowns had no preview, so teachers could not name them from an image) | **PASS** | G8 named first (signed URL, byte-identical image, 401/404, both apps render). `services/media.js` + `routes/media.js`, rewrite in 6 routes, `CropImage` twin in both apps. `node --test` 13 (media seen failing on a stub); `media-crop.mjs` 11/11 live; teacher Unknowns shot read (synthetic silhouette from the API origin). Legacy Supabase path left for the S2 cleanup |
+| D-18 UI: entrance-region editor on admin Cameras (missing feature: API had no UI) | **PASS** | Draw on a frame of the camera's newest replay (no live view, R-14) or a blank 16:9 outline; click corners, drag, undo/clear, "Use the whole frame". `camera-region-ui.mjs` 19/19 live: 4 clicks → DB within 0.01, drag moves corner 1 to the drop point in the DB, whole frame → NULL, CAM 2 (0 events) → blank outline, buttons disabled correctly. Shots read: editor dark + light (fixture clip frame), blank outline. Fixed after looking: edge corners were half-clipped. Noted: toasts cover the sheet's close button (app-wide toaster position) |
+| Full e2e ("finish the tests, check every page") | **18/18** | `run-all.mjs` on the laptop stack vs `safewatch_dev` (reseed per suite): 17 PASS + replays-ui RAN (shot read: player, overlay, badges, crops); first run 1 FAIL = stale `camera-health-ui` "Not tracked" check (processing_jobs exists now) → expects "Up to date · nothing recorded yet", rerun PASS. Runner gotcha: its 4 s probe fails on a cold `next dev` |
+| Backlog UI: Camera health tile + Replays "Processing · ~N min" badge, both apps, shots read | **PASS** | G8 named first (300 s queued × speed 2.0 → "~10 min"; badges Processing / failed / No walk-bys). `backlog-ui.mjs` 37/37 live (laptop API :3011 + `next dev` :3100/:3102 vs `safewatch_dev`; 3 temp classes + jobs, removed after, 0 left). Shots read: admin Camera health dark (red ~10 min + "1 segment failed"), admin Replays light/dark, teacher 390 light (no h-scroll). `camera-health-api` stale "untracked" check updated. Not exercised live: the "falls behind" line (no future class in fixtures; logic shared with the API's keeps_up) |
 
 ## G2 PHASE TABLE — S3 session 2b: real-footage test (2026-11-10, user: "use the videos we had on the Google Drive for the tests")
 Drive folder (link in the 2026-11-09 transcript only, never in the public repo: S-9) = 11 DJI videos, 1–16 GB each. P1:
@@ -70,113 +89,7 @@ own per-action yes (CLAUDE.md: earlier approval doesn't carry over).
 | S3.0b `processing_jobs` + watcher (finished segments only) | todo | — |
 | S3.0c offline worker → events (idempotent), clip + box JSON, Unknown PPE (D-7) | todo | — |
 
-## G2 PHASE TABLE — S6 session 6 (2026-11-10, derived from `CONTINUE-S6-SESSION-6.md` and the repo)
-Stack: server-PC dev only (`dev-stack.ps1 start api,admin|teacher`, stopped after); production untouched.
-| Item | State | Evidence |
-|---|---|---|
-| D-29 dashboard "Walk-bys today" → emphasis form (both apps) | **PASS** | validator rerun: ink vs violation CVD ΔE 10.7 light / 14.5 dark. KPI meter (green on red/25 track) checked: ΔE 28.6, not a defect. New `tests/e2e/dashboard-ui.mjs` (in run-all, 41 checks) **seen failing on `9358998`** (green fill, no icon), 41/41 on `780e0ee` (server dev stack, rebuilt). Shots read: admin 1440 light, hover dark, teacher 390 light. Found by the suite: Unknown sightings were charted "not checked" despite D-27 verdicts (fixed), my sr-only table gave phones a 97 px scroll (fixed, wrapper div) |
-| D-30 dashboard lost the saved light theme on every load (React #418) | **PASS** | found while testing D-29; page sweep: only `/dashboard`, both apps. Fixed (clock after mount); suite checks `data-theme` + page errors, seen failing before |
-| S4.2 taxonomy → `ppe_detector.py`, `keybinds.json` (9 trained classes) | **done** | G8 named first, all 4 seen: `check_taxonomy.mjs` 21/21 (FAIL ×2 on the old keybinds); AIserver + bootstrap model → both lists logged, startup failed (exit 3); + run-1 `best.pt` → "classes match (9)", healthy; real `/api/detect` on 5 val frames (local only, P1) → new class names, NON_COMPLIANT ×3 / UNKNOWN ×2 (not calibration evidence; frame with 3 people shows D-16). Found D-31 (label tool ids). AIserver stopped after |
-| S3.0 worker (`processing_jobs`, R-10 lead window, idempotent events) | todo | — |
-
-## G2 PHASE TABLE — S6 session 5 (2026-11-09, derived from the continuation and the repo)
-Stack: server-PC dev only (`dev-stack.ps1 start api[,admin|,teacher]`, stopped after); production untouched.
-Design (Claude): Analytics = Tremor/Plausible-style analytics layout (one filter row → KPI stat tiles with delta vs
-the previous period → chart cards with a Chart/Table toggle → per-class table). Data: `GET /api/analytics?from&to&at&class`
-(S-3: teacher sees own classes, foreign class → 403). Walk-bys = `events` inside a class; attendance rate = present
-per held session ÷ students seen in that class in the range (no rosters yet, R-1: said on the page). Colour: emphasis
-form (lacking PPE = violation red, other walk-bys = neutral ink), validator CVD ΔE 14.5 dark / 10.7 light; violations by
-item = small multiples in one ink (no categorical palette needed). Found while validating: the dashboard's green/red
-stack fails deutan in light mode (ΔE 2.3) → finding D-29.
-| Item | State | Evidence |
-|---|---|---|
-| Fixtures span 14 days (synthetic, P1) + `events-api` counts derived from the DB | **done** | `seed-fixtures.js`: 22 past sessions (weekday pattern, seeded PRNG), 114 attendance rows, 7 dismissed Unknowns, 121 events; violations thin out towards today. `events-api` 22/22 with DB-derived counts (141 admin / 128 teacher) |
-| `GET /api/analytics` + live matrix (401/400/403/happy, numbers equal to independent SQL) | **done** | `tests/e2e/analytics-api.mjs` 23/23 live (API on the laptop, :3011, against `safewatch_dev` via the tunnel): totals 141/37/91, per-item eye 17 / boots 14, Machine Shop rate 0.917 = 44/(6×8), previous period, teacher scope 128, foreign class 403, empty instructor zeros. Found by the test: a class seeded "+90 min" wraps past midnight late at night (fixture artefact, check made clock-independent) |
-| S6.4 Analytics page, both apps (screens: populated, filtered, table view, empty, API down; 1440 both themes + teacher 390) | **PASS** | `tests/e2e/analytics-ui.mjs` 16/16 (tiles = SQL: 141, class 47, 7 d 81, teacher 128; hover tooltip; table 14 rows; S-3; 390 no page scroll; empty; API down). Shots read: admin dark/light/hover/table/filtered/API-down, teacher 1440 + 390 both, empty. Fixed after looking: dead space under the walk-bys chart, flat sparklines on empty data, wrapped delta text on phones, legend over the table view |
-| Server-PC dev stack: bundle → `9358998`, both dashboards rebuilt, full `run-all.mjs` | **PASS** (after 2 test fixes) | 9/11 first: `unknown-clip-ui` + `replays-ui` locators assumed one class per subject / a pending Unknown in the default class (14-day fixtures + a seed at 00:30 tied two classes at 00:00). Fixed in the tests (newest session; open a pending Unknown's class from SQL); rerun 21/21 + replays probes, shots read. Stack stopped after; prod services Stopped/Manual, untouched |
-| S6.4 Camera health (admin) | **PASS** | `GET /api/cameras/health` (admin only; MediaMTX path/recordings read with a 2 s budget, reported unreachable instead of fine; backlog `tracked:false` until `processing_jobs`): `camera-health-api.mjs` 15/15 (per-day walk-bys = SQL, silent windows = SQL, teacher 403, real PUT online → attention). UI `camera-health-ui.mjs` 8/8, shots read: 1440 both themes, hover readout, attention, 390, API down. Fixed after looking: banner wording. Found by the test: today's fixture classes wrapped past midnight → seeder clamps them to today |
-
-## G2 PHASE TABLE — S6 session 4 (2026-11-09, derived from the continuation + the server inventory)
-User yes (2026-11-09, this session): dev-stack steps 1–3 on the server PC; media → the least-used disk
-with the most space (checked: D: = Seagate HDD, 328 GB free, not the OS disk; C: = NVMe, OS + games,
-319 GB) → `D:\SafeWatchData\media`; production (step 4) asked only after the dev stack passes.
-| Item | State | Evidence |
-|---|---|---|
-| 0a.1 bundle → clone `D:\SafeWatch` + `.env` from `mysql.env` (sw_dev) | **done** | clone at HEAD; `.env` keys only printed; JWT/internal keys generated there; dashboards `NEXT_PUBLIC_API_URL=http://100.73.32.85:3001` |
-| 0a.2 npm ci + schema/fixtures into `safewatch_dev` + synthetic clips (`CLIPS_DIR` on D:) | **done** | npm 11 refused the admin lockfile (missing optional platform entries) → regenerated, additions only. **`schema.sql` already contains all 4 migrations** (14 tables; the migration files are only for upgrading existing DBs, so a fresh DB needs schema.sql alone). Seeds OK; the 10 synthetic clip files copied to `D:\SafeWatchData\media\dev\clips\fixtures` |
-| 0a.3 build + run API :3001 / admin :3100 / teacher :3102, firewall Tailscale-only, e2e from the laptop | **PASS** | `next build` 68 s / 72 s; `D:\SafeWatchData\run\dev-stack.ps1 start\|stop\|status\|restart-api` (WMI-launched, survives SSH logout; logs `D:\SafeWatchData\logs\dev`); rule "SafeWatch dev (Tailscale only)" 3001/3100/3102 from 100.64.0.0/10, no node.exe app rules exist; tunnel `-L 33063` as sw_dev → `@@hostname` DESKTOP-VF3D79Q / `safewatch_dev`, `safewatch.*` denied. `run-all.mjs` server mode: **7/7** (6 PASS + replays RAN); shots read (admin profile, teacher replays 390 light, admin alerts). Found D-28 |
-| Prod A: schema + admin (user yes; email admin@safewatch.local) | **done** | `prod-db-init.ps1`: 14 tables; row counts all 0 except `admin_users` 1 + `departments` 3 (schema.sql reference rows); password only in `secrets\prod-admin.txt` (SYSTEM + Administrators ACL, never printed); real login through the tailnet proxy 200 + token (run on the server); dev `password123` → 401. Both seed scripts refuse the prod checkout (new guard, exit 1) |
-| Prod B: services (user yes: NSSM) | **done** | nssm.cc gave 503 at first; I switched to WinSW, the auto-mode check blocked it, the user approved WinSW, but the blocked command had also skipped the copy, so the server ran the committed **NSSM** script and nssm.cc was back: NSSM it is (WinSW never installed). 6 services Running/Automatic. Prod builds: same-origin API (`NEXT_PUBLIC_API_URL` empty, no host in chunks); teacher build failed once on a Google Fonts fetch, passed on retry |
-| Prod C: MediaMTX v1.21.3 native | **done** | config loaded; RTSP :8554 + API 127.0.0.1:9997 only. Found **MoQ** (new, default on, a live-view path) on :8892/:8893 → `moq: false`, gone after restart |
-| Prod D: Quick Tunnel (user's choice) | **done** | `<quick-tunnel-url>` (changes on restart): `/login` + `/request-access` 200, 0 console errors (shot read); public admin login **404**; teacher wrong password 401; `/api/students` no token 401; Socket.IO websocket OK via tunnel and via :4080. Found: Tailscale's own `Tailscale-In` admits the whole tailnet to every port, so prod :4001 was reachable directly (CF-Connecting-IP forgeable) → `HOST=127.0.0.1`; after: :4001/:4100/:4102/:8080/:9997/:8892 all refuse from the laptop |
-| S6.4 Analytics | todo (next session) | — |
-| S6.4 Camera health | todo (next session) | — |
-
-## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
-| Item | State | Evidence |
-|---|---|---|
-| S6.3b Unknowns → replay clip link (both apps) | **PASS** | `event_ids` live (admin 3 unknowns, teacher 2; schedule-less Unknown in another teacher's class → `[]`); `tests/e2e/unknown-clip-ui.mjs` 19/19; shots read: admin 1440 ×2, teacher 1440 ×2 + 390 ×2, deep link, 2 walk-bys, manual (no clip), API down |
-| S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | **PASS** | `access_requests` (dev DB; `SHOW CREATE TABLE` = migration); `/api/access-requests` matrix 24/24 live with DB checks. Design (Claude, 2026-11-09): requester picks the password (bcrypt at once, cleared on review), same 202 for every case (no enumeration), honeypot, 5/h per IP, 100 pending cap. UI: `tests/e2e/request-access-ui.mjs` 18/18 (login link → submit → DB → admin approves in Alerts → new instructor logs in; reject; 400; offline; real 429); shots read |
-| S6.4 Student profile page | **PASS** | `/students/[id]` both apps; `/api/events?student_id=` (S-3: teacher gets none for a student seen only in another teacher's class, live); `tests/e2e/student-profile-ui.mjs` 13/13; shots read (admin 1440 ×2, teacher 1440 ×2 + 390 ×2, empty, scoped, 404, API down). Found by looking: API-down showed "No replays yet / Waiting for a name" (false all-clear) and pre-registered names read "Waiting for a name"; both fixed |
-| S6.4 Analytics page | todo | — |
-| S6.4 Camera health page | todo | — |
-| S1 checked-in e2e suite with setup/teardown | **done** (S1.0 only) | `tests/e2e/run-all.mjs --own-api`: 7 suites, reseed per suite, own API restart for the limiter; first full run: 6 PASS + replays-ui RAN (probe-only). S1.1 pytest / S1.2 disposable-DB route matrix / S1.3 sockets still todo |
-
-## G2 PHASE TABLE — S6 (2026-11-09, derived from the phase file and the repo)
-Stack for screenshots: dev MySQL `safewatch-dev-mysql` :33062 + `seed-fixtures.js`; APIserver :3001;
-dashboards on **:3100 admin / :3102 teacher** (:3000/:3002 are taken by ArchieShoppe dev servers).
-Figma frames: `design/figma/*.png` (gitignored). Page order (user): login → dashboard → database →
-schedules → instructors → alerts → settings → camera/replays → teacher pages → missing pages.
-| Section | State | Evidence |
-|---|---|---|
-| S6.0 Figma intake | **done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
-| S6.1 Foundation | part (shell done: grouped template sidebar `ShellFrame` twin, phone sheet, header search/bell/theme) | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
-| S6.2 Existing 15 screens | **15/15 PASS** | Replays PASS 2026-11-09 (session 2) on the S3.0 events API |
-| S6.3 Home + schedules table | **done** | dashboards PASS; schedules week/list + detail sheet PASS |
-| S6.3b Replays (R-14/R-18/R-21) | **part** (player + Unknowns link PASS) | clip player + canvas overlay + live relabel PASS; Unknowns→clip link PASS (session 3); backlog estimate todo (worker) |
-| S6.4 New pages | **part** | Alerts (+approvals) and Settings PASS in both apps; Analytics / Camera health / Student profile page todo |
-BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
-
-## G2 PHASE TABLE — S3.0 slice (2026-11-09, S6 session 2; derived from the phase file and the repo)
-Scope this session: the **events contract** the worker will write and the Replays player reads. The
-worker itself waits for S4.2 (no deployed PPE model). Fixture events = synthetic clips (coloured
-blocks, no people, P1) generated by a script, not by the worker.
-| Item | State | Evidence |
-|---|---|---|
-| `events` table (idempotent `event_key`, clip + box JSON paths, links to attendance/unknown) | **done** (dev DB) | `SHOW CREATE TABLE events` matches the migration; 20 fixture rows, 20 distinct keys |
-| APIserver `GET /api/events`, `/:id` (annotations + live label), signed clip URL (R-4) + Range stream; S-3 scoped | **done** | live matrix 20/20: admin 20 / teacher 17, 403 foreign, 206 Range, token misuse 401/403, rename → label changes (MySQL `enrolled`, student 206) |
-| Fixture clip generator (ffmpeg via `imageio-ffmpeg`, H.264 faststart) + seeded events | **done** | 5 clips (h264 1280×720 15 fps, 4.5 s), frame viewed: block figure + "SYNTHETIC FIXTURE" watermark |
-| Recording lead window (R-10), `processing_jobs`, worker, backlog metric, regression video | todo (after S4.2) | — |
-| `GET /api/events/summary` (class list counts, pending unknowns only) | **done** | live matrix 22/22 (`tests/e2e/events-api.mjs`) |
-
-## G2 PHASE TABLE — S4 (2026-11-09, derived from the phase file and the repo)
-| Section | State | Evidence |
-|---|---|---|
-| S4.1 Dataset build | **done 2026-11-09** | `scripts/kaggle/build_dataset.py` → `C:/SafeWatchData/kaggle/safewatch-ppe-v1.zip`; counts equal source totals |
-| S4.2 Taxonomy unification | **done 2026-11-10** | `app/models/ppe_taxonomy.json` = model `names`; startup assertion; label tool + keybinds; `scripts/check_taxonomy.mjs` |
-| S4.3 Bootstrap/production | todo | `runs/train/safewatch_ppe_bootstrap` stopped at epoch 32/60 |
-| S4.3b Kaggle | **run 1 COMPLETE 2026-11-09** | yolo26m @1280, early stop ep 104 (best 64), 1.95 h. Val 59 frames (`dji_0378`): **mAP50 0.903 / mAP50-95 0.507**. `best.pt` in `C:/SafeWatchData/kaggle/run1/output/` (not copied: S4.2 first) |
-
-Run 1 per class (P / R / mAP50): eyeshield_proper .755/.864/.890 · eyeshield_improper .876/.742/.859 ·
-upper_proper .871/.946/.934 · upper_improper .822/.887/.933 · lower_proper .829/.868/.927 ·
-lower_improper .900/.875/.932 · steel_toe_proper .868/**.659**/.894 · steel_toe_improper .843/.732/**.779** ·
-person .951/.977/.979. Weak spot: boots (40% of steel_toe_proper missed as background). Same-room val
-clip, so optimistic; not deployment-camera evidence.
-| S4.5 Annotation | todo | rulebook draft in CLASSES.md §6 unconfirmed; Drive videos not downloaded (D: full) |
-| S4.4 Licence | todo | — |
-| Face test (§4e) | waiting on the user | naming sheets at `C:/SafeWatchData/face_naming/` (3 sheets, 24 groups, 150 faces) |
-
-## G2 PHASE TABLE — S0 (2026-10-19, derived from the phase file and the repo)
-| Section | State | Evidence |
-|---|---|---|
-| S0.1 Land WIP | todo | `git status`: 34 M, 13 ?? (2026-10-19). `tsc` clean in both apps |
-| S0.2 SUSPECTED items | todo | D-2, S-2, S-6, D-12, D-4 open |
-| S0.3 BEFORE shots | **done 2026-11-09** | 44 PNGs in `design/before/` (15 screens × dark/light + teacher 390×844), all viewed, fixture-only (P1) |
-| S0.4 Doc hygiene | partly done | specs moved and the continuation doc archived 2026-10-19. README/SETUP/Documentation still to do |
-| S0.5 Registers | partly done | skeletons below, filled from SYSTEM-ANALYSIS. S0.2 results pending |
-| S0.6 Rulings | todo | R-1 to R-8 not asked yet |
-
----
+## G2 PHASE TABLES — S6 sessions 1–6, S3.0 slice, S4, S0 → `progress-log/2026-11.md` (rotated 2026-11-10)
 
 ## REGISTER 1 — Security (source: `track/SYSTEM-ANALYSIS.md` §3)
 | ID | Short | Status | Reproduced | Attack test | Fixed | Verified live |
@@ -213,7 +126,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-15 | Deprecated startup hook, `--reload` | CONFIRMED | – | – | – | – |
 | D-16 | PPE verdict per frame, shared by everyone in it | **FIXED 2026-11-10 (worker path)** | code | yes (`tests/test_persons.py` on a frame-level stub) | `app/worker/persons.py`: items → containing person; per-category track aggregation | regression video: A2 and D in one frame, only D flagged (box JSON overlay viewed). `/api/frame/process` (debug) unchanged |
 | D-17 | Walker's frames break into one-frame tracks; 3-frame PPE rule unreachable | CONFIRMED (logic) | – | – | – | – |
-| D-18 | Small faces lost at det_size 640 | SUSPECTED | – | – | – | – |
+| D-18 | Small faces lost at det_size 640; people outside the door counted (entrance region) | **PART-FIXED 2026-11-10** (entrance region) | real 0084: people beyond the open door tracked as walk-bys | yes (`test_region.py`: outside walker counted) | per-camera floor polygon, foot-point filter (`region.py`, `PUT /api/cameras/:id/region`, admin editor) | 0084 re-run 28 → 17 walkers, predicted drops/keeps held; editor 19/19 live. **Open:** det_size / walkway crop for face resolution (faces 34–41 px backlit in 0084) |
 | D-19 | Agent: blocking POST, full-res JPEG, stale RTSP frames | CONFIRMED / SUSPECTED | – | – | – | – |
 | D-20 | Blur ranked on the whole frame, not the face | CONFIRMED (code) | – | – | – | – |
 | D-21 | Unknowns never linked to their class (schedule_id NULL) | **FIXED 2026-11-10 (worker path)** | code | – | worker writes the class whose window holds the walk-by | regression: both Unknowns carry the class id (live) |
@@ -225,6 +138,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-29 | Dashboard "Walk-bys today" stacks status green on status red: the dataviz validator gives deutan ΔE **2.3** in light theme (dark 20.7), so colour-blind viewers can't tell full PPE from lacking PPE (legend has no icons either) | **FIXED 2026-11-10** | validator output | yes (`dashboard-ui` green-fill + legend-icon checks FAIL on `9358998`) | emphasis form (lacking PPE red + ShieldX icon, rest neutral ink), shared `chartMarks.tsx`; Unknown sightings filed by their D-27 verdict | computed fills only red/ink, numbers = SQL, both apps, both themes, 390 (shots read) |
 | D-30 | Dashboard rendered `new Date()` during render; `next build` prerenders it, so the HTML held the build-time clock → React #418 on every load → root re-rendered on the client and dropped `data-theme`: light-theme users always got the dashboard dark | **FIXED 2026-11-10** | yes: `data-theme` null on `/dashboard` only (sweep of all 23 pages), `pageerror #418` | yes (`dashboard-ui` D-30 + page-error checks FAIL on `9358998`) | `DashboardView` clock exists only after mount, ticks every 30 s | `data-theme=light` survives load, no page errors, both apps (41/41, shots read) |
 | D-31 | Label tool indexed classes **alphabetically** (`sorted(keybinds)`), but the trained model uses CLASSES.md order: every label it saved would have been read as another class in training | **FIXED 2026-11-10** | yes: alphabetical index ≠ model id for the 9 classes (checked against `best.pt` names) | – (no labels written with the new classes yet) | `LabelStore` takes `ppe_taxonomy.json` order; keybinds must be ⊆ taxonomy | label index == model id for all 9 (checked) |
+| D-32 | Motion stretches were padded AFTER merging: neighbours overlapped (0084: 7.8–12.2 / 11.8–23.6) → the same seconds went to two trackers, and sub-1.5 s pauses split one scene into separate trackers: 2 people at the door for 23 s = 10 walk-bys | **FIXED 2026-11-10** | yes (real stretches of 0084 listed: 12, one overlapping pair) | yes (`test_media.py` D-32 test: 3 overlapping stretches) | merge again after padding (`media.stretches`) | 0084: 12 → 8 stretches, no overlap; G8 named first: first 24 s 11 walkers → **3** (the 2 people at the door each ONE track, 0–21.8 s / 0–16.8 s, now with 3 + 2 gated faces; the 4-frame blur track remains) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 | D-28 | `GET /api/students/:id/enrollment-status` answered **500** whenever AIserver was unreachable (axios network error fell through to the error handler) | **FIXED 2026-11-09** | yes: server-PC stack (no AIserver), API log AggregateError, `student-profile-ui` FAIL | yes (500 in the console) | 503 `{"error":"Face recognition service offline"}` when the request got no response | live 503 from 100.73.32.85; panel shows "service is offline"; suite accepts that one 503 only while the banner shows (13/13) |
 
@@ -310,6 +224,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-10 | S3 session 3 (long autonomous run; user asleep; one restart mid-session) | No symptoms in judgement; slips caught: (1) a Python heredoc mangled TS regex escapes (tsc caught it; TSX now written only via Write/Edit), (2) a `str.replace` on "| D-18 " hit the phase-table row instead of the register row (seen in grep, repaired), (3) timing bugs in my own tests (sheet slide-in measured mid-animation; screenshot taken under toasts), (4) the first eval used system python (no insightface) and the second hung on a 16-min pre-pass of a sparse file (fixed: ranged pre-pass). Not trusted without looking: OpenVINO RSS (first number included 590 MB of held frames; re-measured streamed), laptop timing (0.8–2.7 s/frame for the same op: P/E-core scheduling) |
 | 2026-11-10 | S3 session 2 (S3.0b, S3.0c, backlog API, cost) | No symptoms. Caught by tests / looking, not by builds: event-key collision for two people entering together (regression), a future-dated fixture segment that never goes quiet (my fixture, not the rule), `IN (?)` silently unexpanded by `pool.execute`, a local time labelled UTC, a stale API process answering on :3011 after a "restart" (old output noticed, not trusted). Slips: `node --test test/` in the docs fails on Node 22.19 (fixed), a PowerShell regex escape, a broad process stop denied by auto mode (stopped by task id instead). Stopped at the backlog-API boundary with UI left, rather than start the screenshot gate on a long context |
 | 2026-11-10 | S3 session 1 (R-26 open items, S3.0a) | One test-fixture contradiction caught (R-10 case sharing a day with a back-to-back class; test fixed, not code). One script bug: backslashes eaten through SSH in a remote file listing (re-listed with forward slashes; the recording itself was fine). Auto mode denied downloading MediaMTX; stopped and asked instead of working around it. Context long by the end: stopped at the S3.0a boundary rather than start the worker |
 | 2026-11-10 | S6 session 6 (D-29, D-30) | Slips caught: (1) G2: implementation edits made before the dated phase table; table added right after, reported. (2) `(tsc; echo) && git commit` let a non-compiling change through as `8a0b313` (the server build failed, nothing ran on it); fixed in `780e0ee`, the chain now tests both exit codes. (3) test bugs: table name `attendance` → `attendance_logs`, an alpha-blind colour compare that passed the old green (seen and fixed before trusting it), expected numbers that missed Unknown sightings. Found by looking, not by builds: D-30 (the "light" BEFORE shot was dark), 97 px phone scroll from my own sr-only table |
@@ -327,21 +242,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 
 ### 2026-11-09 — S6 sessions 1–4 (redesign, Kaggle run 1, server PC dev + prod) → `progress-log/2026-11.md`
 
-### 2026-11-10 — S6 session 5: Analytics + Camera health (S6.4 done)
-**Built + verified live (screenshots read, numbers vs independent SQL):** 14-day synthetic fixture history;
-`GET /api/analytics` (23/23) + Analytics page in both apps (16/16); `GET /api/cameras/health` (15/15, incl. a real
-status PUT) + admin Camera health page (8/8); full `run-all.mjs` (11 suites) on the server-PC dev stack. Dataviz
-validator found D-29 (dashboard green/red stack, deutan ΔE 2.3 in light). **Not run:** production, AIserver on the
-server, any Pi/Supabase write, any push (repo still public).
-
-### 2026-11-10 — S6 session 6: D-29, D-30, S4.2 (D-31)
-**Built + verified live (screenshots read, numbers vs SQL):** dashboard "Walk-bys today" in the emphasis form (D-29),
-new `tests/e2e/dashboard-ui.mjs` (41 checks, seen failing on the old build); found + fixed D-30 (dashboard hydration
-mismatch dropped the light theme on every load), Unknown sightings charted by their D-27 verdict, a 97 px phone
-scroll from my own sr-only table. **S4.2:** one taxonomy file, AIserver startup assertion (seen refusing the bootstrap
-model), label tool on model ids (D-31), `check_taxonomy.mjs`; run-1 `best.pt` copied to the laptop's `models/ppe.pt`.
-Server dev stack started for D-29 only and stopped after; production never touched. **Not run:** S3.0 worker (next
-phase), any push (repo public), production, any Pi/Supabase write.
+### 2026-11-10 — S6 sessions 5–6 (Analytics, Camera health, D-29, D-30, S4.2) → `progress-log/2026-11.md`
 
 ### 2026-11-10 — S3 session 1: open items under R-26, S3.0a recording window
 User: R-26 "on all that's open, do what you recommend and just inform me" (P2/G11 actions excluded); later chose the
@@ -364,3 +265,15 @@ filed under the max-overlap window, walk-bys attributed by their own time and dr
 track PPE (same 3-frame count); identity gate starts at 50 px / 0.5 / blur 40 / yaw 45° (uncalibrated); crops on local
 disk (not visible until S2 serves them); DB TLS only with `DB_SSL_CA`. **Not run:** production, any push, Pi, AIserver on
 the server, D-23 preview upgrade.
+
+### 2026-11-10 — S3 session 3: D-18, D-32, backlog UI, media, analytics export, D-29 a/c, real-footage accuracy, OpenVINO
+User (asleep): "keep doing despite context, finish the tests, check every page, implement missing features"; earlier: all
+other Drive videos show PPE. **Built + verified live (fixture data, screenshots read):** D-18 entrance region (worker filter,
+API, admin editor; 0084 28 → 17 walkers), D-32 (overlapping motion stretches; 0084 first 24 s 11 → 3 walkers), backlog UI
+(S3.0 7/7), worker crops via signed `/api/media/crop` URLs (teachers can name worker Unknowns from a preview), Analytics
+filters in the URL + CSV export, dashboard tile + chart count every walk-by (D-29 a/c, `/api/events/hourly`). **Measured:**
+first real-footage PPE precision/recall (0081, blind labels, n=17; coverall good, shoes on coverall wearers suspicious),
+OpenVINO 1.4–2.2× faster with 90.9% parity, RAM unchanged. **Design calls (R-26, informed):** region = foot-point filter
+not crop; crops 1-h signed tokens on a derived key; OpenVINO opt-in (default PyTorch); CSV client-side with formula guard;
+Drive quota bypassed by ranged reads of the user's own footage. **Not run:** production, push, Pi, AIserver/worker on the
+server, any write to the production DB.
