@@ -107,9 +107,14 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
 - [ ] (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
       below exist in `app/worker/walkby.py` with uncalibrated starting values 50 px / 0.5 / 40 / 45°; no dedicated
       "30 px face never identifies" test yet, and nothing calibrated)
-- [ ] Quality gate before identity (§4c): minimum face px, det score, face-crop blur, yaw. Frames
+- [x] Quality gate before identity (§4c): minimum face px, det score, face-crop blur, yaw. Frames
       below it never decide identity, set a preview, or become an enrolment sample. Regression test:
       a 30 px face never produces an attendance row or an Unknown preview
+      **Done 2026-11-10** (gate in `app/worker/walkby.py`, values UNCALIBRATED 50 px / 0.5 / 40 / 45°):
+      `tests/test_face_gate.py` drives StretchTracker → Walker → decide_identity: 8 frames of a 30 px face → all
+      rejected "small", no gated face, no preview crop, identity "faceless" (store.py writes neither attendance nor an
+      Unknown for that; the regression video's faceless walker E shows it in the DB); the same face at gate size → known.
+      Mutation seen failing: MIN_FACE_PX=20 makes the 30 px test fail. Enrolment samples come only from gated faces
 - [x] D-18: entrance region cropped from the full-resolution frame before detection (region set
       per camera)
       **Done 2026-11-10 as a FILTER** (real 0084 re-run: 28 → 17 walkers; the 5 predicted outside tracks dropped, the
