@@ -2,7 +2,8 @@
 
     motion pre-pass (media.motion_scores, cheap) -> stretches with motion
     -> decode each stretch at PROCESS_FPS (full resolution) -> engines.analyze per frame
-    -> StretchTracker (person tracks, D-16 PPE, gated top-K identity)
+    -> StretchTracker (person tracks, D-16 PPE, gated top-K identity; D-18: only tracks whose feet enter the
+       camera's entrance region are walk-bys)
     -> per walk-by: class window by its OWN time (R-10/R-11; outside every window -> dropped, R-9),
        clip [t0 - CLIP_PAD_S, t1 + CLIP_PAD_S] (H.264 faststart) + box JSON v1, crops, then ONE DB
        transaction (store.write_walkby, idempotent on event_key = "<camera>:<segment>:<start ms>").
@@ -75,14 +76,19 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
     windows = W.windows_for(jobs.schedules_on(seg_start.strftime("%Y-%m-%d")))
     known = db.fetch_all_embeddings()                  # per job: students named since the last job count
     pending = db.get_pending_unknown_embeddings()
+    try:
+        region = jobs.camera_region(camera_id)          # D-18: only tracks whose feet enter it are walk-bys
+    except ValueError as e:
+        logger.warning(f"camera {camera_id}: entrance_region ignored ({e}); every track counts")
+        region = None
     stats = {"stretches": len(spans), "motion_s": round(sum(b - a for a, b in spans), 1), "duration_s": round(duration, 1),
-             "frames": 0, "walkbys": 0, "events": 0, "skipped_existing": 0, "outside_window": 0,
+             "frames": 0, "walkbys": 0, "outside_region": 0, "events": 0, "skipped_existing": 0, "outside_window": 0,
              "attendance": 0, "unknowns": 0, "faceless": 0, "known": 0, "unknown": 0, "analyze_s": 0.0}
     logger.info(f"job {job['id']} {job['segment_path']}: {duration:.0f} s, {len(spans)} motion stretch(es) "
                 f"= {stats['motion_s']} s to decode at {PROCESS_FPS:g} fps (pre-pass {time.perf_counter() - t_start:.1f} s)")
     seg_tag = Path(job["segment_path"]).stem
     for t0, t1 in spans:
-        tracker = StretchTracker(PROCESS_FPS)
+        tracker = StretchTracker(PROCESS_FPS, region=region)
         for t, frame in media.frames(path, info, t0, t1, PROCESS_FPS):
             a = time.perf_counter()
             dets, faces = engines.analyze(frame, t)
@@ -91,6 +97,7 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
             stats["frames"] += 1
             if stats["frames"] % 25 == 0:
                 peak.sample()
+        stats["outside_region"] += len(tracker.outside_region())
         for w in tracker.walkers():
             stats["walkbys"] += 1
             started = seg_start + timedelta(seconds=w.t0)

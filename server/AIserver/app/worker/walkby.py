@@ -4,6 +4,7 @@
   gives every frame, so IoU tracking holds, D-17 ruling). One tracker per motion stretch.
 - D-16: items and faces are assigned to the person box that holds them (persons.py); PPE is aggregated
   per category over the whole track.
+- D-18: with a per-camera entrance region (region.py), only tracks whose feet entered it are walk-bys.
 - Identity input, quality gate (§4c, S3.7): a face counts only if it is >= MIN_FACE_PX wide, the detector
   is >= MIN_DET_SCORE sure, the FACE crop (not the whole frame, D-20) is sharp enough and |yaw| <= MAX_YAW.
   Gated faces are ranked by quality.frame_quality_score on the face crop; the top K are kept (bounded
@@ -21,6 +22,7 @@ from app import quality
 from app.reliability import PRESENCE_MIN_FRAMES
 from app.tracking import Sort
 from app.worker import persons
+from app.worker import region as region_mod
 
 MIN_FACE_PX = float(os.getenv("MIN_FACE_PX", "50"))
 MIN_DET_SCORE = float(os.getenv("MIN_FACE_DET_SCORE", str(quality.MIN_DET_SCORE)))
@@ -61,6 +63,7 @@ class Walker:
     cats: list[dict] = field(default_factory=list)
     faces: list[tuple] = field(default_factory=list)   # (score, embedding, face_crop, person_crop), best first
     rejected: dict = field(default_factory=dict)       # gate reason -> count (logs)
+    in_region: int = 0                                  # frames with the foot point inside the entrance region (D-18)
 
     @property
     def t0(self) -> float:
@@ -89,7 +92,8 @@ class Walker:
 class StretchTracker:
     """One motion stretch: feed frames in time order, then walkers() + timeline for the box JSON."""
 
-    def __init__(self, fps: float):
+    def __init__(self, fps: float, region=None):
+        self.region = region
         self.sort = Sort(max_age=max(1, int(round(fps * TRACK_MAX_AGE_S))), iou_threshold=0.2)
         self.walkers_by_track: dict[int, Walker] = {}
         self.timeline: list[tuple[float, list[dict]]] = []   # (t, [{track, box, conf, items}]) per frame
@@ -123,6 +127,8 @@ class StretchTracker:
                 w.first_box = boxes[di]
             w.times.append(t)
             w.cats.append(cats[di])
+            if self.region is None or region_mod.foot_inside(boxes[di], self.region, *self.size):
+                w.in_region += 1
             visible.append({"track": u.track_id, "box": boxes[di], "conf": people[di]["conf"], "items": owned[di]})
             f = face_of.get(di)
             if f is not None:
@@ -138,8 +144,15 @@ class StretchTracker:
         self.timeline.append((t, visible))
 
     def walkers(self, min_frames: int = PRESENCE_MIN_FRAMES) -> list[Walker]:
-        """Tracks seen on >= min_frames frames (Fix 1's presence rule), oldest first."""
-        return sorted((w for w in self.walkers_by_track.values() if len(w.times) >= min_frames), key=lambda w: w.t0)
+        """Tracks seen on >= min_frames frames (Fix 1's presence rule) whose feet entered the camera's entrance
+        region (D-18; no region = all), oldest first."""
+        return sorted((w for w in self.walkers_by_track.values()
+                       if len(w.times) >= min_frames and w.in_region >= region_mod.REGION_MIN_FRAMES), key=lambda w: w.t0)
+
+    def outside_region(self, min_frames: int = PRESENCE_MIN_FRAMES) -> list[Walker]:
+        """Tracks long enough to be walk-bys that never entered the region (dropped; logged / eval only)."""
+        return sorted((w for w in self.walkers_by_track.values()
+                       if len(w.times) >= min_frames and w.in_region < region_mod.REGION_MIN_FRAMES), key=lambda w: w.t0)
 
     def box_json(self, subject: int, c0: float, c1: float, fps: float) -> dict:
         """Box-JSON contract v1 (scripts/make_fixture_clips.py) for a clip covering [c0, c1) of the segment."""

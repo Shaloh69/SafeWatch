@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS cameras (
     location    VARCHAR(255)  NOT NULL,
     stream_url  VARCHAR(500)  DEFAULT NULL,
     status      ENUM('online','offline','error') NOT NULL DEFAULT 'offline',
+    entrance_region TEXT      NULL DEFAULT NULL,  -- D-18: normalised polygon JSON; NULL = whole frame
     created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );

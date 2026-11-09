@@ -43,6 +43,14 @@ def camera_exists(camera_id: int) -> bool:
     return bool(_q("SELECT 1 FROM cameras WHERE id = %s", (camera_id,), fetch=True))
 
 
+def camera_region(camera_id: int):
+    """The camera's entrance region (D-18) as a polygon, or None (no region / unreadable: every track counts,
+    never silently drop walk-bys because of a bad config; the caller logs it)."""
+    from app.worker import region
+    rows = _q("SELECT entrance_region FROM cameras WHERE id = %s", (camera_id,), fetch=True)
+    return region.parse(rows[0]["entrance_region"]) if rows else None
+
+
 def enqueue(rows: list[dict]) -> int:
     """rows: {segment_path, camera_id, schedule_id, start, end, state}. INSERT IGNORE on the unique path,
     so two scans (or a scan racing a restart) never queue a segment twice."""

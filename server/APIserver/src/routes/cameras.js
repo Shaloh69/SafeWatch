@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const mediamtx = require('../services/mediamtx');
 const backlog = require('../services/backlog');
+const { parseRegion } = require('../services/entranceRegion');
 
 // S-11: stream_url usually embeds RTSP credentials (rtsp://user:pass@host). Teachers never get it;
 // admins get it with the password masked. The full URL stays server-side (relay / MediaMTX config).
@@ -14,8 +15,13 @@ function maskUrl(u) {
 }
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
-    const rows = await query('SELECT id, name, location, stream_url, status, created_at, updated_at FROM cameras ORDER BY name');
-    res.json(rows.map(({ stream_url, ...c }) => (req.user.role === 'admin' ? { ...c, stream_url: maskUrl(stream_url) } : c)));
+    const rows = await query('SELECT id, name, location, stream_url, status, entrance_region, created_at, updated_at FROM cameras ORDER BY name');
+    res.json(rows.map(({ stream_url, entrance_region, ...c }) => {
+      let region = null;
+      try { region = parseRegion(entrance_region); } catch { region = null; }   // unreadable = none (worker does the same)
+      const out = { ...c, entrance_region: region };
+      return req.user.role === 'admin' ? { ...out, stream_url: maskUrl(stream_url) } : out;
+    }));
   } catch (e) {
     next(e);
   }
@@ -134,6 +140,31 @@ router.put(
     try {
       await query('UPDATE cameras SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
       res.json({ success: true });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// D-18 (S3.7): set or clear the entrance region (normalised polygon; null clears). Admin only; the offline
+// worker reads it per job, so it applies to segments processed after the save.
+router.put(
+  '/:id/region',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    let region;
+    try {
+      region = parseRegion(req.body ? req.body.region : undefined);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+    try {
+      const r = await query('UPDATE cameras SET entrance_region = ? WHERE id = ?',
+        [region ? JSON.stringify(region) : null, req.params.id]);
+      if (!r.affectedRows) return res.status(404).json({ error: 'Camera not found' });
+      res.json({ success: true, entrance_region: region });
     } catch (e) {
       next(e);
     }

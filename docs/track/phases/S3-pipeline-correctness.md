@@ -107,6 +107,12 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       a 30 px face never produces an attendance row or an Unknown preview
 - [ ] D-18: entrance region cropped from the full-resolution frame before detection (region set
       per camera)
+      (2026-11-10 PART, design under R-26: the region is a FLOOR polygon (normalised, `cameras.entrance_region`)
+      and FILTERS walk-bys by the person box's foot point instead of cropping before detection: a crop to a floor
+      polygon would cut off heads/eye shields, and the far frames still give the boots view. `app/worker/region.py`,
+      `PUT /api/cameras/:id/region` (admin; 16/16 live incl. 400/403/404 and SQL), worker reads it per job (seen in
+      the dev DB). pytest `test_region.py` seen failing (outside walker counted). Real-footage re-run of 0084 todo.
+      Cropping for face resolution stays a separate cost/accuracy lever)
 
 ## S3.8 — Detection window and the Unknown flow (D-21, D-22, D-23, D-7; SYSTEM-ANALYSIS §4b)
 - [ ] D-22: `get_active_schedule` matches `start − DETECTION_LEAD_MINUTES ≤ now ≤ end` (per R-10).
