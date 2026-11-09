@@ -13,6 +13,7 @@ $apiEnv = "$Root\server\APIserver\.env"
 if ((Test-Path $apiEnv) -and -not $Force) { "kept $apiEnv" } else {
   $api = @"
 SAFEWATCH_ENV=production
+HOST=127.0.0.1
 PORT=4001
 DB_HOST=127.0.0.1
 DB_PORT=3306

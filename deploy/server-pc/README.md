@@ -29,6 +29,12 @@ is the NVMe system disk.
 - Quick Tunnel: the public URL **changes whenever `SafeWatchTunnel` restarts** (and on reboot).
   `prod-url.ps1` prints the current one. A named tunnel on an owned domain removes that.
 - Seed scripts refuse to run against production (`SAFEWATCH_ENV=production` / `sw_prod`).
+- **Firewall reality (checked 2026-11-09):** Tailscale installs `Tailscale-In`, which admits every
+  tailnet peer to every listening port. The "Tailscale only" rules here only keep the LAN out (the
+  Ethernet adapter is on the Public profile, default block). So anything that must not be reached
+  even from the tailnet binds to 127.0.0.1: the prod API (`HOST=127.0.0.1`), both prod dashboards,
+  the public proxy listener, the MediaMTX API. Only :4080 (Admin Console) and :8554 (Pi publish)
+  listen on all interfaces. The dev stack (:3001/:3100/:3102) is tailnet-reachable on purpose.
 
 ## Runbook (production)
 ```

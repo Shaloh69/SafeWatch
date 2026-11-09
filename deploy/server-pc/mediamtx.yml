@@ -38,6 +38,7 @@ rtmp: false
 hls: false
 webrtc: false
 srt: false
+moq: false   # Media-over-QUIC (new in v1.21, on by default): another live-view path, R-14
 
 pathDefaults:
   recordPath: D:/SafeWatchData/media/recordings/%path/%Y-%m-%d_%H-%M-%S-%f

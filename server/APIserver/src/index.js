@@ -72,7 +72,10 @@ io.on('connection', (socket) => {
 
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001;
-server.listen(PORT, () => logger.info(`APIserver running on port ${PORT}`));
+// HOST: production on the server PC sets 127.0.0.1 so only the front proxy reaches the API (it trusts
+// CF-Connecting-IP there; Tailscale's own firewall rule admits every tailnet peer to any open port).
+const HOST = process.env.HOST || undefined;
+server.listen(PORT, HOST, () => logger.info(`APIserver running on ${HOST || '*'}:${PORT}`));
 
 // Schedule-scoped camera recording (SAFEWATCH_CAMERA_AGENT.md §6.2) — only
 // meaningful once media-server/ is actually running; harmless no-op
