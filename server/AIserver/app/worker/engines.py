@@ -28,10 +28,16 @@ class RealEngines:
 
     def __init__(self, model_path: str | None = None, device: str | None = None):
         from app.models.face_recognizer import FaceRecognizer
-        from app.models.ppe_detector import PPEDetector
         device = device or os.getenv("DEVICE", "cpu")
-        self.ppe = PPEDetector(model_path or os.getenv("MODEL_PATH", "./models/ppe.pt"), device,
-                               float(os.getenv("CONFIDENCE_THRESHOLD", "0.5")))
+        conf = float(os.getenv("CONFIDENCE_THRESHOLD", "0.5"))
+        # PPE_BACKEND=openvino: the same weights exported to OpenVINO (MODEL_PATH = the ppe_openvino_model folder),
+        # torch-free and ~2.5x faster on CPU (2026-11-10). Default stays the PyTorch path until real-footage parity.
+        if os.getenv("PPE_BACKEND", "pytorch").lower() == "openvino":
+            from app.models.ppe_openvino import OpenVinoPPE
+            self.ppe = OpenVinoPPE(model_path or os.getenv("MODEL_PATH", "./models/ppe_openvino_model"), conf)
+        else:
+            from app.models.ppe_detector import PPEDetector
+            self.ppe = PPEDetector(model_path or os.getenv("MODEL_PATH", "./models/ppe.pt"), device, conf)
         self.faces = FaceRecognizer(device=device, allowed_modules=["detection", "landmark_3d_68", "recognition"])
 
     def analyze(self, frame: np.ndarray, t: float):

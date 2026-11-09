@@ -12,7 +12,7 @@ PPE_VIOLATION_MIN_FRAMES frames of the same track (the existing, still uncalibra
 """
 from __future__ import annotations
 
-from app.models.ppe_detector import REQUIRED_CATEGORIES
+from app.models.ppe_classes import REQUIRED_CATEGORIES
 from app.reliability import PPE_VIOLATION_MIN_FRAMES
 
 CATEGORY_OF = {name: (cat, state) for cat, (proper, improper) in REQUIRED_CATEGORIES.items()
