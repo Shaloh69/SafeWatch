@@ -145,6 +145,11 @@ router.get(
       if (e.response) {
         return res.status(e.response.status).json(e.response.data);
       }
+      // AIserver not reachable (not running / refused / timed out): a dependency is down, not a bug
+      // here. 503 lets the dashboard show its "service offline" state; it used to fall through to 500.
+      if (e.request) {
+        return res.status(503).json({ error: 'Face recognition service offline' });
+      }
       next(e);
     }
   }

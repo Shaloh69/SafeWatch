@@ -28,7 +28,7 @@ async function open(role, theme, url, { vp = { width: 1440, height: 900 }, block
   await ctx.addCookies([{ name: 'token', value: token, url: APPS[role] }, { name: 'user', value: encodeURIComponent(JSON.stringify(user)), url: APPS[role] }]);
   await ctx.addInitScript((th) => { try { localStorage.setItem('sw-theme', th); } catch {} }, theme);
   const page = await ctx.newPage();
-  const errors = []; page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
+  const errors = []; page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text().slice(0, 160)} @ ${m.location()?.url ?? ''}`); });
   if (block) await page.route(block, (r) => r.abort());
   await page.goto(`${APPS[role]}${url}`, { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
@@ -49,12 +49,17 @@ try {
   {
     const { page, ctx, errors } = await open('admin', 'dark', '/students');
     await page.getByRole('row').filter({ hasText: stu.name }).first().click();
+    // The sheet's face-photo panel asks AIserver (via the API). Where AIserver isn't running (the
+    // server-PC dev stack), the API answers 503 and the panel must say so; that one error is expected.
+    await page.getByText(/Face recognition service is offline|angles saved/).first().waitFor({ timeout: 10000 });
+    const aiOffline = await page.getByText('Face recognition service is offline').first().isVisible();
     await page.getByRole('link', { name: 'Open full profile' }).click();
     await page.waitForURL(`**/students/${stu.id}`); await waitVideo(page); await page.waitForTimeout(500);
     const t = await text(page);
     await page.screenshot({ path: `${out}/student-profile-admin-1440-dark.png` });
     const [[n]] = await db.query("SELECT COUNT(DISTINCT schedule_id) c FROM attendance_logs WHERE student_id = ?", [stu.id]);
-    check('admin: sheet → full profile, clip plays, KPIs + meters + classes shown', t.includes('PPE by item') && t.includes('Attendance by class') && t.includes(stu.name) && new RegExp(`Classes attended\\s+${n.c}\\b`).test(t) && errors.length === 0, `${n.c} classes ${errors.join(' | ')}`);
+    const unexpected = errors.filter((e) => !(aiOffline && /status of 503/.test(e) && e.includes('/enrollment-status')));
+    check('admin: sheet → full profile, clip plays, KPIs + meters + classes shown', t.includes('PPE by item') && t.includes('Attendance by class') && t.includes(stu.name) && new RegExp(`Classes attended\\s+${n.c}\\b`).test(t) && unexpected.length === 0, `${n.c} classes${aiOffline ? ' (AIserver offline: panel said so)' : ''} ${unexpected.join(' | ')}`);
     // a missing item shows its meter below 100% and a "Missing on" note
     check('admin: a lacking-PPE item shows "Missing on N walk-by"', /Missing on \d+ walk-by/.test(t));
     // switch replay
