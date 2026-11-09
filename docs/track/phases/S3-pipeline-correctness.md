@@ -4,9 +4,13 @@
 needs a regression test from S1 that was **seen failing**, plus live verification.
 
 ## S3.0 — Record → process → replay (R-14, SYSTEM-ANALYSIS §1a)
-- [ ] Recording window = start − `DETECTION_LEAD_MINUTES` → end, in `recordingScheduler.js`, with the
+- [x] Recording window = start − `DETECTION_LEAD_MINUTES` → end, in `recordingScheduler.js`, with the
       same timezone source as S3.1. G8: MediaMTX writes segments from 7:00 for a 7:30–9:00 fixture
       class and stops at 9:00
+      **Done 2026-11-10** (`classWindows.js`, APP_TZ, R-11 clipping, retry on MediaMTX failure; `node --test test/`
+      6/6). G8 seen on a real MediaMTX v1.21.3 (server, dev ports): no segment while the stream was published
+      before the window, first segment 1.9 s after the 07:00 tick, 4 × 10 s segments, last write 0.3 s after the
+      end tick, nothing in the 20 s after
 - [ ] `processing_jobs` table (segment path, camera, schedule, state, attempts, error). A watcher
       enqueues finished segments only, never the segment still being written
 - [ ] Offline worker (single process, models loaded once): motion pre-pass → decode the motion

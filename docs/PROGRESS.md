@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 1 (S3.0a segments)]
+[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -40,7 +40,7 @@ own per-action yes (CLAUDE.md: earlier approval doesn't carry over).
 | Item | State | Evidence |
 |---|---|---|
 | Open items closed under R-26 | **done** | leftover laptop `next dev` :3100/:3102 stopped; `package-lock.json` + `TRAINING_SETUP.md` committed (scanned: no secrets/links); `pageerror` capture in the 6 other UI suites (server dev stack: 5 asserting suites ALL PASS, replays-ui probes ran, no page error anywhere; stack stopped after); D-7 tile → done inside S3.0 (worker writes Unknown PPE, backfill carries it) |
-| S3.0a recording window: `start − DETECTION_LEAD_MINUTES → end`, R-11 clip at the previous class's end, "now" from one `APP_TZ` (not MySQL `CURTIME()`), retry when MediaMTX was unreachable | **built, control side verified; segments NOT verified (G1 debt)** | `services/classWindows.js` + scheduler; `node --test test/` 6/6 (first APIserver unit tests). Live: real scheduler + real `mediamtx.js` + real dev-DB query, MediaMTX control API = local stand-in: 06:59:59 off · 07:00 MediaMTX 500 → not cached · 07:00:30 retried → record:true · 9:00 stays on (R-11 back-to-back) · 10:30 off. Found: a failed call used to be cached as done (class never recorded if MediaMTX was down at window start), and a never-registered path 404'd forever (now added + retried). **Blocked:** running a real MediaMTX — the auto-mode classifier denied downloading the binary; needs the user's choice |
+| S3.0a recording window: `start − DETECTION_LEAD_MINUTES → end`, R-11 clip at the previous class's end, "now" from one `APP_TZ` (not MySQL `CURTIME()`), retry when MediaMTX was unreachable | **done** | `services/classWindows.js` + scheduler; `node --test test/` 6/6 (first APIserver unit tests). Live: real scheduler + real `mediamtx.js` + real dev-DB query, MediaMTX control API = local stand-in: 06:59:59 off · 07:00 MediaMTX 500 → not cached · 07:00:30 retried → record:true · 9:00 stays on (R-11 back-to-back) · 10:30 off. Found: a failed call used to be cached as done (class never recorded if MediaMTX was down at window start), and a never-registered path 404'd forever (now added + retried). **G8 on a real MediaMTX** (user chose the server's v1.21.3 on dev ports, 127.0.0.1:18554/19997 via SSH tunnel, separate process, prod service untouched): synthetic stream published 15 s before the window → no segment; 07:00 tick → first segment +1.9 s; 4 × 10 s segments; 10:30 tick → last write +0.3 s, nothing after. Dev MediaMTX stopped and test segments deleted after. User also allowed (2026-11-10): downloading MediaMTX on the laptop and Docker Desktop for later MediaMTX tests |
 | S3.0b `processing_jobs` + watcher (finished segments only) | todo | — |
 | S3.0c offline worker → events (idempotent), clip + box JSON, Unknown PPE (D-7) | todo | — |
 
@@ -279,7 +279,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | – | Push 15 local commits (G11) | yes, after R-3 | – |
 
 ## G1 — UNVERIFIED CHUNKS (max 1)
-- **S3.0a recording window** (2026-11-10): scheduler decisions verified against a MediaMTX API stand-in; a real MediaMTX writing segments only inside the window is NOT yet seen (binary download blocked by auto mode; user to choose: allow the download, start MediaMTX in Docker, or use the server's installed binary on dev ports). Nothing else is built until this is closed.
+*(none; S3.0a closed 2026-11-10 on a real MediaMTX)*
 
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
