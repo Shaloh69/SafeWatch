@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 4/26 fixed (D-1, D-24, D-25, D-26) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -125,7 +125,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-24 | Admin enroll/dismiss wrote the admin id into `reviewed_by`/`enrolled_by` (TEACHERS FKs): wrong attribution | **FIXED 2026-11-09** | code | – | `reviewed_by_admin` column; teacher-only FK writes | admin dismiss → reviewed_by NULL, reviewed_by_admin 1 (live) |
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
-| D-27 | Database/Unknowns show "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | CONFIRMED 2026-11-09 (UI: clip says "Unknown · full PPE", row says not checked) | – | – | – | – |
+| D-27 | Database/Unknowns showed "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | **FIXED 2026-11-09** | UI: clip "Unknown · full PPE", row "not checked" | yes (`unknown-clip-ui.mjs` D-27 checks 2 FAIL before) | `/api/unknowns` returns the worst walk-by PPE + violations (S-3 scoped); row chips + sheet PPE check | eye-shield-missing event → row "Eye shield: missing", sheet "Missing" (live, 21/21) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 
 ## REGISTER 3 — Screens (15. Confirm in S0.5)

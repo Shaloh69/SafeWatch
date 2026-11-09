@@ -59,7 +59,7 @@ async function openFirstUnknown(page) {
   await sheet(page).waitFor();
 }
 
-let extraEvent = null;
+let extraEvent = null; let d27 = null;
 try {
   // 1) Admin: Identify sheet shows the clip; screenshots both themes
   for (const theme of ['dark', 'light']) {
@@ -177,7 +177,23 @@ try {
     check('events API down: error shown in the sheet', ok === 1);
     await ctx.close();
   }
+  // 6) D-27: an Unknown's PPE is checked like anyone's (CLAUDE.md detection rules). Make one Unknown's
+  //    walk-by lack the eye shield (temporary, restored below); its row and sheet must say so.
+  {
+    const [[ev]] = await db.query("SELECT e.id, e.ppe_status, e.violations, e.unknown_detection_id FROM events e JOIN unknown_detections ud ON ud.id = e.unknown_detection_id WHERE ud.status = 'pending' ORDER BY e.started_at DESC LIMIT 1");
+    d27 = ev;
+    await db.query("UPDATE events SET ppe_status = 'NON_COMPLIANT', violations = ? WHERE id = ?", [JSON.stringify(['eyeshield_missing']), ev.id]);
+    const { page, ctx } = await open('admin', 'dark', `/attendance?open=u${ev.unknown_detection_id}`);
+    await sheet(page).waitFor(); await page.waitForTimeout(450);
+    const rowTitles = await page.getByRole('row').filter({ hasText: 'Unknown student' }).first().locator('[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title')));
+    const sheetTxt = await sheet(page).textContent();
+    await page.screenshot({ path: `${out}/unknown-ppe-admin-violation-dark.png` });
+    check('D-27: Unknown row shows its walk-by PPE (eye shield missing)', rowTitles.includes('Eye shield: missing') && rowTitles.includes('Coverall: worn'), JSON.stringify(rowTitles));
+    check('D-27: Unknown sheet shows the PPE check', sheetTxt.includes('PPE check') && sheetTxt.includes('Missing'));
+    await ctx.close();
+  }
 } finally {
+  if (d27) await db.query('UPDATE events SET ppe_status = ?, violations = ? WHERE id = ?', [d27.ppe_status, d27.violations == null ? null : JSON.stringify(d27.violations), d27.id]);
   if (extraEvent) await db.query('DELETE FROM events WHERE id = ?', [extraEvent]);
   await db.end(); await browser.close();
 }

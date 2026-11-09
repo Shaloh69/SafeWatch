@@ -16,7 +16,9 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
     // S6.3b: the replay clip(s) of this walk-by (events written by the offline worker), oldest
     // first. A teacher only gets events inside their own classes (S-3), same rule as /api/events.
     const evScope = teacher ? ' AND es.teacher_id = ?' : '';
-    const params = teacher ? [req.user.id, status, req.user.id] : [status];
+    // D-27: an Unknown's PPE is checked like anyone's. Report the worst walk-by verdict
+    // (NON_COMPLIANT > COMPLIANT > UNKNOWN), with that walk-by's violations.
+    const params = teacher ? [req.user.id, req.user.id, status, req.user.id] : [status];
     const rows = await query(
       `SELECT ud.id, ud.camera_id, ud.schedule_id, ud.clip_url, ud.status, ud.student_id, ud.reviewed_by,
               ud.reviewed_at, ud.detected_at, ud.possible_match_student_id, ud.possible_match_distance,
@@ -25,7 +27,12 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
               sc.class_name, su.code AS subject_code,
               (SELECT GROUP_CONCAT(e.id ORDER BY e.started_at) FROM events e
                  JOIN schedules es ON es.id = e.schedule_id
-                WHERE e.unknown_detection_id = ud.id${evScope}) AS event_ids
+                WHERE e.unknown_detection_id = ud.id${evScope}) AS event_ids,
+              (SELECT JSON_OBJECT('status', e.ppe_status, 'violations', e.violations) FROM events e
+                 JOIN schedules es ON es.id = e.schedule_id
+                WHERE e.unknown_detection_id = ud.id${evScope}
+                ORDER BY FIELD(e.ppe_status, 'NON_COMPLIANT', 'COMPLIANT', 'UNKNOWN'), e.started_at
+                LIMIT 1) AS ppe
        FROM unknown_detections ud
        JOIN cameras c ON c.id = ud.camera_id
        LEFT JOIN students ps ON ps.id = ud.possible_match_student_id
@@ -35,7 +42,15 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
        ORDER BY ud.detected_at DESC`,
       params
     );
-    res.json(rows.map((r) => ({ ...r, event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [] })));
+    res.json(rows.map(({ ppe, ...r }) => {
+      const p = typeof ppe === 'string' ? JSON.parse(ppe) : ppe;   // null = no processed walk-by yet
+      return {
+        ...r,
+        event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [],
+        ppe_status: p?.status ?? null,
+        violations: p?.violations ?? null,
+      };
+    }));
   } catch (e) {
     next(e);
   }

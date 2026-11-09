@@ -31,6 +31,7 @@ interface Row {
   scheduleId: number | null; className: string; camera: string | null; at: Date; outcome: Outcome;
   violations: string[]; face: string | null; person: string | null; source: 'camera' | 'manual';
   events: number[];   // S6.3b: replay clip ids of this walk-by (oldest first)
+  ppe: 'compliant' | 'violation' | 'unchecked';   // D-27: PPE is checked for Unknowns too
   maybe?: { id: number | null; name: string | null; distance: number | null };
 }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
@@ -46,10 +47,12 @@ const OUTCOME: Record<Outcome, { label: string; chip: string }> = {
   unknown: { label: 'Unknown', chip: 'bg-pending/15 text-pending' },
 };
 
+const ppeOf = (s: string | null | undefined): Row['ppe'] => (s === 'COMPLIANT' ? 'compliant' : s === 'NON_COMPLIANT' ? 'violation' : 'unchecked');
+
 /** Status of one PPE item for a row: ok / missing / unknown */
 function itemState(r: Row, item: string): 'ok' | 'missing' | 'unknown' {
-  if (r.outcome === 'compliant') return 'ok';
-  if (r.outcome !== 'violation') return 'unknown';
+  if (r.ppe === 'compliant') return 'ok';
+  if (r.ppe !== 'violation') return 'unknown';
   return r.violations.some((v) => violationLabel(v).startsWith(item.split(' ')[0])) ? 'missing' : 'ok';
 }
 
@@ -114,12 +117,12 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
       key: `a${a.id}`, kind: 'student', id: a.id, name: a.student_name, number: a.student_number, scheduleId: a.schedule_id,
       className: clean(a.class_name), camera: a.camera_name, at: dbWall(a.detected_at), source: a.source,
       outcome: a.ppe_status === 'COMPLIANT' ? 'compliant' : a.ppe_status === 'NON_COMPLIANT' ? 'violation' : 'unchecked',
-      violations: a.violations ?? [], face: a.face_crop_url, person: a.person_crop_url, events: a.event_ids ?? [],
+      violations: a.violations ?? [], face: a.face_crop_url, person: a.person_crop_url, events: a.event_ids ?? [], ppe: ppeOf(a.ppe_status),
     }));
     const fromUnk = unknowns.map((u): Row => ({
       key: `u${u.id}`, kind: 'unknown', id: u.id, name: 'Unknown student', number: null, scheduleId: u.schedule_id,
       className: u.class_name ? clean(u.class_name) : 'No class linked', camera: u.camera_name, at: dbWall(u.detected_at), source: 'camera',
-      outcome: 'unknown', violations: [], face: u.face_crop_url, person: u.person_crop_url, events: u.event_ids ?? [],
+      outcome: 'unknown', violations: u.violations ?? [], face: u.face_crop_url, person: u.person_crop_url, events: u.event_ids ?? [], ppe: ppeOf(u.ppe_status),
       maybe: { id: u.possible_match_student_id ?? null, name: u.possible_match_name, distance: u.possible_match_distance },
     }));
     return [...fromUnk, ...fromAtt].sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -208,7 +211,7 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
                       <span className="block truncate text-xs text-foreground-muted">{r.number ?? (r.maybe?.name ? `possibly ${r.maybe.name}` : '—')}</span></span></span></td>
                   <td className="px-4 py-2.5"><span className="block max-w-[220px] truncate">{r.className}</span><span className="text-xs text-foreground-muted">{r.camera ?? 'manual mark'}</span></td>
                   <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{clock(r.at)}<span className="block text-xs text-foreground-muted">{timeAgo(r.at)}</span></td>
-                  <td className="px-4 py-2.5">{r.kind === 'unknown' ? <span className="text-xs text-foreground-muted">checked after naming</span> : <PpeIcons row={r} />}</td>
+                  <td className="px-4 py-2.5"><PpeIcons row={r} /></td>
                   <td className="px-4 py-2.5"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${OUTCOME[r.outcome].chip}`}>{OUTCOME[r.outcome].label}</span>
                     {pend && <span className="ml-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-surface-raised px-2 py-1 text-xs text-foreground-muted"><Hourglass className="h-3 w-3" />awaiting admin</span>}</td>
                   <td className="px-4 py-2.5 text-right"><span className="inline-flex items-center gap-1 text-xs font-medium text-foreground-muted">{r.kind === 'unknown' ? 'Identify' : 'View'} <ChevronRight className="h-4 w-4" /></span></td>
@@ -334,18 +337,7 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
           {!isUnknown && (
             <section>
               <h3 className="text-sm font-semibold">PPE check</h3>
-              <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border">
-                {PPE_ITEMS.map((it) => {
-                  const s = itemState(row, it.key);
-                  return (
-                    <li key={it.key} className="flex items-center gap-3 px-4 py-3 text-sm">
-                      {s === 'ok' ? <ShieldCheck className="h-5 w-5 text-compliant" /> : s === 'missing' ? <ShieldX className="h-5 w-5 text-violation" /> : <CircleHelp className="h-5 w-5 text-foreground-muted" />}
-                      <span className="flex-1">{it.label}</span>
-                      <span className={`text-xs font-semibold ${s === 'ok' ? 'text-compliant' : s === 'missing' ? 'text-violation' : 'text-foreground-muted'}`}>{s === 'ok' ? 'Worn' : s === 'missing' ? 'Missing' : 'Not checked'}</span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <PpeList row={row} />
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Attendance</dt><dd className="mt-0.5 font-medium">Present{row.source === 'manual' ? ' (manual)' : ''}</dd></div>
                 <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Student no.</dt><dd className="mt-0.5 font-medium tabular-nums">{row.number ?? '—'}</dd></div>
@@ -408,6 +400,14 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
                   <button onClick={() => setConfirm('instructor')} className="mt-3 h-10 w-full rounded-lg bg-accent font-semibold text-on-accent hover:bg-accent-hover">Mark as instructor</button>
                 </div>
               )}
+            </section>
+          )}
+
+          {isUnknown && (
+            <section>
+              <h3 className="text-sm font-semibold">PPE check</h3>
+              <p className="mt-0.5 text-xs text-foreground-muted">{row.events.length > 1 ? 'Worst result across their walk-bys.' : 'Checked on this walk-by, before they were named.'}</p>
+              <PpeList row={row} />
             </section>
           )}
         </div>
@@ -487,5 +487,23 @@ function WalkByReplay({ row }: { row: Row }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** The three PPE items for one walk-by (students and Unknowns alike, D-27). */
+function PpeList({ row }: { row: Row }) {
+  return (
+    <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border">
+      {PPE_ITEMS.map((it) => {
+        const s = itemState(row, it.key);
+        return (
+          <li key={it.key} className="flex items-center gap-3 px-4 py-3 text-sm">
+            {s === 'ok' ? <ShieldCheck className="h-5 w-5 text-compliant" /> : s === 'missing' ? <ShieldX className="h-5 w-5 text-violation" /> : <CircleHelp className="h-5 w-5 text-foreground-muted" />}
+            <span className="flex-1">{it.label}</span>
+            <span className={`text-xs font-semibold ${s === 'ok' ? 'text-compliant' : s === 'missing' ? 'text-violation' : 'text-foreground-muted'}`}>{s === 'ok' ? 'Worn' : s === 'missing' ? 'Missing' : 'Not checked'}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
