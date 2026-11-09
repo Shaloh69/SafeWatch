@@ -11,10 +11,10 @@
  * every chart has a table twin; a refetch holds the previous frame at reduced opacity.
  * TWIN COMPONENT: identical in both apps; `role` only changes copy and the instructor column.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, CalendarRange, Footprints, Minus, RefreshCw, ShieldCheck, ShieldX, Table2, Users, X,
+  AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, CalendarRange, Download, Footprints, Minus, RefreshCw, ShieldCheck, ShieldX, Table2, Users, X,
 } from 'lucide-react';
 import useAnalytics, { type Analytics, type ClassStat, type DayItems, type DayStat } from '@/lib/useAnalytics';
 import { clock } from '@/lib/format';
@@ -93,12 +93,69 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   );
 }
 
+// ---------- CSV export (spec §3.10): exactly what the page shows for the current filters ----------
+/** One CSV cell: quoted when needed; a leading = + - @ is neutralised so a spreadsheet never runs it as a formula. */
+function cell(v: string | number | null | undefined) {
+  if (v === null || v === undefined) return '';
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+export function analyticsCsv(d: Analytics, role: Role, selected: ClassStat | null) {
+  const rows: (string | number | null)[][] = [];
+  const t = d.totals;
+  rows.push(['SafeWatch analytics', `${d.range.from} to ${d.range.to}`, selected ? className(selected) : `All ${role === 'teacher' ? 'my ' : ''}classes`]);
+  rows.push([]);
+  rows.push(['Summary', 'walk-bys', 'checked', 'full PPE', 'lacking PPE', 'not identified', 'sessions held', 'attendances', 'attendance rate']);
+  rows.push(['this period', t.walkbys, t.checked, t.compliant, t.violations, t.unidentified, t.sessions_held, t.attendances, t.attendance_rate === null ? null : Number(t.attendance_rate.toFixed(4))]);
+  const p = d.previous;
+  rows.push([`previous (${d.range.prev_from} to ${d.range.prev_to})`, p.walkbys, p.checked, p.compliant, p.violations, p.unidentified, p.sessions_held, p.attendances, p.attendance_rate === null ? null : Number(p.attendance_rate.toFixed(4))]);
+  rows.push([]);
+  rows.push(['Day', 'walk-bys', 'full PPE', 'lacking PPE', 'not checked', 'not identified']);
+  d.daily.forEach((r) => rows.push([r.date, r.walkbys, r.compliant, r.violation, r.unchecked, r.unidentified]));
+  rows.push([]);
+  rows.push(['Day', ...ITEMS.map((i) => `${i.label} missing`)]);
+  d.violations_by_item.forEach((r) => rows.push([r.date, ...ITEMS.map((i) => r[i.k])]));
+  rows.push([]);
+  rows.push(['Class', 'subject', ...(role === 'admin' ? ['instructor'] : []), 'sessions held', 'students seen', 'attendances', 'attendance rate', 'walk-bys', 'lacking PPE']);
+  (selected ? [selected] : d.classes).forEach((c) => rows.push([className(c), c.subject_title, ...(role === 'admin' ? [c.teacher_name] : []), c.sessions_held, c.students_seen, c.attendances, c.rate === null ? null : Number(c.rate.toFixed(4)), c.walkbys, c.violations]));
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+function downloadCsv(d: Analytics, role: Role, selected: ClassStat | null) {
+  const blob = new Blob(['\ufeff' + analyticsCsv(d, role, selected)], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `safewatch-analytics-${d.range.from}_${d.range.to}${selected ? `-${className(selected).replace(/[^\w-]+/g, '_')}` : ''}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // ---------- page ----------
 export default function AnalyticsView({ role }: { role: Role }) {
   const [days, setDays] = useState<number>(14);
   const [classKey, setClassKey] = useState<string | null>(null);
   const [walkView, setWalkView] = useState<'chart' | 'table'>('chart');
   const [itemView, setItemView] = useState<'chart' | 'table'>('chart');
+  // Filters live in the URL (?days=&class=), so a filtered view survives a refresh and can be shared (spec §3.10).
+  // Read after mount (no hydration mismatch, no Suspense needed), written back with replaceState (no history spam).
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const dq = Number(q.get('days'));
+    if ((RANGES as readonly number[]).includes(dq)) setDays(dq);
+    if (q.get('class')) setClassKey(q.get('class'));
+    setUrlRead(true);
+  }, []);
+  useEffect(() => {
+    if (!urlRead) return;
+    const q = new URLSearchParams(window.location.search);
+    if (days === 14) q.delete('days'); else q.set('days', String(days));
+    if (classKey) q.set('class', classKey); else q.delete('class');
+    const qs = q.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, [days, classKey, urlRead]);
   const { data, state, refreshing, error, updated, reload } = useAnalytics(days, classKey);
   const loading = state === 'loading' && !data;
   const failed = state === 'error';
@@ -169,6 +226,10 @@ export default function AnalyticsView({ role }: { role: Role }) {
             <X className="h-4 w-4" aria-hidden /> Clear
           </button>
         )}
+        <button onClick={() => d && downloadCsv(d, role, selected)} disabled={!d || none}
+          className="inline-flex h-[38px] items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium hover:bg-surface-raised disabled:opacity-50">
+          <Download className="h-4 w-4" aria-hidden /> Export CSV
+        </button>
         <span className="ml-auto inline-flex items-center gap-2 text-xs text-foreground-muted">
           {updated && !failed && <>Updated {clock(updated)}</>}
           <button onClick={reload} aria-label="Refresh" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-raised">
