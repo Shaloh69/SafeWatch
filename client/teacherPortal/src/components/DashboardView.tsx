@@ -77,7 +77,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
     // walk-bys per hour (camera rows only: a manual mark is not a walk-by)
     type HourRow = { compliant: number; violation: number; unknown: number; unidentified: number };
     const hours = new Map<number, HourRow>();
-    const kind = (p?: string | null) => (p === 'COMPLIANT' ? 'compliant' : p === 'NON_COMPLIANT' ? 'violation' : 'unknown') as const;
+    const kind = (p?: string | null): 'compliant' | 'violation' | 'unknown' => (p === 'COMPLIANT' ? 'compliant' : p === 'NON_COMPLIANT' ? 'violation' : 'unknown');
     const bump = (h: number, k: 'compliant' | 'violation' | 'unknown', unidentified = false) => {
       const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0, unidentified: 0 }; r[k]++; if (unidentified) r.unidentified++; hours.set(h, r);
     };
