@@ -82,7 +82,16 @@ def stretches(scores: list[float], fps: float = MOTION_FPS, min_area: float = MO
             out[-1][1] = t
         else:
             out.append([t, t])
-    return [(max(0.0, a - pad_s), min(duration, b + 1 / fps + pad_s)) for a, b in out]
+    padded: list[list[float]] = []
+    for a, b in out:
+        a, b = max(0.0, a - pad_s), min(duration, b + 1 / fps + pad_s)
+        # D-32: merge AFTER padding too. Overlapping padded stretches sent the same seconds to two trackers
+        # (one person = two walk-bys), and sub-gap pauses split one scene into several trackers.
+        if padded and a - padded[-1][1] <= gap_s:
+            padded[-1][1] = max(padded[-1][1], b)
+        else:
+            padded.append([a, b])
+    return [(a, b) for a, b in padded]
 
 
 def frames(path: str, info: dict, t0: float, t1: float, fps: float) -> Iterator[tuple[float, np.ndarray]]:
