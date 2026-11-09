@@ -17,7 +17,7 @@ deploy/server-pc/README.md only if touching the server. Open with the status lin
   seen lacking PPE (decide with D-7); the other UI suites should also listen for `pageerror` (D-30 showed only there).
 - Server dev stack STOPPED; production NSSM services Stopped + Manual (never started). Laptop: two SafeWatch `next dev`
   servers (:3100/:3102) from an earlier session were still running at the end; the user was asked whether to stop them.
-- Repo still public (R-3); 4 local commits since `6da5bb0` not pushed (G11).
+- Repo still public (R-3); nothing pushed (this session added 6 commits after `6da5bb0`, on top of earlier unpushed ones; G11).
 
 ## 1. Then, in order
 1. **S3.0 worker** (new phase S3): offline single-worker job over finished MediaMTX segments → `events` (idempotent
