@@ -12,13 +12,26 @@ const as = (t) => ({ headers: { Authorization: `Bearer ${t}` } });
 const admin = await login('admin');
 const teacher = await login('teacher');
 
+// Expected counts come from the DB (the fixtures grew a 13-day history for S6.4 Analytics).
+const { createRequire } = await import('module');
+const path = await import('path');
+const { fileURLToPath } = await import('url');
+const apiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../server/APIserver');
+const req = createRequire(path.join(apiDir, 'package.json'));
+req('dotenv').config({ path: path.join(apiDir, '.env') });
+const db = await req('mysql2/promise').createConnection({ host: process.env.DB_HOST, port: +process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
+const [[n]] = await db.query(`SELECT (SELECT COUNT(*) FROM events) total, (SELECT COUNT(*) FROM events WHERE schedule_id IS NOT NULL) scheduled,
+  (SELECT COUNT(*) FROM events e JOIN schedules sc ON sc.id = e.schedule_id JOIN teachers t ON t.id = sc.teacher_id WHERE t.email = 'teacher@safewatch.local') mine`);
+await db.end();
+const N = { all: Math.min(Number(n.total), 500), mine: Math.min(Number(n.mine), 500), scheduled: Number(n.scheduled), mineSum: Number(n.mine) };
+
 ok((await j('/api/events')).s === 401, 'no token → 401');
 ok((await j('/api/events?schedule_id=abc', as(admin))).s === 400, 'bad schedule_id → 400');
 
 const all = await j('/api/events', as(admin));
-ok(all.s === 200 && all.b.length === 20, 'admin list = 20', `got ${all.b.length}`);
+ok(all.s === 200 && all.b.length === N.all, `admin list = ${N.all} (all events)`, `got ${all.b.length}`);
 const mine = await j('/api/events', as(teacher));
-ok(mine.s === 200 && mine.b.length === 17, 'teacher list = 17 (own classes only, S-3)', `got ${mine.b.length}`);
+ok(mine.s === 200 && mine.b.length === N.mine && N.mine < N.all, `teacher list = ${N.mine} (own classes only, S-3)`, `got ${mine.b.length}`);
 const mineIds = new Set(mine.b.map((e) => e.id));
 const foreign = all.b.find((e) => !mineIds.has(e.id));
 ok(!!foreign, 'there is an event in another teacher\'s class');
@@ -26,7 +39,7 @@ ok((await j(`/api/events/${foreign.id}`, as(teacher))).s === 403, 'teacher GET o
 ok((await j('/api/events/999999', as(admin))).s === 404, 'missing event → 404');
 const sa = await j('/api/events/summary', as(admin)), st = await j('/api/events/summary', as(teacher));
 const sum = (r) => r.b.reduce((n, x) => n + x.events, 0);
-ok(sa.s === 200 && sum(sa) === 20 && st.s === 200 && sum(st) === 17, 'summary admin 20 / teacher 17', `${sum(sa)}/${sum(st)}`);
+ok(sa.s === 200 && sum(sa) === N.scheduled && st.s === 200 && sum(st) === N.mineSum, `summary admin ${N.scheduled} / teacher ${N.mineSum}`, `${sum(sa)}/${sum(st)}`);
 ok((await j('/api/events/summary')).s === 401, 'summary no token → 401');
 
 const one = await j(`/api/events/${mine.b[0].id}`, as(teacher));

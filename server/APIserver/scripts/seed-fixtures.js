@@ -202,6 +202,72 @@ async function main() {
     console.warn('events table missing: apply migrations/2026-11-09_s30_events.sql (skipped fixture events)');
   }
 
+  // --- S6.4 Analytics: 13 past days of the same classes (synthetic, deterministic) so the time series
+  //     have something to show. Weekday pattern, Sundays off; dev-teacher classes draw from students A–H,
+  //     Rivera's from I–J only (keeps "seen only in another teacher's class" true for S-3 tests).
+  //     Violations get rarer towards today (a visible trend); history Unknowns are dismissed, never pending. ---
+  let rnd = 0x5afe;
+  const rand = () => { rnd = (rnd + 0x6d2b79f5) | 0; let t = Math.imul(rnd ^ (rnd >>> 15), 1 | rnd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ITEMS = ['eyeshield_missing', 'steeltoe_missing', 'coverall_lower_missing', 'coverall_upper_missing'];
+  const pickViol = () => { const r = rand(); const first = r < 0.45 ? 0 : r < 0.75 ? 1 : r < 0.9 ? 2 : 3; return rand() < 0.2 ? [ITEMS[first], ITEMS[(first + 1) % 4]] : [ITEMS[first]]; };
+  const PATTERN = { // weekday → [schedule index from today's list (class + teacher + subject), start, end, attend rate]
+    1: [[0, '07:30', '09:00', 0.88], [3, '13:00', '15:00', 0.8]], 3: [[0, '07:30', '09:00', 0.85], [3, '13:00', '15:00', 0.75]],
+    5: [[0, '07:30', '09:00', 0.8], [3, '13:00', '15:00', 0.85]], 2: [[1, '08:00', '10:00', 0.9], [2, '13:00', '15:00', 0.7]],
+    4: [[1, '08:00', '10:00', 0.86], [2, '13:00', '15:00', 0.72]], 6: [[1, '08:00', '10:00', 0.8], [2, '13:00', '15:00', 0.65]],
+  };
+  let hSched = 0, hAtt = 0, hUnk = 0, hEv = 0;
+  for (let back = 13; back >= 1; back--) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    for (const [si, start, end, attend] of PATTERN[day.getDay()] ?? []) {
+      const [name, tid, , , subj] = sched[si];
+      const res = await query(
+        `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [tid, subj, name, stamp(day).slice(0, 10), `${start}:00`, `${end}:00`, JSON.stringify([camIds[0]])]);
+      const sid = res.insertId; hSched++;
+      const [sh, sm] = start.split(':').map(Number);
+      const t0 = new Date(day.getFullYear(), day.getMonth(), day.getDate(), sh, sm);
+      const roster = tid === teacherIds[0] ? [0, 1, 2, 3, 4, 5, 6, 7] : [8, 9];
+      const pViol = 0.1 + back * 0.025;
+      const writeEvent = async (key, at, extra) => {
+        const c = extra.unk ? 'walkby-unknown' : extra.ppe === 'UNKNOWN' ? 'walkby-person-only'
+          : extra.ppe === 'NON_COMPLIANT' ? (extra.viol.includes('eyeshield_missing') ? 'walkby-no-eyeshield' : 'walkby-no-lower-boots') : 'walkby-compliant';
+        await query(
+          `INSERT INTO events (event_key, camera_id, schedule_id, student_id, unknown_detection_id, attendance_log_id,
+             ppe_status, violations, started_at, ended_at, clip_path, clip_offset_ms, boxes_path, face_crop_url, person_crop_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, ?, ?, ?)`,
+          [key, camIds[0], sid, extra.student ?? null, extra.unk ?? null, extra.att ?? null, extra.ppe,
+           extra.viol ? JSON.stringify(extra.viol) : null, stamp(at), stamp(new Date(at.getTime() + 3000)),
+           `fixtures/${c}.mp4`, `fixtures/${c}.json`, crop(extra.sIdx), person(extra.sIdx)]).catch((e) => { if (e.code !== 'ER_NO_SUCH_TABLE') throw e; hEv--; });
+        hEv++;
+      };
+      for (const s of roster) {
+        if (rand() >= attend) continue;
+        const r = rand();
+        const [ppe, viol] = r < pViol ? ['NON_COMPLIANT', pickViol()] : r < pViol + 0.08 ? ['UNKNOWN', null] : ['COMPLIANT', null];
+        const at = new Date(t0.getTime() + Math.round((rand() * 35 - 20) * 60000)); // walks in 20 min before .. 15 min after start
+        const a = await query(
+          `INSERT INTO attendance_logs (student_id, schedule_id, camera_id, source, ppe_status, violations,
+             thumbnail_url, face_crop_url, person_crop_url, detected_at)
+           VALUES (?, ?, ?, 'camera', ?, ?, ?, ?, ?, ?)`,
+          [studentIds[s], sid, camIds[0], ppe, viol ? JSON.stringify(viol) : null, crop(s), crop(s), person(s), stamp(at)]);
+        hAtt++;
+        await writeEvent(`fx:h${a.insertId}`, at, { att: a.insertId, student: studentIds[s], ppe, viol, sIdx: s });
+      }
+      if (rand() < 0.45) { // a stranger walked through and was dismissed later
+        const at = new Date(t0.getTime() + Math.round(rand() * 30 * 60000));
+        const ppe = rand() < 0.35 ? 'NON_COMPLIANT' : 'COMPLIANT';
+        const viol = ppe === 'NON_COMPLIANT' ? pickViol() : null;
+        const u = await query(
+          `INSERT INTO unknown_detections (camera_id, schedule_id, clip_url, embedding, status, face_crop_url, person_crop_url, detected_at, reviewed_at)
+           VALUES (?, ?, ?, ?, 'dismissed', ?, ?, ?, ?)`,
+          [camIds[0], sid, crop(11), ZERO_EMB, crop(11), person(1), stamp(at), stamp(at)]);
+        hUnk++;
+        await writeEvent(`fx:hu${u.insertId}`, at, { unk: u.insertId, ppe, viol, sIdx: 11 });
+      }
+    }
+  }
+
   // --- alerts (legacy unsupervised table, still read by GET /api/alerts) ---
   for (const [sIdx, ppe, viol, off] of [
     [5, 'NON_COMPLIANT', ['eyeshield_missing'], -15],
@@ -226,7 +292,8 @@ async function main() {
   } catch { /* access_requests migration not applied */ }
 
   console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ${accessReqs} access request, ` +
-    `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts, ${nEv} events.`);
+    `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts, ${nEv} events; ` +
+    `history (13 days): ${hSched} schedules, ${hAtt} attendance rows, ${hUnk} dismissed unknowns, ${hEv} events.`);
   process.exit(0);
 }
 
