@@ -19,23 +19,34 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       segments of camera 1 (schedule 1130) and never the one being written (174 KB → 492 KB during the scan);
       camera 2 (no class today) → `skipped`, schedule NULL (R-9); the last segment queued only after 30 s quiet,
       end = its last write; a repeat scan added 0 rows
-- [ ] Offline worker (single process, models loaded once): motion pre-pass → decode the motion
+- [x] Offline worker (single process, models loaded once): motion pre-pass → decode the motion
       stretches at ≈10–15 fps → detection, tracking, identity, per-person PPE → events.
       Idempotent: re-running a segment doesn't duplicate rows
-- [ ] `events` table + event clip export (≈2 s before to 2 s after, H.264) + per-frame box JSON;
+      **Done 2026-11-10** (`python -m app.worker`, `app/worker/{media,engines,walkby,persons,store,process}.py`).
+      Event key = camera + segment + start ms + first-box centre x (start ms alone collided for two people
+      entering together: found by the regression). Real models load once (6.6 s, ~1.0 GB RSS). COST: see PROGRESS
+- [x] `events` table + event clip export (≈2 s before to 2 s after, H.264) + per-frame box JSON;
       attendance and Unknown rows link to the event
       (2026-11-09 PART: `events` table (`migrations/2026-11-09_s30_events.sql`, idempotent `event_key`) and
-      the box-JSON contract v1 (documented in `AIserver/scripts/make_fixture_clips.py`) exist; the
-      worker-side clip export does not. Fixture events point at synthetic clips)
+      the box-JSON contract v1 (documented in `AIserver/scripts/make_fixture_clips.py`) exist.)
+      **Done 2026-11-10**: worker cuts ±2 s H.264 faststart clips (moov before mdat checked) + box JSON v1; the
+      event row links the attendance / Unknown row it wrote; overlay drawn from the JSON viewed on a clip frame.
+      Crops are written under CLIPS_DIR as relative paths: the dashboards can't show them until S2 R-25 serves
+      them through signed URLs (the clip itself already plays)
 - [x] Authenticated clip and annotation routes in APIserver (scoped per S-3); private storage
       (2026-11-09: `routes/events.js`; clip via 300 s signed token on a derived key (R-4), Range 206,
       `CLIPS_DIR` gitignored; 20-case live matrix ALL PASS incl. teacher 403, token misuse 401/403,
       and naming an Unknown relabels its clip (R-15) with the row checked in MySQL)
 - [ ] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
       and admin
-- [ ] Regression test with a fixture video (actors or synthetic, **no real students**): known
+- [x] Regression test with a fixture video (actors or synthetic, **no real students**): known
       walker → 1 event + 1 attendance row; Unknown walker → 1 Unknown with preview; re-run → no
       duplicates
+      **Done 2026-11-10**: `scripts/worker_regression.py` (synthetic block figures, ground-truth engines; the
+      real models can't see block figures, so model accuracy stays S5's job). 5 walk-bys → 5 events, 1
+      attendance row linked by both walk-bys of the known walker (300 s rule on event time), 2 Unknowns with the
+      class id (D-21), D-16 two people in one frame (only the one in sneakers flagged), faceless walker
+      NON_COMPLIANT (D-7); re-run: 5 skipped, counts unchanged. Seen failing first: the key collision above
 
 ## S3.1 — D-2 Timezone (if S0.2 confirmed it)
 - [ ] Set an explicit session time zone on both pools (`SET time_zone = '+08:00'`, or a configured
@@ -67,9 +78,12 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
 - [ ] Admin UI to assign students to a class
 
 ## S3.7 — Walk-past pipeline (D-16 to D-20, SYSTEM-ANALYSIS §4a)
-- [ ] D-16: PPE item boxes assigned to the person box that contains them; the verdict is per person,
+- [x] D-16: PPE item boxes assigned to the person box that contains them; the verdict is per person,
       not per frame. Regression test: two people in one frame, one missing a helmet → only that
       person is flagged (seen failing first)
+      **Done 2026-11-10** in the worker (the production path, R-14): `app/worker/persons.py`, `tests/test_persons.py`
+      seen failing on a frame-level stub (A got B's improper eye shield), passing after; also per-category
+      aggregation over the track (boots seen far, eye shield close). `/api/frame/process` (debug only) unchanged
 - [ ] D-17: track matching uses the ArcFace embedding plus box overlap; `max_age` in seconds.
       RULED 2026-10-19: superseded by R-14. Recordings give consecutive frames at ≈10–15 fps, so IoU
       tracking holds. Revisit only if S5.5 shows fragmentation
@@ -83,6 +97,9 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       relays RTSP
 - [ ] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
 - [ ] D-20: blur scored on the face crop
+- [ ] (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
+      below exist in `app/worker/walkby.py` with uncalibrated starting values 50 px / 0.5 / 40 / 45°; no dedicated
+      "30 px face never identifies" test yet, and nothing calibrated)
 - [ ] Quality gate before identity (§4c): minimum face px, det score, face-crop blur, yaw. Frames
       below it never decide identity, set a preview, or become an enrolment sample. Regression test:
       a 30 px face never produces an attendance row or an Unknown preview

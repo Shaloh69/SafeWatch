@@ -67,12 +67,15 @@ class PPEDetector:
         check_model_names(self.model.names)   # S4.2: refuse a model on another taxonomy
 
     def detect(self, image_bytes: bytes, confidence: Optional[float] = None) -> dict:
-        conf = confidence if confidence is not None else self.confidence
-
         nparr = np.frombuffer(image_bytes, np.uint8)
         image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("Could not decode image")
+        return self.detect_array(image, confidence)
+
+    def detect_array(self, image: np.ndarray, confidence: Optional[float] = None) -> dict:
+        """Same as detect() on an already-decoded BGR frame (the offline worker decodes video itself)."""
+        conf = confidence if confidence is not None else self.confidence
 
         # Predict at the lowest threshold any class might actually want
         # (Fix 3's per-class thresholds can go below the global default for

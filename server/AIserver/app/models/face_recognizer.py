@@ -28,11 +28,13 @@ class FaceRecognizer:
     and compares against a list of known embeddings.
     """
 
-    def __init__(self, model_name: str = "buffalo_l", device: str = "cpu"):
+    def __init__(self, model_name: str = "buffalo_l", device: str = "cpu", allowed_modules: list[str] | None = None):
+        # allowed_modules: the offline worker loads only detection + 3D landmarks (pose) + recognition
+        # (buffalo_l also ships 2D landmarks and gender/age, which nothing here reads): less RAM and CPU.
         try:
             from insightface.app import FaceAnalysis
             providers = ["CUDAExecutionProvider"] if device == "cuda" else ["CPUExecutionProvider"]
-            self.app = FaceAnalysis(name=model_name, providers=providers)
+            self.app = FaceAnalysis(name=model_name, providers=providers, allowed_modules=allowed_modules)
             self.app.prepare(ctx_id=0 if device == "cuda" else -1, det_size=(640, 640))
             logger.info(f"InsightFace loaded ({model_name}) on {device}")
         except Exception as e:
@@ -50,7 +52,10 @@ class FaceRecognizer:
         image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("Could not decode image")
+        return self.extract_faces_array(image)
 
+    def extract_faces_array(self, image: np.ndarray) -> list[dict]:
+        """Same as extract_faces() on an already-decoded BGR frame."""
         # InsightFace expects BGR (same as OpenCV)
         faces = self.app.get(image)
 

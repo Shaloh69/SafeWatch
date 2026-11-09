@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · S3.0 1/6 (recording window) · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 9/31 fixed (D-1, D-24..D-31) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · S3.0 6/7 (backlog metric left) · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 13/31 fixed (D-1, D-7, D-16, D-21, D-22, D-24..D-31; worker path) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 · S1.1 pytest 20 · worker cost: ~1.0 GB RAM, 1.3–3.0 s/frame (laptop) · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -39,9 +39,9 @@ after); production, Pi, AIserver on the server untouched. Design calls under R-2
 | Item | State | Evidence |
 |---|---|---|
 | S3.0b `processing_jobs` (dev DB) + watcher: finished segments only, R-10/R-11 attribution ported to Python and tested on the same cases, R-9 skip | **done** | migration applied to `safewatch_dev` only (`SHOW CREATE TABLE` = file; also in `schema.sql`). Shared case file `server/shared/class-window-cases.json` run by `node --test` (7/7) and `pytest tests` (11); mutation (R-11 clip removed) caught. **G8 on a real MediaMTX v1.21.3 on the laptop** (download checksum-verified, user-allowed; 10 s segments, 2 synthetic streams): mid-recording scan queued camera 1's 2 finished segments under schedule 1130 and NOT the one being written (grew 174 → 492 KB during the scan); camera 2 (no class today) → `skipped`, NULL schedule (R-9); last segment queued only after 30 s quiet (held back at 20 s), end = last write; repeat scan 0 rows. Found: `node --test test/` fails on Node 22.19 ("Cannot find module …\test"); docs now say `node --test`. Server zone = Malay Peninsula ST (UTC+8) = APP_TZ offset, so MediaMTX's local-time names parse correctly |
-| S3.0c worker: motion pre-pass → decode stretches → person tracks → per-person PPE (D-16) → gated identity → idempotent events + clip + box JSON v1; Unknown PPE (D-7) | todo | — |
-| S3.0c regression (synthetic video): known → 1 event + 1 attendance; Unknown → 1 Unknown; re-run → no duplicates | todo | — |
-| Worker cost on the laptop (RAM, seconds per class) with the real models | todo | — |
+| S3.0c worker: motion pre-pass → decode stretches → person tracks → per-person PPE (D-16) → gated identity → idempotent events + clip + box JSON v1; Unknown PPE (D-7) | **done** | `python -m app.worker` (one process; models once; scan → claim → process; crash → requeue). D-16 test seen failing on a frame-level stub, then 5/5; `pytest tests` 20. Overlay drawn from the worker's box JSON on its own clip frame viewed: boxes on the figures, D's sneakers red, A2 dim non-subject |
+| S3.0c regression (synthetic video): known → 1 event + 1 attendance; Unknown → 1 Unknown; re-run → no duplicates | **PASS** | `scripts/worker_regression.py` ALL PASS on `safewatch_dev` (rows cleaned after, 0 left): 5 events as expected, 1 attendance linked by both A walk-bys, 2 Unknowns with class id + event time, clips H.264 moov-before-mdat, JSON v1 offset 2000 ms; re-run 5 skipped, counts (5,1,2) unchanged. **Seen failing first:** two walkers entering in the same frame got ONE event key (start ms) → D dropped as "existing" (and their clips would share a file); key + file now carry the first box's centre x. Also found: a segment dated in the future never goes quiet (fixture moved to the past; real recordings can't be) |
+| Worker cost on the laptop (RAM, seconds per class) with the real models | **measured** | i7-12650H (16 threads), 15.7 GB, AC power, run-1 `ppe.pt` + buffalo_l (det, 3D pose, ArcFace only). Load 6.6 s, **peak RSS 1.0 GB**. YOLO26m@1280 **1.32 s/frame** warm foreground (same at 720p/1080p: letterboxed to 1280), 1.65 fg / 2.12 bg in a cold probe, **2.95 s/frame sustained** over a 40-min background run (~1 core: throttled). SCRFD 0.15 s/frame, 0.18 s per face (ArcFace + pose), pre-pass ~1 s per video minute. ⇒ per second of motion at 10 fps ≈ 16.5–33 s. A class = 120 min recorded (30 lead + 90); motion share UNMEASURED (needs the real camera): 5 min → 1.4–2.7 h, 10 min → 2.8–5.5 h, 30 min → 8–16 h per class per camera. **Does not fit the server as is** (0.67 GB free). Not yet tried, in cost order: PROCESS_FPS 5 (§4a's 6–15 frames per walk-by still met), OpenVINO export of the same weights (no retrain), YOLO on every 2nd frame, yolo26s (Kaggle retrain). All need a real-footage check |
 
 ## G2 PHASE TABLE — S3 session 1 (2026-11-10, derived from `CONTINUE-S3-SESSION-1.md` and the S3 phase file)
 **R-26 (user, 2026-11-10): "on all that's open, do what you recommend and just inform me."** Applied to every open
@@ -186,7 +186,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-4 | Unbounded tracklet memory | CONFIRMED (code) | – | – | – | – |
 | D-5 | PPE taxonomy mismatch, no model deployed | **TAXONOMY FIXED 2026-11-10** (S4.2); model deployed on the laptop only (`models/ppe.pt`, gitignored), not on the server (no AIserver there yet) | yes (old 10 names vs model 9) | startup check FAILs the bootstrap model | `ppe_taxonomy.json` + startup assertion | run-1 `best.pt` loads, classes match (9), live `/api/detect` |
 | D-6 | No class roster | CONFIRMED, ruling R-1 | – | – | – | – |
-| D-7 | Violations by unrecognised people in class not recorded | CONFIRMED (code) | – | – | – | – |
+| D-7 | Violations by unrecognised people in class not recorded | **FIXED 2026-11-10 (worker path, R-14)** | code | – | every walk-by in a class window is an event with its own PPE verdict, Unknown or faceless included | regression: Unknown B NON_COMPLIANT, faceless E NON_COMPLIANT [lower_ppe_improper] (live dev DB). Open: dashboard Violations tile still counts identified only (D-29 a) |
 | D-8 | Unknown enroll not transactional | CONFIRMED (code) | – | – | – | – |
 | D-9 | No schedule recurrence | CONFIRMED, ruling R-2 | – | – | – | – |
 | D-10 | No pagination | CONFIRMED (code) | – | – | – | – |
@@ -195,13 +195,13 @@ clip, so optimistic; not deployment-camera evidence.
 | D-13 | Alerts upload full frame | CONFIRMED (code) | – | – | – | – |
 | D-14 | Enroll doesn't validate student id | CONFIRMED (code) | – | – | – | – |
 | D-15 | Deprecated startup hook, `--reload` | CONFIRMED | – | – | – | – |
-| D-16 | PPE verdict per frame, shared by everyone in it | CONFIRMED (code) | – | – | – | – |
+| D-16 | PPE verdict per frame, shared by everyone in it | **FIXED 2026-11-10 (worker path)** | code | yes (`tests/test_persons.py` on a frame-level stub) | `app/worker/persons.py`: items → containing person; per-category track aggregation | regression video: A2 and D in one frame, only D flagged (box JSON overlay viewed). `/api/frame/process` (debug) unchanged |
 | D-17 | Walker's frames break into one-frame tracks; 3-frame PPE rule unreachable | CONFIRMED (logic) | – | – | – | – |
 | D-18 | Small faces lost at det_size 640 | SUSPECTED | – | – | – | – |
 | D-19 | Agent: blocking POST, full-res JPEG, stale RTSP frames | CONFIRMED / SUSPECTED | – | – | – | – |
 | D-20 | Blur ranked on the whole frame, not the face | CONFIRMED (code) | – | – | – | – |
-| D-21 | Unknowns never linked to their class (schedule_id NULL) | CONFIRMED (code) | – | – | – | – |
-| D-22 | No class detection window / lead time; processes 24/7 | CONFIRMED vs requirement | – | – | – | – |
+| D-21 | Unknowns never linked to their class (schedule_id NULL) | **FIXED 2026-11-10 (worker path)** | code | – | worker writes the class whose window holds the walk-by | regression: both Unknowns carry the class id (live) |
+| D-22 | No class detection window / lead time; processes 24/7 | **FIXED 2026-11-10 (recorder S3.0a + worker)** | code | – | record only in windows; watcher skips segments outside every window; worker drops walk-bys outside (R-9) | real MediaMTX: no-class camera → `skipped`; regression job filed under the class via the 07:00 lead |
 | D-24 | Admin enroll/dismiss wrote the admin id into `reviewed_by`/`enrolled_by` (TEACHERS FKs): wrong attribution | **FIXED 2026-11-09** | code | – | `reviewed_by_admin` column; teacher-only FK writes | admin dismiss → reviewed_by NULL, reviewed_by_admin 1 (live) |
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |

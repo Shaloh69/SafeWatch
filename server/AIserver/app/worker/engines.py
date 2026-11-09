@@ -1,0 +1,80 @@
+"""What the worker asks of the models, per decoded frame (S3.0c):
+
+    analyze(frame_bgr, t) -> (detections, faces)
+      detections: [{cls, conf, box:[x1,y1,x2,y2]}]   PPE model output incl. "person"
+      faces:      [{box:[x1,y1,x2,y2], det_score, pose{pitch,yaw,roll}|None, embedding[512]}]
+
+RealEngines: the deployed YOLO PPE model + InsightFace, loaded ONCE per worker process (single worker).
+FixtureEngines: replays the ground truth written next to a SYNTHETIC regression video
+(scripts/make_regression_video.py), so the regression test runs the whole worker (motion, decode,
+tracking, D-16 assignment, identity gate, events, clips, DB) without a model that can see block figures.
+Model accuracy is S5's job (real walk-throughs), not this test's.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+
+import numpy as np
+
+
+def _xyxy(b: dict) -> list[float]:
+    return [b["x"], b["y"], b["x"] + b["width"], b["y"] + b["height"]]
+
+
+class RealEngines:
+    name = "real"
+
+    def __init__(self, model_path: str | None = None, device: str | None = None):
+        from app.models.face_recognizer import FaceRecognizer
+        from app.models.ppe_detector import PPEDetector
+        device = device or os.getenv("DEVICE", "cpu")
+        self.ppe = PPEDetector(model_path or os.getenv("MODEL_PATH", "./models/ppe.pt"), device,
+                               float(os.getenv("CONFIDENCE_THRESHOLD", "0.5")))
+        self.faces = FaceRecognizer(device=device, allowed_modules=["detection", "landmark_3d_68", "recognition"])
+
+    def analyze(self, frame: np.ndarray, t: float):
+        r = self.ppe.detect_array(frame)
+        dets = [{"cls": d["class"], "conf": d["confidence"], "box": _xyxy(d["bbox"])} for d in r["detections"]]
+        faces = []
+        if any(d["cls"] == "person" for d in dets):   # faces only matter inside a person box (D-16)
+            faces = [{"box": _xyxy(f["bbox"]), "det_score": f["confidence"], "pose": f["pose"],
+                      "embedding": f["embedding"]} for f in self.faces.extract_faces_array(frame)]
+        return dets, faces
+
+
+def identity_vector(identity: str) -> list[float]:
+    """A deterministic, L2-normalised 512-d stand-in embedding for a SYNTHETIC identity. Two different
+    identities are ~orthogonal (cosine distance ~1), far outside the 0.40 / 0.55 bands."""
+    seed = int.from_bytes(hashlib.sha256(identity.encode()).digest()[:8], "little")
+    v = np.random.default_rng(seed).standard_normal(512)
+    return (v / np.linalg.norm(v)).round(6).tolist()
+
+
+class FixtureEngines:
+    name = "fixture"
+
+    def __init__(self, truth_path: str):
+        doc = json.loads(open(truth_path, encoding="utf-8").read())
+        self.frames = doc["frames"]
+        self.times = np.array([f["t"] for f in self.frames])
+        self.half = 1.0 / doc["fps"]   # a decoded frame is within one source frame of its truth row
+        self._vec: dict[str, list[float]] = {}
+
+    def analyze(self, frame: np.ndarray, t: float):
+        i = int(np.abs(self.times - t).argmin())
+        if abs(self.times[i] - t) > self.half:
+            return [], []
+        dets, faces = [], []
+        for p in self.frames[i]["people"]:
+            dets.append({"cls": "person", "conf": 0.95, "box": p["box"]})
+            dets += [{"cls": it["cls"], "conf": 0.85, "box": it["box"]} for it in p["items"]]
+            f = p.get("face")
+            if f:
+                if f["identity"] not in self._vec:
+                    self._vec[f["identity"]] = identity_vector(f["identity"])
+                faces.append({"box": f["box"], "det_score": f.get("det_score", 0.9),
+                              "pose": {"pitch": 0.0, "yaw": f.get("yaw", 0.0), "roll": 0.0},
+                              "embedding": self._vec[f["identity"]]})
+        return dets, faces
