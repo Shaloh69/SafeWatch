@@ -11,7 +11,8 @@ repo is public). Secrets live only in `D:\SafeWatchData\secrets\` (Admins + SYST
 | DB / user | `safewatch_dev` / `sw_dev` | `safewatch` / `sw_prod` (sw_dev cannot read it) |
 | API / admin / teacher | :3001 / :3100 / :3102, all Tailscale-only | :4001 / :4100 / :4102, localhost only |
 | How people reach it | `http://100.73.32.85:3100` etc. | Admin: `http://100.73.32.85:4080` (Tailscale). Teachers: the Quick Tunnel URL |
-| Process manager | `D:\SafeWatchData\run\dev-stack.ps1 start\|stop\|status\|restart-api` | NSSM services `SafeWatch*` (`prod-services.ps1`) |
+| Process manager | `D:\SafeWatchData\run\dev-stack.ps1 start\|stop [api,admin,teacher]`, `status`, `restart-api` (source: `deploy/server-pc/dev-stack.ps1`) | NSSM services `SafeWatch*` (`prod-services.ps1`), **Manual, stopped** |
+| When it runs | Only the parts the current task needs (e.g. `start api,teacher`), stopped when done | **Not during development** (user, 2026-11-09). Starting it is a P2 action: ask first |
 | Media | `D:\SafeWatchData\media\dev\clips` | `D:\SafeWatchData\media\prod\clips`, recordings in `...\media\recordings` (7 days) |
 | Logs | `D:\SafeWatchData\logs\dev` | `D:\SafeWatchData\logs\prod` (10 MB rotation) |
 
@@ -44,7 +45,9 @@ copy D:\SafeWatchData\api-package-lock.json D:\SafeWatchProd\server\APIserver\pa
 powershell -File D:\SafeWatchProd\deploy\server-pc\prod-env.ps1
 npm ci in server\APIserver, client\adminConsole, client\teacherPortal; npx next build in both clients
 powershell -File D:\SafeWatchProd\deploy\server-pc\prod-db-init.ps1 -AdminEmail <email>
-powershell -File D:\SafeWatchProd\deploy\server-pc\prod-services.ps1 -Action install ; then -Action start
+powershell -File D:\SafeWatchProd\deploy\server-pc\prod-services.ps1 -Action install   # Manual start type
+powershell -File D:\SafeWatchProd\deploy\server-pc\prod-services.ps1 -Action start     # only with a yes
+# going live (boot start): -Action install -AutoStart
 powershell -File D:\SafeWatchProd\deploy\server-pc\prod-url.ps1
 ```
 Update: pull, `npm ci` where lockfiles changed, rebuild the clients, `prod-services.ps1 -Action stop`

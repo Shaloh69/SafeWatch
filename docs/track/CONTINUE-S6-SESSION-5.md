@@ -5,15 +5,21 @@ docs/track/TRACK-RULES.md §2b, §2c, §3 · DESIGN.md · docs/track/phases/S6-d
 deploy/server-pc/README.md (only if touching the server). Open with the status line.
 
 ## State (2026-11-09)
-- Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85, SSH `unkno`, PowerShell 5.1 remote shell) runs:
+- **User rule (2026-11-09): "dont run production yet; when developing run what's needed for that part."**
+  Everything SafeWatch on the server is STOPPED at session end. Start only the dev parts a task needs, stop
+  them when done. Never start production without a yes.
+- Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85, SSH `unkno`, PowerShell 5.1 remote shell) has:
   - **Dev** `D:\SafeWatch`: API :3001, admin :3100, teacher :3102 (tailnet-reachable), DB `safewatch_dev`
     (fixtures), clips `D:\SafeWatchData\media\dev\clips`. Control: `powershell -NoProfile -ExecutionPolicy
-    Bypass -File D:\SafeWatchData\run\dev-stack.ps1 start|stop|status|restart-api`.
-  - **Production** `D:\SafeWatchProd`: NSSM services `SafeWatch{API,Admin,Teacher,Proxy,MediaMTX,Tunnel}`.
-    Admin `http://100.73.32.85:4080` (Tailscale). Teachers: Quick Tunnel URL (changes on restart; run
-    `D:\SafeWatchProd\deploy\server-pc\prod-url.ps1`). DB `safewatch`: 1 admin (`admin@safewatch.local`, password
-    only in `D:\SafeWatchData\secrets\prod-admin.txt`), 3 departments, nothing else. **Every production write
-    is its own yes (P2).** No AIserver on the server.
+    Bypass -File D:\SafeWatchData\run\dev-stack.ps1 start|stop [api,admin,teacher]` / `status` / `restart-api`
+    (default = all three; source `deploy/server-pc/dev-stack.ps1`, copy it to the run folder after edits).
+    API-only work: `start api` + `run-all.mjs --no-ui` or `--only events-api,...`; a teacher page: `start
+    api,teacher` + `--only <suite>`; the full suite needs all three.
+  - **Production** `D:\SafeWatchProd`: NSSM services `SafeWatch{API,Admin,Teacher,Proxy,MediaMTX,Tunnel}`,
+    **Stopped, start type Manual**. When live: admin `http://100.73.32.85:4080` (Tailscale), teachers via a
+    Quick Tunnel URL (new on every start; `prod-url.ps1`). DB `safewatch`: 1 admin (`admin@safewatch.local`,
+    password only in `D:\SafeWatchData\secrets\prod-admin.txt`), 3 departments, nothing else. **Every
+    production start or write is its own yes (P2).** No AIserver on the server.
 - Code reaches the server only as a git bundle: `git bundle create <scratch>/safewatch.bundle --all` → scp to
   `D:/SafeWatchData/safewatch.bundle` → `git -C D:\SafeWatch pull --ff-only origin main` (and `D:\SafeWatchProd`
   for prod, then rebuild + restart its services). The dev checkout is ok to update; prod needs a yes.

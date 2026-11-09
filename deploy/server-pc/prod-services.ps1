@@ -1,9 +1,11 @@
 # PRODUCTION services on the server PC (idempotent). Needs an elevated shell (the admin SSH login is).
 #   API :4001, Admin :4100, Teacher :4102 (all three bound for the proxy), front proxy (public
 #   127.0.0.1:8080 + tailnet :4080), MediaMTX (RTSP :8554, API 127.0.0.1:9997), Cloudflare Quick Tunnel.
-# Each runs under NSSM as LocalSystem, starts at boot, restarts on exit; logs in D:\SafeWatchData\logs\prod.
+# Each runs under NSSM as LocalSystem, restarts on exit; logs in D:\SafeWatchData\logs\prod.
+# Start type is MANUAL: production is not run during development (user, 2026-11-09). Pass -AutoStart
+# (with -Action install) only when going live, so the services start at boot.
 # Firewall: only 4080 (Admin Console) and 8554 (Pi relay) are opened, and only to Tailscale (100.64.0.0/10).
-param([string]$Root = 'D:\SafeWatchProd', [ValidateSet('install', 'start', 'stop', 'status', 'remove')][string]$Action = 'status')
+param([string]$Root = 'D:\SafeWatchProd', [ValidateSet('install', 'start', 'stop', 'status', 'remove')][string]$Action = 'status', [switch]$AutoStart)
 $ErrorActionPreference = 'Stop'
 $bin = 'D:\SafeWatchData\bin'; $logs = 'D:\SafeWatchData\logs\prod'
 $nssm = "$bin\nssm.exe"
@@ -56,7 +58,7 @@ function Install-All {
     & $nssm set $name AppRotateBytes 10485760 | Out-Null
     & $nssm set $name AppExit Default Restart | Out-Null
     & $nssm set $name AppRestartDelay 5000 | Out-Null
-    & $nssm set $name Start SERVICE_AUTO_START | Out-Null
+    & $nssm set $name Start $(if ($AutoStart) { 'SERVICE_AUTO_START' } else { 'SERVICE_DEMAND_START' }) | Out-Null
     & $nssm set $name DisplayName "SafeWatch $($s.log) (production)" | Out-Null
     "configured $name"
   }

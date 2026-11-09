@@ -5,19 +5,20 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/28 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 6 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod UP · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/28 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 6 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
 S6 session 4 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-5.md`).
-0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) runs BOTH stacks** (runbook + undo:
-   `deploy/server-pc/README.md`). Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102,
-   `D:\SafeWatchData\run\dev-stack.ps1`. Production: `D:\SafeWatchProd`, `safewatch` (14 tables, 1 admin
-   `admin@safewatch.local`, password only in `D:\SafeWatchData\secrets\prod-admin.txt`, 3 departments, nothing
-   else), NSSM services `SafeWatch{API,Admin,Teacher,Proxy,MediaMTX,Tunnel}` (auto-start). Admin Console:
-   `http://100.73.32.85:4080` (Tailscale). Teachers: the **Quick Tunnel URL, which changes on every
-   SafeWatchTunnel restart/reboot** (`prod-url.ps1`; 2026-11-09: `<quick-tunnel-url>`).
-   Server RAM: 1.0 GB free with both stacks (SafeWatch ≈ 384 MB). No AIserver on the server yet.
+0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
+   (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
+   developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
+   start only the parts the task needs (`dev-stack.ps1 start api,teacher`), stop them when done. Production:
+   `D:\SafeWatchProd`, `safewatch` (14 tables, 1 admin `admin@safewatch.local`, password only in
+   `D:\SafeWatchData\secrets\prod-admin.txt`, 3 departments, nothing else), NSSM services
+   `SafeWatch{API,Admin,Teacher,Proxy,MediaMTX,Tunnel}` **Stopped + Manual**; starting them needs a yes. When
+   live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
+   `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
 1. Next work: S6.4 **Analytics** and **Camera health** (template-first, real API, dataviz rules: one axis,
    status colour only with icon + word, hover layer) → S4.2 taxonomy → S3.0 worker (R-10 lead window).
