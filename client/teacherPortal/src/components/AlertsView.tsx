@@ -8,8 +8,8 @@
  * sign-ups here (S6.4, R-19 amended): approve creates the instructor account.
  */
 import { useMemo, useState } from 'react';
+import CropImage from '@/components/CropImage';
 import Link from 'next/link';
-import Image from 'next/image';
 import { toast } from 'sonner';
 import { AlertTriangle, CameraOff, Check, CheckCircle2, CircleHelp, Hourglass, Inbox, RefreshCw, ShieldX, UserPlus, X, XCircle } from 'lucide-react';
 import useAlertsData, { type AccessRow, type RequestRow } from '@/lib/useAlertsData';
@@ -137,7 +137,7 @@ export default function AlertsView({ role }: { role: Role }) {
                   const body = (
                     <>
                       <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface-raised">
-                        {it.img ? <Image src={it.img} alt="" fill sizes="44px" className="object-cover" /> : it.access ? <UserPlus className="absolute inset-0 m-auto h-5 w-5 text-accent" /> : <K.icon className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}
+                        {it.img ? <CropImage src={it.img} alt="" fill sizes="44px" className="object-cover" /> : it.access ? <UserPlus className="absolute inset-0 m-auto h-5 w-5 text-accent" /> : <K.icon className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2"><span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${K.tone}`}>{K.label.replace(/s$/, '')}</span><span className="text-xs text-foreground-muted">{it.kind === 'camera' ? 'now' : `${clock(it.at)} · ${timeAgo(it.at)}`}</span></span>

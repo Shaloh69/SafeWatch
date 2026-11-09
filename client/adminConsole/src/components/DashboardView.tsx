@@ -8,8 +8,8 @@
  * All data: live APIserver via useDashboardData (teachers only receive their own schedules).
  */
 import { useEffect, useMemo, useState } from 'react';
+import CropImage from '@/components/CropImage';
 import Link from 'next/link';
-import Image from 'next/image';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, ArrowRight, CameraOff, CheckCircle2, Clock3, HelpCircle, PlayCircle, RefreshCw, ShieldCheck, ShieldX, Users, Video,
@@ -240,7 +240,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
               <li key={it.key}>
                 <Link href={it.href} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-surface-raised">
                   <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-surface-raised">
-                    {it.img ? <Image src={it.img} alt="" fill sizes="44px" className="object-cover" />
+                    {it.img ? <CropImage src={it.img} alt="" fill sizes="44px" className="object-cover" />
                       : <span className="flex h-full w-full items-center justify-center"><CameraOff className="h-5 w-5 text-foreground-muted" /></span>}
                     <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-tl-md ${it.kind === 'unknown' ? 'bg-pending' : it.kind === 'ppe' ? 'bg-violation' : 'bg-idle'}`} />
                   </span>

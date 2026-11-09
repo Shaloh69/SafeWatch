@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const { withCropUrls } = require('../services/media');
 const axios  = require('axios');
 const { body, param } = require('express-validator');
 const { query } = require('../db');
@@ -42,7 +43,7 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
        ORDER BY ud.detected_at DESC`,
       params
     );
-    res.json(rows.map(({ ppe, ...r }) => {
+    res.json(withCropUrls(rows).map(({ ppe, ...r }) => {
       const p = typeof ppe === 'string' ? JSON.parse(ppe) : ppe;   // null = no processed walk-by yet
       return {
         ...r,

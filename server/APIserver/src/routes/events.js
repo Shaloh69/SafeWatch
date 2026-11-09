@@ -21,6 +21,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const backlog = require('../services/backlog');
+const { cropUrl } = require('../services/media');
 
 const CLIPS_DIR = path.resolve(process.env.CLIPS_DIR || path.join(__dirname, '..', '..', '..', 'data', 'clips'));
 const CLIP_TOKEN_TTL_S = 300;
@@ -55,7 +56,7 @@ function shape(r) {
     ppe_status: r.ppe_status,
     violations: typeof r.violations === 'string' ? JSON.parse(r.violations) : r.violations,
     started_at: r.started_at, ended_at: r.ended_at, clip_offset_ms: r.clip_offset_ms,
-    face_crop_url: r.face_crop_url, person_crop_url: r.person_crop_url,
+    face_crop_url: cropUrl(r.face_crop_url), person_crop_url: cropUrl(r.person_crop_url),
   };
 }
 

@@ -10,7 +10,7 @@
  * status colour only next to an icon + word.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
+import CropImage from '@/components/CropImage';
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowLeft, CalendarCheck, CircleHelp, Clapperboard, Footprints, Pencil, RefreshCw, ShieldCheck, ShieldX, UserRound,
@@ -102,7 +102,7 @@ export default function StudentProfileView({ id, role }: { id: number; role: Rol
       {/* Identity header card */}
       <section className="mt-4 flex flex-col gap-5 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center">
         <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-surface-raised">
-          {student?.thumbnail_url ? <Image src={student.thumbnail_url} alt="" fill sizes="80px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-9 w-9 text-foreground-muted" />}
+          {student?.thumbnail_url ? <CropImage src={student.thumbnail_url} alt="" fill sizes="80px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-9 w-9 text-foreground-muted" />}
         </span>
         <div className="min-w-0 flex-1">
           {loading ? <><Skeleton className="h-8 w-56" /><Skeleton className="mt-2 h-4 w-40" /></> : (

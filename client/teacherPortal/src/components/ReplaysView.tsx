@@ -10,7 +10,7 @@
  * class list says which, and how many detections were already logged for it.
  */
 import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
+import CropImage from '@/components/CropImage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CircleHelp, Clapperboard, Film, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
@@ -179,7 +179,7 @@ export default function ReplaysView({ role }: { role: Role }) {
             {listState !== 'loading' && shown.map((e) => (
               <li key={e.id}>
                 <button onClick={() => pick(e.id)} aria-pressed={current?.id === e.id} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${current?.id === e.id ? 'border-accent/60 bg-accent/5' : 'border-border bg-surface hover:bg-surface-raised'}`}>
-                  <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-raised">{e.face_crop_url ? <Image src={e.face_crop_url} alt="" fill sizes="56px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-6 w-6 text-foreground-muted" />}</span>
+                  <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-raised">{e.face_crop_url ? <CropImage src={e.face_crop_url} alt="" fill sizes="56px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-6 w-6 text-foreground-muted" />}</span>
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate font-medium ${e.kind === 'unknown' ? 'text-pending' : ''}`}>{e.kind === 'unknown' ? 'Unknown student' : e.label}</span>
                     <span className="block text-xs text-foreground-muted">{clock(dbWall(e.started_at))} · {e.camera_name}</span>

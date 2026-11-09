@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const { withCropUrls } = require('../services/media');
 const { Parser } = require('json2csv');
 const { query } = require('../db');
 const { body, param, query: queryValidator } = require('express-validator');
@@ -46,7 +47,7 @@ router.get(
       sql += ' ORDER BY al.detected_at DESC';
 
       const rows = await query(sql, params);
-      res.json(rows.map((r) => ({ ...r, event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [] })));
+      res.json(withCropUrls(rows).map((r) => ({ ...r, event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [] })));
     } catch (e) {
       next(e);
     }
@@ -128,7 +129,7 @@ router.get(
        GROUP BY s.id`,
         [req.params.schedule_id, req.params.schedule_id]
       );
-      res.json(rows);
+      res.json(withCropUrls(rows, ['face_crop_url', 'person_crop_url', 'last_face_crop_url']));
     } catch (e) {
       next(e);
     }

@@ -3,6 +3,7 @@
 // approve or reject. Ownership is checked server-side: a teacher may only file requests about
 // detections from their own classes.
 const router = require('express').Router();
+const { withCropUrls } = require('../services/media');
 const { body, param, query: queryValidator } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
@@ -49,7 +50,7 @@ router.get('/', requireAuth(['admin', 'teacher']),
       if (status !== 'all') { sql += ' AND r.status = ?'; params.push(status); }
       if (req.user.role === 'teacher') { sql += ' AND r.requested_by = ?'; params.push(req.user.id); }
       sql += ' ORDER BY r.created_at DESC';
-      res.json(await query(sql, params));
+      res.json(withCropUrls(await query(sql, params), ['target_face_crop_url']));
     } catch (e) { next(e); }
   });
 

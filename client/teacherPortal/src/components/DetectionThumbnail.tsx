@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import Image from 'next/image';
+import CropImage from '@/components/CropImage';
 
 /**
  * SAFEWATCH_MODEL_TRAINING.md C1b / SAFEWATCH_DESIGN_AND_HOSTING.md §3.7 —
@@ -43,7 +43,7 @@ function Crop({ url, alt, sizeClass }: { url?: string | null; alt: string; sizeC
         aria-label={`Enlarge ${alt}`}
         className={`relative ${sizeClass} rounded overflow-hidden bg-surface-raised shrink-0 hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-accent`}
       >
-        <Image src={url} alt={alt} fill className="object-cover" onError={() => setFailed(true)} />
+        <CropImage src={url} alt={alt} fill className="object-cover" onError={() => setFailed(true)} />
       </button>
       {open && (
         <div
@@ -51,7 +51,7 @@ function Crop({ url, alt, sizeClass }: { url?: string | null; alt: string; sizeC
           onClick={() => setOpen(false)}
         >
           <div className="relative w-[min(90vw,600px)] h-[min(90vh,600px)]">
-            <Image src={url} alt={alt} fill className="object-contain" />
+            <CropImage src={url} alt={alt} fill className="object-contain" />
           </div>
         </div>
       )}

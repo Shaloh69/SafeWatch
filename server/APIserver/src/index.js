@@ -49,6 +49,7 @@ app.use('/api/alerts',     alertsRoutes);
 app.use('/api/subjects',   require('./routes/subjects'));
 app.use('/api/requests',   require('./routes/requests'));
 app.use('/api/events',     require('./routes/events'));
+app.use('/api/media',      require('./routes/media'));   // S2 R-25: signed worker crops (R-4)
 app.use('/api/analytics',  require('./routes/analytics'));  // S6.4, S-3 scoped
 app.use('/api/access-requests', require('./routes/accessRequests')); // S6.4: public POST, rate-limited
 

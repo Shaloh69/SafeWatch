@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const { withCropUrls } = require('../services/media');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
@@ -15,7 +16,7 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
        LEFT JOIN students s ON s.id = ua.student_id
        ORDER BY ua.detected_at DESC`
     );
-    res.json(rows);
+    res.json(withCropUrls(rows, ['face_crop_url', 'person_crop_url', 'frame_url', 'crop_url']));
   } catch (e) {
     next(e);
   }

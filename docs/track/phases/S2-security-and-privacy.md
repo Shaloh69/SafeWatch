@@ -39,6 +39,13 @@ failing.
       attempts only, 10 per IP+email / 30 per IP per 15 min; `tests/e2e/auth-ratelimit.mjs` seen
       failing then 9/9; box ticked late, in the session wrap-up commit)
 - [ ] Crops delivered by signed, expiring URLs (per R-4); buckets set to private
+      (2026-11-10 PART, production path: worker crops (relative paths under CLIPS_DIR, R-25 local disk) are rewritten
+      by every route that returns them (unknowns, attendance, events, requests, alerts, students) into 1-h signed
+      `/api/media/crop/<token>` URLs on a derived key; `routes/media.js` serves them (traversal + type guard).
+      `node --test` media cases seen failing on a stub; `tests/e2e/media-crop.mjs` 11/11 live incl. byte-identical
+      image, tampered/login token 401, missing 404, both dashboards render it (`CropImage`, unoptimised for signed
+      URLs). Left: the legacy frame-posting path (`storage.py` → Supabase public URLs) is not the production path;
+      remove it with the rest of the Supabase leftovers. CLIPS_DIR must be the same folder for API and worker)
 - [ ] CORS limited to the two dashboard origins; timing-safe key compare; plan separate per-Pi keys
       (at least documented)
 

@@ -5,6 +5,7 @@ const { body, param } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { withCropUrls } = require('../services/media');
 
 const upload = multer({ storage: multer.memoryStorage() });
 const ENROLLMENT_ANGLES = ['front', 'down', 'left', 'right', 'no_glasses'];
@@ -18,7 +19,7 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
        LEFT JOIN teachers t ON t.id = s.enrolled_by
        ORDER BY s.name`
     );
-    res.json(rows);
+    res.json(withCropUrls(rows, ['thumbnail_url']));
   } catch (e) {
     next(e);
   }
@@ -35,7 +36,7 @@ router.get(
       const [student] = await query(
         'SELECT s.*, t.name AS enrolled_by_name FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by WHERE s.id = ?', [req.params.id]);
       if (!student) return res.status(404).json({ error: 'Student not found' });
-      res.json(student);
+      res.json(withCropUrls([student], ['thumbnail_url'])[0]);
     } catch (e) {
       next(e);
     }

@@ -10,7 +10,7 @@
  * All data and actions go to the live APIserver (useDatabaseData).
  */
 import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
+import CropImage from '@/components/CropImage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -76,7 +76,7 @@ function PpeIcons({ row }: { row: Row }) {
 function Thumb({ url, size = 40 }: { url: string | null; size?: number }) {
   return (
     <span className="relative shrink-0 overflow-hidden rounded-lg bg-surface-raised" style={{ width: size, height: size }}>
-      {url ? <Image src={url} alt="" fill sizes={`${size}px`} className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-1/2 w-1/2 text-foreground-muted" />}
+      {url ? <CropImage src={url} alt="" fill sizes={`${size}px`} className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-1/2 w-1/2 text-foreground-muted" />}
     </span>
   );
 }
@@ -318,7 +318,7 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
             <div className="flex items-center gap-3">
               {[['Face', row.face, 'w-16'], ['Full body', row.person, 'w-12']].map(([label, url, w]) => (
                 <figure key={label} className={`relative h-16 ${w} shrink-0 overflow-hidden rounded-lg border border-border bg-canvas`}>
-                  {url ? <Image src={url} alt={`${label} crop`} fill sizes="64px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-1/2 w-1/2 text-foreground-muted" />}
+                  {url ? <CropImage src={url} alt={`${label} crop`} fill sizes="64px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-1/2 w-1/2 text-foreground-muted" />}
                 </figure>
               ))}
               <p className="text-xs text-foreground-muted">Face and full-body crops from the sharpest frame of this walk-by.</p>
@@ -327,7 +327,7 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
             <div className="grid grid-cols-[1fr_1.4fr] items-start gap-3">
               {[['Face', row.face], ['Full body', row.person]].map(([label, url]) => (
                 <figure key={label} className="overflow-hidden rounded-xl border border-border bg-canvas">
-                  <div className="relative aspect-[3/4]">{url ? <Image src={url} alt={`${label} crop`} fill sizes="240px" className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-foreground-muted">no image</span>}</div>
+                  <div className="relative aspect-[3/4]">{url ? <CropImage src={url} alt={`${label} crop`} fill sizes="240px" className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-foreground-muted">no image</span>}</div>
                   <figcaption className="px-3 py-2 text-xs text-foreground-muted">{label}</figcaption>
                 </figure>
               ))}

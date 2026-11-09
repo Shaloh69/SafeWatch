@@ -7,8 +7,8 @@
  * EnrollmentPanel, which goes through AIserver).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import CropImage from '@/components/CropImage';
 import { useSearchParams } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { AlertTriangle, ArrowUpRight, Pencil, Plus, RefreshCw, Search, ShieldX, UserPlus, UserRound, X } from 'lucide-react';
@@ -105,7 +105,7 @@ export default function StudentsView({ role }: { role: Role }) {
               return (
                 <tr key={s.id} onClick={() => setOpenId(s.id)} className="cursor-pointer hover:bg-surface-raised/60">
                   <td className="px-4 py-2.5"><span className="flex items-center gap-3">
-                    <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-surface-raised">{s.thumbnail_url ? <Image src={s.thumbnail_url} alt="" fill sizes="40px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}</span>
+                    <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-surface-raised">{s.thumbnail_url ? <CropImage src={s.thumbnail_url} alt="" fill sizes="40px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}</span>
                     <span className="min-w-0"><span className={`block truncate font-medium ${named(s) ? '' : 'text-pending'}`}>{s.name}</span><span className="block text-xs tabular-nums text-foreground-muted">{s.student_number ?? 'no student no.'}</span></span></span></td>
                   <td className="whitespace-nowrap px-4 py-2.5">{st?.last ? <>{timeAgo(dbWall(st.last.detected_at))}<span className="block text-xs text-foreground-muted">{clean(st.last.class_name)}</span></> : <span className="text-foreground-muted">never</span>}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{st?.seen ?? 0}</td>
@@ -120,7 +120,7 @@ export default function StudentsView({ role }: { role: Role }) {
           {loading && [0, 1, 2].map((i) => <li key={i} className="p-3"><Skeleton className="h-12 w-full" /></li>)}
           {!loading && shown.map((s) => (
             <li key={s.id}><button onClick={() => setOpenId(s.id)} className="flex w-full items-center gap-3 p-3 text-left">
-              <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full bg-surface-raised">{s.thumbnail_url ? <Image src={s.thumbnail_url} alt="" fill sizes="44px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}</span>
+              <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full bg-surface-raised">{s.thumbnail_url ? <CropImage src={s.thumbnail_url} alt="" fill sizes="44px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}</span>
               <span className="min-w-0 flex-1"><span className={`block truncate font-medium ${named(s) ? '' : 'text-pending'}`}>{s.name}</span><span className="block text-xs text-foreground-muted">{s.student_number ?? 'no student no.'} · {stats.get(s.id)?.seen ?? 0} walk-bys</span></span>
               {(stats.get(s.id)?.viol ?? 0) > 0 && <span className="rounded-full bg-violation/15 px-2 py-0.5 text-xs font-semibold text-violation">{stats.get(s.id)?.viol}</span>}
             </button></li>
@@ -165,7 +165,7 @@ function Profile({ s, rows, onClose, onSaved }: { s: Student; rows: Attendance[]
   return (
     <Sheet kicker="Student" title={s.name} onClose={onClose}>
       <div className="flex items-center gap-4">
-        <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-surface-raised">{s.thumbnail_url ? <Image src={s.thumbnail_url} alt="" fill sizes="80px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-8 w-8 text-foreground-muted" />}</span>
+        <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-surface-raised">{s.thumbnail_url ? <CropImage src={s.thumbnail_url} alt="" fill sizes="80px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-8 w-8 text-foreground-muted" />}</span>
         {!edit ? (
           <div className="min-w-0 flex-1"><p className="text-sm tabular-nums text-foreground-muted">{s.student_number ?? 'No student number'}</p><p className="text-xs text-foreground-muted">Named by {s.enrolled_by_name ?? '—'}</p>
             <button onClick={() => setEdit(true)} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium hover:bg-surface-raised"><Pencil className="h-3.5 w-3.5" /> Edit name</button></div>
