@@ -1,6 +1,7 @@
 """
-MySQL connection pool (Aiven).
+MySQL connection pool (the server PC's MySQL, R-25; no Aiven).
 All face embeddings are loaded from here so recognition is shared across cameras.
+TLS only when DB_SSL_CA is set (a remote DB); the server-PC DB is local or reached through an SSH tunnel.
 """
 
 import os
@@ -25,10 +26,9 @@ def get_pool() -> MySQLConnectionPool:
             user=os.environ["DB_USER"],
             password=os.environ["DB_PASSWORD"],
             database=os.environ["DB_NAME"],
-            ssl_ca=os.environ.get("DB_SSL_CA"),        # Aiven CA cert path
-            ssl_disabled=False,
+            **({"ssl_ca": os.environ["DB_SSL_CA"]} if os.environ.get("DB_SSL_CA") else {"ssl_disabled": True}),
         )
-        logger.info("MySQL pool connected (Aiven)")
+        logger.info(f"MySQL pool connected ({os.environ['DB_HOST']}:{os.environ.get('DB_PORT', 3306)}/{os.environ['DB_NAME']})")
     return _pool
 
 

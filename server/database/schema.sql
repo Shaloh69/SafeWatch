@@ -345,3 +345,30 @@ CREATE TABLE IF NOT EXISTS access_requests (
     INDEX idx_status (status),
     INDEX idx_email (email)
 );
+
+-- ------------------------------------------------------------
+-- processing_jobs (S3.0b, R-14): one per finished recording segment; see migrations/2026-11-10_s30b_processing_jobs.sql
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS processing_jobs (
+    id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    segment_path     VARCHAR(255) NOT NULL,           -- relative to RECORDINGS_DIR: camera_1/2026-11-10_07-00-01-123456.mp4
+    camera_id        INT UNSIGNED NOT NULL,
+    schedule_id      INT UNSIGNED DEFAULT NULL,       -- the class window the segment overlaps most (R-10/R-11)
+    segment_start    DATETIME(3)  NOT NULL,
+    segment_end      DATETIME(3)  NOT NULL,
+    state            ENUM('queued','processing','done','failed','skipped') NOT NULL DEFAULT 'queued',
+    attempts         TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    error            VARCHAR(1000) DEFAULT NULL,
+    events_written   INT UNSIGNED DEFAULT NULL,
+    frames_processed INT UNSIGNED DEFAULT NULL,
+    processing_ms    INT UNSIGNED DEFAULT NULL,
+    peak_rss_mb      INT UNSIGNED DEFAULT NULL,
+    enqueued_at      DATETIME(3)  NOT NULL,
+    started_at       DATETIME(3)  DEFAULT NULL,
+    finished_at      DATETIME(3)  DEFAULT NULL,
+    UNIQUE KEY uq_segment_path (segment_path),
+    INDEX idx_state_time (state, segment_start),
+    INDEX idx_camera_time (camera_id, segment_start),
+    CONSTRAINT fk_job_camera   FOREIGN KEY (camera_id)   REFERENCES cameras(id)   ON DELETE RESTRICT,
+    CONSTRAINT fk_job_schedule FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL
+);

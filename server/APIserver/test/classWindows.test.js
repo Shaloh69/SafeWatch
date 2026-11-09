@@ -42,6 +42,26 @@ test('localNow uses APP_TZ (Asia/Manila = UTC+8), not the host zone', () => {
   assert.deepEqual(n, { date: '2026-11-10', sec: 7 * 3600 + 15 * 60 + 30 });
 });
 
+// S3.0b: the SAME cases the Python worker's port is tested on (server/shared/class-window-cases.json),
+// so the recorder and the processor agree on which class owns each second.
+test('shared cases (also run by AIserver tests/test_windows.py)', () => {
+  const cases = require('../../shared/class-window-cases.json');
+  for (const c of cases.windowAt) {
+    const got = windowAt(windowsFor(cases.days[c.day], cases.lead), c.camera, toSec(c.at));
+    assert.equal(got ? got.scheduleId : null, c.expect, c.why);
+  }
+  for (const c of cases.windowFrom) {
+    const one = windowsFor(cases.days[c.day], cases.lead).find((x) => x.scheduleId === c.schedule && x.cameraId === c.camera);
+    assert.equal(one.from, toSec(c.from), c.why);
+  }
+  for (const c of cases.recording) {
+    assert.deepEqual([...recordingCameras(windowsFor(cases.days[c.day], cases.lead), toSec(c.at))].sort(), c.expect);
+  }
+  for (const c of cases.localNow) {
+    assert.deepEqual(localNow(new Date(c.utc), c.tz), { date: c.date, sec: toSec(c.time) }, c.why);
+  }
+});
+
 test('scheduler: a failed MediaMTX call is retried on the next tick, not cached as done', async () => {
   const db = require('../src/db');
   const realQuery = db.query;

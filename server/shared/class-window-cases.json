@@ -1,0 +1,40 @@
+{
+  "_comment": "S3.0a/S3.0b: ONE set of class-window cases (R-9, R-10, R-11, APP_TZ). Read by server/APIserver/test/classWindows.test.js (recording) AND server/AIserver/tests/test_windows.py (processing), so the two ports of windowsFor/windowAt can't drift. Times are seconds-of-day written as HH:MM:SS; null = no window.",
+  "lead": 30,
+  "days": {
+    "main": [
+      { "id": 1, "camera_ids": "[1]", "start_time": "07:30:00", "end_time": "09:00:00" },
+      { "id": 2, "camera_ids": [1], "start_time": "09:10:00", "end_time": "10:30:00" },
+      { "id": 3, "camera_ids": "[1, 2]", "start_time": "13:00:00", "end_time": "14:00:00" }
+    ],
+    "alone": [
+      { "id": 1, "camera_ids": "[1]", "start_time": "07:30:00", "end_time": "09:00:00" }
+    ],
+    "early": [
+      { "id": 9, "camera_ids": [3], "start_time": "00:10:00", "end_time": "01:00:00" }
+    ]
+  },
+  "windowAt": [
+    { "why": "R-10: 7:30-9:00 opens at 7:00, not before", "day": "alone", "camera": 1, "at": "06:59:59", "expect": null },
+    { "why": "R-10: opens at 7:00", "day": "alone", "camera": 1, "at": "07:00:00", "expect": 1 },
+    { "why": "still in class", "day": "alone", "camera": 1, "at": "08:59:59", "expect": 1 },
+    { "why": "end is exclusive", "day": "alone", "camera": 1, "at": "09:00:00", "expect": null },
+    { "why": "after the end", "day": "alone", "camera": 1, "at": "09:01:00", "expect": null },
+    { "why": "R-11: 8:45 still belongs to class 1", "day": "main", "camera": 1, "at": "08:45:00", "expect": 1 },
+    { "why": "R-11: from 9:00 the next class owns the camera (lead clipped)", "day": "main", "camera": 1, "at": "09:00:00", "expect": 2 },
+    { "why": "another camera is not covered by class 1", "day": "main", "camera": 2, "at": "08:00:00", "expect": null },
+    { "why": "class 3 runs on camera 2 too (with its lead)", "day": "main", "camera": 2, "at": "12:30:00", "expect": 3 },
+    { "why": "R-9: lunch gap has no window", "day": "main", "camera": 1, "at": "11:00:00", "expect": null }
+  ],
+  "windowFrom": [
+    { "why": "R-11: class 2 lead clipped at 9:00, not 8:40", "day": "main", "schedule": 2, "camera": 1, "from": "09:00:00" },
+    { "why": "lead never wraps before midnight", "day": "early", "schedule": 9, "camera": 3, "from": "00:00:00" }
+  ],
+  "recording": [
+    { "day": "main", "at": "12:45:00", "expect": [1, 2] },
+    { "day": "main", "at": "12:29:00", "expect": [] }
+  ],
+  "localNow": [
+    { "why": "Asia/Manila = UTC+8, not the host zone", "utc": "2026-11-09T23:15:30Z", "tz": "Asia/Manila", "date": "2026-11-10", "time": "07:15:30" }
+  ]
+}

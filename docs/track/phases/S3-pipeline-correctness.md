@@ -7,12 +7,18 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
 - [x] Recording window = start − `DETECTION_LEAD_MINUTES` → end, in `recordingScheduler.js`, with the
       same timezone source as S3.1. G8: MediaMTX writes segments from 7:00 for a 7:30–9:00 fixture
       class and stops at 9:00
-      **Done 2026-11-10** (`classWindows.js`, APP_TZ, R-11 clipping, retry on MediaMTX failure; `node --test test/`
+      **Done 2026-11-10** (`classWindows.js`, APP_TZ, R-11 clipping, retry on MediaMTX failure; `node --test`
       6/6). G8 seen on a real MediaMTX v1.21.3 (server, dev ports): no segment while the stream was published
       before the window, first segment 1.9 s after the 07:00 tick, 4 × 10 s segments, last write 0.3 s after the
       end tick, nothing in the 20 s after
-- [ ] `processing_jobs` table (segment path, camera, schedule, state, attempts, error). A watcher
+- [x] `processing_jobs` table (segment path, camera, schedule, state, attempts, error). A watcher
       enqueues finished segments only, never the segment still being written
+      **Done 2026-11-10** (`migrations/2026-11-10_s30b_processing_jobs.sql`, dev DB only; `app/worker/watcher.py`;
+      window rules ported to `app/worker/windows.py`, both ports run `server/shared/class-window-cases.json`).
+      G8 on a real MediaMTX v1.21.3 (laptop, 10 s segments, 2 paths): mid-recording scan queued the 2 finished
+      segments of camera 1 (schedule 1130) and never the one being written (174 KB → 492 KB during the scan);
+      camera 2 (no class today) → `skipped`, schedule NULL (R-9); the last segment queued only after 30 s quiet,
+      end = its last write; a repeat scan added 0 rows
 - [ ] Offline worker (single process, models loaded once): motion pre-pass → decode the motion
       stretches at ≈10–15 fps → detection, tracking, identity, per-person PPE → events.
       Idempotent: re-running a segment doesn't duplicate rows
