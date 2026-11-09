@@ -22,8 +22,8 @@ change what screens show (sockets, pagination, roster, violations).
       Decide whether to extract a shared package (2026-11-09: 16 twin files byte-identical via `cmp`; kept as copies, a shared package is optional later)
 
 ## S6.2 — Existing screens (15). One register row each, PASS/FAILED/DEFERRED
-- [ ] Admin: login, dashboard, attendance, cameras, live-cameras, schedules, students, teachers
-- [ ] Teacher: login, dashboard, attendance, live-cameras, schedule, students, unknowns
+- [x] Admin: login, dashboard, attendance, cameras, live-cameras, schedules, students, teachers (all PASS 2026-11-09)
+- [x] Teacher: login, dashboard, attendance, live-cameras, schedule, students, unknowns (all PASS 2026-11-09)
 
 ## S6.3 — Dashboard Home redesign (§3.9) and Schedules table + drill-down (§3.11)
 - [x] Admin and Teacher home show live, informative state (today's sessions, present/absent,
@@ -31,12 +31,16 @@ change what screens show (sockets, pagination, roster, violations).
 - [x] A schedules data table with a detail page (2026-11-09: week grid + department list + detail sheet, PASS)
 
 ## S6.3b — Replays (replaces Live Cameras in both apps, R-14)
-- [ ] Per-class event timeline (filter by student / Unknown / PPE violation)
-- [ ] Clip player with a canvas overlay drawing boxes and labels from the event JSON (R-15),
-      toggles for PPE boxes, and names that update live after an Unknown is named
+- [x] Per-class event timeline (filter by student / Unknown / PPE violation) (2026-11-09: from `/api/events`, empty-filter state verified)
+- [x] Clip player with a canvas overlay drawing boxes and labels from the event JSON (R-15),
+      toggles for PPE boxes, and names that update live after an Unknown is named (2026-11-09:
+      `ReplayPlayer.tsx` twin, requestVideoFrameCallback-synced, letterbox-aware; naming via the API
+      relabelled the open clip by socket with no reload; PPE toggle halves drawn pixels; PASS)
 - [ ] The Unknowns page links each Unknown to its clip(s) so the teacher sees them walking, not
       just a crop
-- [ ] "Processing…" state for classes not yet processed, with the backlog estimate
+- [ ] "Processing…" state for classes not yet processed, with the backlog estimate (2026-11-09 PART:
+      "Class in progress" / "Not processed yet" / "clip can't be played" / API-down states verified
+      from real DB changes; the backlog estimate waits for the worker's `processing_jobs`)
 
 ## S6.4 — New pages (§3.10). Each one gets a register row first
 - [ ] Analytics · Camera health · Student profile · Activity feed · Settings

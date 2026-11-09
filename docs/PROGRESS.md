@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 4/26 fixed (D-1, D-24, D-25, D-26) · screens 13/15 PASS + 4 new PASS, 2 FAILED (blocked S3.0) · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 4/26 fixed (D-1, D-24, D-25, D-26) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -27,9 +27,9 @@ schedules → instructors → alerts → settings → camera/replays → teacher
 |---|---|---|
 | S6.0 Figma intake | **done** | R-18..R-22 decided; tokens sampled from PDF vectors (#101010/#1a1a1a/#2b2b2b/#ff3030/#00ff26/#ffe900), fonts by eye (Outfit app, Poppins login) → both `globals.css`/tailwind/layout; DESIGN.md rewrite todo |
 | S6.1 Foundation | part (shell done: grouped template sidebar `ShellFrame` twin, phone sheet, header search/bell/theme) | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
-| S6.2 Existing 15 screens | **13/15 PASS** | 2 FAILED = Replays (blocked on S3.0 events/clips API) |
+| S6.2 Existing 15 screens | **15/15 PASS** | Replays PASS 2026-11-09 (session 2) on the S3.0 events API |
 | S6.3 Home + schedules table | **done** | dashboards PASS; schedules week/list + detail sheet PASS |
-| S6.3b Replays (R-14/R-18/R-21) | **part** | `/replays` page + per-class walk-by timeline from real detections; clip player/overlay blocked on S3.0 |
+| S6.3b Replays (R-14/R-18/R-21) | **part** (player PASS) | clip player + canvas overlay + live relabel PASS; Unknowns→clip link and backlog estimate todo |
 | S6.4 New pages | **part** | Alerts (+approvals) and Settings PASS in both apps; Analytics / Camera health / Student profile page todo |
 BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
 
@@ -125,7 +125,7 @@ clip, so optimistic; not deployment-camera evidence.
 | admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys bar chart, needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-09** | 3 |
 | admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
 | admin | cameras | ✓ | ✓ | ✓ | device-fleet cards (§2c): status control, masked RTSP (S-11), today's classes, last sighting, add (D-26 fixed), history-409 delete | **PASS 2026-11-09** | 2 |
-| admin | live-cameras → **Replays** (`/replays`; old URL redirects). Video-library layout (§2c), class list (started only), scrubber + walk-by cards from real detections, honest "not processed yet" player. Clip + box overlay need the S3.0 events API (no mock data, §2c) | ✓ | ✓ | ✓ | – | **FAILED: blocked on S3.0** (events/clips API) | 2 |
+| admin | live-cameras → **Replays** (`/replays`). NVR event-review layout (§2c): class list with replay counts, player with canvas box overlay (frame-synced), PPE/other-people toggles, frame step, speeds, walk-by band on the scrubber, class timeline, filters. States: populated / violation / empty filter / class in progress / not processed / clip missing / API down; live relabel after naming | ✓ | ✓ | ✓ | synthetic fixture clips (no people) | **PASS 2026-11-09** | 3 |
 | admin | schedules | ✓ | ✓ | ✓ | calendar week view (overlap columns, now-line) + list grouped by department + detail/create sheets (§2c); create/409 overlap/delete verified in DB | **PASS 2026-11-09** | 3 |
 | admin | students | ✓ | ✓ | ✓ | contacts-directory table + profile sheet (§2c); add, rename, multi-angle enrollment via live AIserver (silhouette → "No face detected", no embedding written), honest AIserver-offline state | **PASS 2026-11-09** | 2 |
 | admin | teachers → **Instructors** | ✓ | ✓ | ✓ | team-directory card grid + profile sheet (Untitled UI team pattern, §2c); add (new account logs in), D-25 409 shown, remove verified in DB | **PASS 2026-11-09** | 1 |
@@ -136,7 +136,7 @@ clip, so optimistic; not deployment-camera evidence.
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
 | teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |
-| teacher | live-cameras → **Replays** | ✓ | ✓ | ✓ | same twin, own classes | **FAILED: blocked on S3.0** | 2 |
+| teacher | live-cameras → **Replays** | ✓ | ✓ | ✓ | same twin, own classes only (S-3); 390×844 compact tags; Unknown named via API → open clip relabelled live | **PASS 2026-11-09** | 3 |
 | teacher | schedule | ✓ | ✓ | ✓ | same twin, read-only, own classes; phone defaults to agenda list | **PASS 2026-11-09** | 3 |
 | teacher | students | ✓ | ✓ | ✓ | same twin; rename verified in DB | **PASS 2026-11-09** | 2 |
 | teacher | unknowns | ✓ | ✓ | ✓ | `DatabaseView` pre-filtered to Unknown; MY STUDENT / NOT MY STUDENT / INSTRUCTOR | **PASS 2026-11-09** | 2 |

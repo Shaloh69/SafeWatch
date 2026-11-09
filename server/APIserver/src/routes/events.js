@@ -78,11 +78,29 @@ router.get(
       if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
       if (schedule_id) { sql += ' AND e.schedule_id = ?'; params.push(schedule_id); }
       if (camera_id) { sql += ' AND e.camera_id = ?'; params.push(camera_id); }
-      sql += ' ORDER BY e.started_at ASC LIMIT 500';
+      // One class: chronological. Unfiltered: newest 500 (D-10 pagination comes in S3.6).
+      sql += schedule_id ? ' ORDER BY e.started_at ASC LIMIT 500' : ' ORDER BY e.started_at DESC LIMIT 500';
       res.json((await query(sql, params)).map(shape));
     } catch (e) { next(e); }
   }
 );
+
+// GET /api/events/summary: replay count per class (the Replays class list), S-3 scoped.
+router.get('/summary', requireAuth(['admin', 'teacher']), async (req, res, next) => {
+  try {
+    let sql = `SELECT e.schedule_id, COUNT(*) AS events,
+                      SUM(e.ppe_status = 'NON_COMPLIANT') AS violations,
+                      SUM(ud.status = 'pending') AS unknowns   -- still to identify (a named Unknown is a student now)
+               FROM events e JOIN schedules sc ON sc.id = e.schedule_id
+               LEFT JOIN unknown_detections ud ON ud.id = e.unknown_detection_id WHERE 1=1`;
+    const params = [];
+    if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
+    sql += ' GROUP BY e.schedule_id';
+    res.json((await query(sql, params)).map((r) => ({
+      schedule_id: r.schedule_id, events: Number(r.events), violations: Number(r.violations), unknowns: Number(r.unknowns),
+    })));
+  } catch (e) { next(e); }
+});
 
 router.get(
   '/:id',

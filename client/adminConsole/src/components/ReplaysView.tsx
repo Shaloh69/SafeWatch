@@ -1,26 +1,36 @@
 'use client';
 /**
- * Replays (R-14 / R-18: replaces Live Cameras; there is no live feed). Layout after video-library
- * templates (class list → player area → per-class event timeline) per TRACK-RULES §2c; Figma's
- * Camera page supplies the content (camera, current subject, instructor, time, event list).
- * TWIN COMPONENT: identical in both apps.
+ * Replays (R-14 / R-18: replaces Live Cameras; there is no live feed). Layout after video-library /
+ * NVR event-review templates (class list → player with box overlay → per-class walk-by timeline +
+ * event grid) per TRACK-RULES §2c; Figma's Camera page supplies the content (camera, subject,
+ * instructor, time, event list). TWIN COMPONENT: identical in both apps.
  *
- * BLOCKED part (honest state, no mock data): clips + per-frame box JSON come from the offline
- * worker's events API (S3.0), which does not exist yet. Until then the player area says so and the
- * timeline is built from the real detections (attendance + unknowns) of each class.
+ * Data: the S3.0 events API (one event per walk-by: signed clip URL + per-frame box JSON). A class
+ * with no events yet is either still recording or waiting for the after-class processing job; the
+ * class list says which, and how many detections were already logged for it.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AlertTriangle, CircleHelp, Clapperboard, Film, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import useDatabaseData from '@/lib/useDatabaseData';
+import useEvents, { type ReplayEvent } from '@/lib/useEvents';
 import { type Schedule, clock, dbWall, localDate, scheduleStatuses, sessionDay, timeRange, toMin, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import ReplayPlayer from '@/components/ReplayPlayer';
 
 type Role = 'admin' | 'teacher';
 type Kind = 'all' | 'student' | 'unknown' | 'violation';
-interface Ev { key: string; at: Date; name: string; kind: 'student' | 'unknown'; ppe: 'COMPLIANT' | 'NON_COMPLIANT' | 'UNKNOWN' | null; violations: string[]; face: string | null; person: string | null; camera: string | null; href: string }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
+
+function Verdict({ e }: { e: ReplayEvent }) {
+  if (e.kind === 'unknown' && e.unknown_status && e.unknown_status !== 'pending')
+    return <span className="text-xs font-semibold text-foreground-muted">{e.unknown_status === 'instructor' ? 'Instructor' : 'Dismissed'}</span>;
+  if (e.kind === 'unknown') return <span className="inline-flex items-center gap-1 text-xs font-semibold text-pending"><CircleHelp className="h-3.5 w-3.5" />Identify</span>;
+  if (e.ppe_status === 'NON_COMPLIANT') return <span className="inline-flex items-center gap-1 text-xs font-semibold text-violation"><ShieldX className="h-3.5 w-3.5" />No {(e.violations ?? []).map(violationLabel).join(', ')}</span>;
+  if (e.ppe_status === 'COMPLIANT') return <span className="inline-flex items-center gap-1 text-xs font-semibold text-compliant"><ShieldCheck className="h-3.5 w-3.5" />Full PPE</span>;
+  return <span className="text-xs font-semibold text-foreground-muted">PPE not checked</span>;
+}
 
 export default function ReplaysView({ role }: { role: Role }) {
   const { attendance, unknowns, schedules, state, error, reload } = useDatabaseData();
@@ -29,28 +39,29 @@ export default function ReplaysView({ role }: { role: Role }) {
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
   const classes = useMemo(() => [...schedules].filter((s) => sessionDay(s) < today || (sessionDay(s) === today && toMin(s.start_time) <= nowMin))
     .sort((a, b) => (sessionDay(b) + b.start_time).localeCompare(sessionDay(a) + a.start_time)), [schedules, today, nowMin]);
-  const walkbys = (id: number) => attendance.filter((a) => a.schedule_id === id && a.source === 'camera').length + unknowns.filter((u) => u.schedule_id === id).length;
-  const [sel, setSel] = useState<number | null>(null);
-  const [kind, setKind] = useState<Kind>('all');
-  const [evKey, setEvKey] = useState<string | null>(null);
-  const cls: Schedule | undefined = classes.find((c) => c.id === sel) ?? classes.find((c) => walkbys(c.id) > 0) ?? classes[0];
+  const detections = (id: number) => attendance.filter((a) => a.schedule_id === id && a.source === 'camera').length + unknowns.filter((u) => u.schedule_id === id).length;
   const statuses = useMemo(() => scheduleStatuses(schedules.filter((s) => sessionDay(s) === today), new Date()), [schedules, today]);
 
-  const events = useMemo<Ev[]>(() => {
-    if (!cls) return [];
-    const a = attendance.filter((x) => x.schedule_id === cls.id && x.source === 'camera').map((x): Ev => ({
-      key: `a${x.id}`, at: dbWall(x.detected_at), name: x.student_name, kind: 'student', ppe: x.ppe_status, violations: x.violations ?? [],
-      face: x.face_crop_url, person: x.person_crop_url, camera: x.camera_name, href: `/attendance?schedule=${cls.id}` }));
-    const u = unknowns.filter((x) => x.schedule_id === cls.id).map((x): Ev => ({
-      key: `u${x.id}`, at: dbWall(x.detected_at), name: 'Unknown student', kind: 'unknown', ppe: null, violations: [],
-      face: x.face_crop_url, person: x.person_crop_url, camera: x.camera_name, href: role === 'admin' ? `/attendance?schedule=${cls.id}` : '/unknowns' }));
-    return [...a, ...u].sort((p, q) => p.at.getTime() - q.at.getTime());
-  }, [cls, attendance, unknowns, role]);
-  const shown = events.filter((e) => kind === 'all' || (kind === 'violation' ? e.ppe === 'NON_COMPLIANT' : e.kind === kind));
-  const ev = events.find((e) => e.key === evKey) ?? shown[0];
+  const [sel, setSel] = useState<number | null>(null);
+  const [kind, setKind] = useState<Kind>('all');
+  const [evId, setEvId] = useState<number | null>(null);
+  const { summary, events, listState, detail, detailState, error: evError, reload: evReload, refreshClip } = useEvents(sel, evId);
+  const cls: Schedule | undefined = classes.find((c) => c.id === sel);
+  // default class: the newest one that has replays, else the newest started one
+  useEffect(() => {
+    if (sel === null && classes.length) setSel((classes.find((c) => summary.has(c.id)) ?? classes[0]).id);
+  }, [sel, classes, summary]);
+
+  const shown = events.filter((e) => kind === 'all' || (kind === 'violation' ? e.ppe_status === 'NON_COMPLIANT' : e.kind === kind));
+  const current = events.find((e) => e.id === evId) ?? shown[0];
+  // keep the open replay in step with the list (first load, class switch, filter)
+  useEffect(() => { if (current && current.id !== evId) setEvId(current.id); }, [current, evId]);
   const loading = state === 'loading';
+  const live = cls ? sessionDay(cls) === today && statuses.get(cls.id) === 'active' : false;
   const span = cls ? [toMin(cls.start_time), toMin(cls.end_time)] : [0, 1];
-  const pos = (d: Date) => `${Math.min(100, Math.max(0, ((d.getHours() * 60 + d.getMinutes() - span[0]) / (span[1] - span[0])) * 100))}%`;
+  const pos = (d: Date) => `${Math.min(100, Math.max(0, ((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 - span[0]) / (span[1] - span[0])) * 100))}%`;
+  const pick = (id: number) => setEvId(id);
+  const href = (e: ReplayEvent) => (e.kind === 'unknown' && role === 'teacher' ? '/unknowns' : `/attendance?schedule=${cls?.id}`);
 
   return (
     <div className="mx-auto max-w-[1320px]">
@@ -59,83 +70,103 @@ export default function ReplaysView({ role }: { role: Role }) {
           <h1 className="text-[30px] font-extrabold tracking-tight">Replays</h1>
           <p className="mt-1 text-[15px] text-foreground-muted">Each class is recorded, then processed after it ends into one replay per walk-by. There is no live view.</p>
         </div>
-        <button onClick={reload} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><RefreshCw className="h-4 w-4" /> Refresh</button>
+        <button onClick={() => { reload(); evReload(); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><RefreshCw className="h-4 w-4" /> Refresh</button>
       </div>
-      {state === 'error' && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="h-4 w-4 text-violation" />{error}</p>}
+      {(state === 'error' || listState === 'error') && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="h-4 w-4 text-violation" />{error || evError}</p>}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
         {/* Class list */}
         <aside className="min-w-0">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-foreground-muted">Recorded classes</h2>
-          <ul className="flex gap-2 overflow-x-auto xl:max-h-[620px] xl:flex-col xl:overflow-y-auto">
+          <ul className="flex gap-2 overflow-x-auto pb-1 xl:max-h-[680px] xl:flex-col xl:overflow-y-auto">
             {loading && [0, 1, 2].map((i) => <li key={i}><Skeleton className="h-16 w-64 xl:w-full" /></li>)}
             {!loading && classes.map((c) => {
               const active = c.id === cls?.id;
-              const live = sessionDay(c) === today && statuses.get(c.id) === 'active';
-              const n = walkbys(c.id);
+              const rec = sessionDay(c) === today && statuses.get(c.id) === 'active';
+              const s = summary.get(c.id);
+              const badge = rec ? [s ? `Recording · ${s.events}` : 'Recording', 'bg-compliant/15 text-compliant'] : s ? [`${s.events} replay${s.events === 1 ? '' : 's'}`, 'bg-accent/15 text-accent'] : ['Awaiting processing', 'bg-surface-raised text-foreground-muted'];
               return (
                 <li key={c.id} className="shrink-0 xl:shrink">
-                  <button onClick={() => { setSel(c.id); setEvKey(null); }} aria-pressed={active}
+                  <button onClick={() => { setSel(c.id); setEvId(null); setKind('all'); }} aria-pressed={active}
                     className={`w-64 rounded-xl border px-4 py-3 text-left transition-colors xl:w-full ${active ? 'border-accent/60 bg-accent/10' : 'border-border bg-surface hover:bg-surface-raised'}`}>
                     <span className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{c.subject_code ?? clean(c.class_name)}</span>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${live ? 'bg-compliant/15 text-compliant' : 'bg-surface-raised text-foreground-muted'}`}>{live ? 'Recording' : 'Awaiting processing'}</span></span>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge[1]}`}>{badge[0]}</span></span>
                     <span className="mt-0.5 block truncate text-xs text-foreground-muted">{sessionDay(c)} · {timeRange(c.start_time, c.end_time)}{role === 'admin' ? ` · ${c.teacher_name}` : ''}</span>
-                    <span className="mt-1 block text-xs text-foreground-muted">{n} walk-by{n === 1 ? '' : 's'} detected</span>
+                    <span className="mt-1 block text-xs text-foreground-muted">
+                      {s ? <>{s.violations > 0 && <span className="text-violation">{s.violations} lacking PPE · </span>}{s.unknowns > 0 && <span className="text-pending">{s.unknowns} unknown · </span>}{detections(c.id)} detections</> : `${detections(c.id)} detection${detections(c.id) === 1 ? '' : 's'} logged`}
+                    </span>
                   </button>
                 </li>
               );
             })}
-            {!loading && classes.length === 0 && <li className="text-sm text-foreground-muted">No recorded classes yet.</li>}
+            {state === 'ready' && classes.length === 0 && <li className="text-sm text-foreground-muted">No recorded classes yet.</li>}
+            {state === 'error' && classes.length === 0 && <li className="text-sm text-foreground-muted">Classes couldn&apos;t be loaded.</li>}
           </ul>
         </aside>
 
         {/* Player + timeline */}
         <section className="min-w-0 space-y-4">
           <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-            <div className="pin-dark relative aspect-video bg-canvas">
-              {ev?.person && <Image src={ev.person} alt="" fill sizes="900px" className="object-contain opacity-25" />}
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-foreground">
-                <Clapperboard className="h-10 w-10 text-foreground-muted" strokeWidth={1.5} />
-                <p className="text-lg font-semibold">Replay not processed yet</p>
-                <p className="max-w-md text-sm text-foreground-muted">The clip and the boxes drawn on it come from the after-class processing job, which isn&apos;t running yet. The walk-bys below come from the detections already recorded.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 truncate text-sm font-semibold"><Film className="h-4 w-4 shrink-0 text-foreground-muted" />{cls ? `${cls.subject_code ?? clean(cls.class_name)} · ${current?.camera_name ?? 'Camera'}` : 'Replays'}</p>
+                {current && <p className="mt-0.5 text-xs text-foreground-muted">{clock(dbWall(current.started_at))} · <span className={current.kind === 'unknown' ? 'text-pending' : 'text-foreground'}>{current.label}</span></p>}
               </div>
-              {cls && <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full bg-surface-raised px-3 py-1 text-xs font-semibold"><Film className="h-3.5 w-3.5" />{cls.subject_code ?? clean(cls.class_name)} · {ev?.camera ?? 'CAM'}</span>}
+              {current && <Verdict e={current} />}
             </div>
-            {/* scrubber with event ticks */}
-            <div className="px-5 py-4">
+
+            {detail && current && detail.id === current.id ? (
+              <ReplayPlayer detail={detail} onClipError={refreshClip} />
+            ) : (
+              <div className="pin-dark relative flex aspect-video flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-foreground">
+                {(listState === 'loading' || detailState === 'loading' || (current && !detail)) && detailState !== 'error' ? <Skeleton className="absolute inset-0 rounded-none" /> : (
+                  <>
+                    <Clapperboard className="h-10 w-10 text-foreground-muted" strokeWidth={1.5} />
+                    {state === 'error' || listState === 'error' ? <><p className="text-lg font-semibold">Replays couldn&apos;t be loaded</p><p className="max-w-md text-sm text-foreground-muted">Nothing is shown rather than a guess. Check the connection and press Refresh.</p></>
+                      : detailState === 'error' ? <><p className="text-lg font-semibold">Couldn&apos;t load this replay</p><p className="max-w-md text-sm text-foreground-muted">{evError}</p></>
+                      : live ? <><p className="text-lg font-semibold">Class in progress</p><p className="max-w-md text-sm text-foreground-muted">This class is being recorded. Replays appear as each finished recording segment is processed, a few minutes behind.</p></>
+                      : <><p className="text-lg font-semibold">Not processed yet</p><p className="max-w-md text-sm text-foreground-muted">The recording of this class hasn&apos;t been processed into replays yet. {cls && detections(cls.id) > 0 ? `${detections(cls.id)} detections are already logged in the Database.` : ''}</p></>}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* class timeline with a tick per walk-by */}
+            <div className="border-t border-border px-5 py-4">
               <div className="relative h-8 rounded-lg bg-canvas">
                 {events.map((e) => (
-                  <button key={e.key} onClick={() => setEvKey(e.key)} aria-label={`${e.name} at ${clock(e.at)}`} style={{ left: pos(e.at) }}
-                    className={`absolute top-1 h-6 w-1.5 -translate-x-1/2 rounded-full ${e.kind === 'unknown' ? 'bg-pending' : e.ppe === 'NON_COMPLIANT' ? 'bg-violation' : 'bg-compliant'} ${ev?.key === e.key ? 'ring-2 ring-foreground' : ''}`} />
+                  <button key={e.id} onClick={() => pick(e.id)} aria-label={`${e.label} at ${clock(dbWall(e.started_at))}`} style={{ left: pos(dbWall(e.started_at)) }}
+                    className={`absolute top-1 h-6 w-1.5 -translate-x-1/2 rounded-full ${e.kind === 'unknown' ? 'bg-pending' : e.ppe_status === 'NON_COMPLIANT' ? 'bg-violation' : e.ppe_status === 'COMPLIANT' ? 'bg-compliant' : 'bg-foreground-muted'} ${current?.id === e.id ? 'ring-2 ring-foreground ring-offset-1 ring-offset-canvas' : ''}`} />
                 ))}
               </div>
-              {cls && <div className="mt-1 flex justify-between text-[11px] text-foreground-muted"><span>{timeRange(cls.start_time, cls.start_time).split('-')[0]}</span><span>{timeRange(cls.end_time, cls.end_time).split('-')[0]}</span></div>}
+              {cls && <div className="mt-1 flex justify-between text-[11px] text-foreground-muted"><span>{timeRange(cls.start_time, cls.start_time).split('-')[0]}</span><span>{events.length} walk-by{events.length === 1 ? '' : 's'}</span><span>{timeRange(cls.end_time, cls.end_time).split('-')[0]}</span></div>}
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter walk-bys">
-            {([['all', 'All'], ['student', 'Students'], ['unknown', 'Unknown'], ['violation', 'Lacking PPE']] as const).map(([k, l]) => (
-              <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`h-9 rounded-lg border px-3 text-sm ${kind === k ? 'border-accent/60 bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}>{l}</button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter walk-bys">
+              {([['all', 'All'], ['student', 'Students'], ['unknown', 'Unknown'], ['violation', 'Lacking PPE']] as const).map(([k, l]) => (
+                <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`h-9 rounded-lg border px-3 text-sm ${kind === k ? 'border-accent/60 bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}>{l}</button>
+              ))}
+            </div>
+            {current && (current.kind !== 'unknown' || current.unknown_status === 'pending') && <Link href={href(current)} className="text-sm text-link underline">{current.kind === 'unknown' ? 'Identify this student' : 'Open in the Database'}</Link>}
           </div>
           <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            {shown.map((e) => (
-              <li key={e.key}>
-                <button onClick={() => setEvKey(e.key)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${ev?.key === e.key ? 'border-accent/60 bg-accent/5' : 'border-border bg-surface hover:bg-surface-raised'}`}>
-                  <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-raised">{e.face ? <Image src={e.face} alt="" fill sizes="56px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-6 w-6 text-foreground-muted" />}</span>
+            {listState === 'loading' && [0, 1, 2].map((i) => <li key={i}><Skeleton className="h-20" /></li>)}
+            {listState !== 'loading' && shown.map((e) => (
+              <li key={e.id}>
+                <button onClick={() => pick(e.id)} aria-pressed={current?.id === e.id} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${current?.id === e.id ? 'border-accent/60 bg-accent/5' : 'border-border bg-surface hover:bg-surface-raised'}`}>
+                  <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-raised">{e.face_crop_url ? <Image src={e.face_crop_url} alt="" fill sizes="56px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-6 w-6 text-foreground-muted" />}</span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate font-medium ${e.kind === 'unknown' ? 'text-pending' : ''}`}>{e.name}</span>
-                    <span className="block text-xs text-foreground-muted">{clock(e.at)}</span>
-                    <span className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${e.kind === 'unknown' ? 'text-pending' : e.ppe === 'NON_COMPLIANT' ? 'text-violation' : e.ppe === 'COMPLIANT' ? 'text-compliant' : 'text-foreground-muted'}`}>
-                      {e.kind === 'unknown' ? <><CircleHelp className="h-3.5 w-3.5" />Identify</> : e.ppe === 'NON_COMPLIANT' ? <><ShieldX className="h-3.5 w-3.5" />No {e.violations.map(violationLabel).join(', ')}</> : e.ppe === 'COMPLIANT' ? <><ShieldCheck className="h-3.5 w-3.5" />Full PPE</> : 'Not checked'}
-                    </span>
+                    <span className={`block truncate font-medium ${e.kind === 'unknown' ? 'text-pending' : ''}`}>{e.kind === 'unknown' ? 'Unknown student' : e.label}</span>
+                    <span className="block text-xs text-foreground-muted">{clock(dbWall(e.started_at))} · {e.camera_name}</span>
+                    <span className="mt-1 block"><Verdict e={e} /></span>
                   </span>
                 </button>
               </li>
             ))}
-            {!loading && shown.length === 0 && <li className="col-span-full rounded-xl border border-border bg-surface px-5 py-10 text-center text-sm text-foreground-muted">No walk-bys {kind === 'all' ? 'recorded in this class' : 'match this filter'}.</li>}
+            {listState === 'ready' && shown.length === 0 && <li className="col-span-full rounded-xl border border-border bg-surface px-5 py-10 text-center text-sm text-foreground-muted">{events.length === 0 ? 'No replays for this class yet.' : 'No walk-bys match this filter.'}</li>}
           </ul>
-          {ev && <p className="text-sm"><Link href={ev.href} className="text-link underline">Open this walk-by in the Database</Link> to {ev.kind === 'unknown' ? 'identify the student' : 'review or correct it'}.</p>}
         </section>
       </div>
     </div>
