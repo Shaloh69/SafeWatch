@@ -9,8 +9,10 @@
 ```
 
 ## NEXT CONCRETE STEP
-S3 session 1 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-2.md`): S3.0a recording window done on a real MediaMTX. Before that, S6 session 6: D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
-dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31). Next: S3.0 worker.
+S3 session 2 (2026-11-10, continuation: `docs/track/CONTINUE-S3-SESSION-3.md`): S3.0b jobs + watcher (real MediaMTX),
+S3.0c worker + synthetic regression ALL PASS, backlog API live; worker cost measured (too slow / too big for the server
+as is). **Next: (a) the user's call on the cost levers + AIserver on the server, (b) backlog UI (Camera health tile,
+Replays badge), (c) S2 R-25 media incl. serving the worker's local crops.**
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
    developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
@@ -21,8 +23,10 @@ dropped the light theme); S4.2 taxonomy done (one list + startup assertion, D-31
    live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
    `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
-1. Next work: **S3.0b `processing_jobs` + watcher → S3.0c worker** (`best.pt` at `server/AIserver/models/ppe.pt` on the laptop, gitignored). Measure the worker's RAM/CPU per class before asking about AIserver on the server (0.67 GB free there)
-   (R-10 lead window, `processing_jobs`, which makes Camera health's backlog and the Replays estimate real).
+1. **Worker cost decision (asked 2026-11-10, waiting):** ~1.0 GB RSS vs 0.67 GB free on the server; 1.4–16 h per class
+   per camera on the laptop CPU depending on motion share (unmeasured). Recommended order: PROCESS_FPS 5 → OpenVINO
+   export of the same `ppe.pt` → YOLO every 2nd frame → yolo26s retrain; measure each on the laptop, then real footage.
+   Then backlog UI (API ready: `/api/cameras/health` `backlog`, `/api/events/summary` `processing`).
 2. **R-25 media (user, 2026-11-09): server-PC disk**, on the least-used disk with the most space = D:
    (`D:\SafeWatchData\media`). Still todo (S2): AIserver `storage.py` → local disk + signed URLs (R-4), drop the
    Supabase + Aiven SSL leftovers in `db.py`/`db.js`/`cleanup_storage.py`.
@@ -295,6 +299,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-10 | S3 session 2 (S3.0b, S3.0c, backlog API, cost) | No symptoms. Caught by tests / looking, not by builds: event-key collision for two people entering together (regression), a future-dated fixture segment that never goes quiet (my fixture, not the rule), `IN (?)` silently unexpanded by `pool.execute`, a local time labelled UTC, a stale API process answering on :3011 after a "restart" (old output noticed, not trusted). Slips: `node --test test/` in the docs fails on Node 22.19 (fixed), a PowerShell regex escape, a broad process stop denied by auto mode (stopped by task id instead). Stopped at the backlog-API boundary with UI left, rather than start the screenshot gate on a long context |
 | 2026-11-10 | S3 session 1 (R-26 open items, S3.0a) | One test-fixture contradiction caught (R-10 case sharing a day with a back-to-back class; test fixed, not code). One script bug: backslashes eaten through SSH in a remote file listing (re-listed with forward slashes; the recording itself was fine). Auto mode denied downloading MediaMTX; stopped and asked instead of working around it. Context long by the end: stopped at the S3.0a boundary rather than start the worker |
 | 2026-11-10 | S6 session 6 (D-29, D-30) | Slips caught: (1) G2: implementation edits made before the dated phase table; table added right after, reported. (2) `(tsc; echo) && git commit` let a non-compiling change through as `8a0b313` (the server build failed, nothing ran on it); fixed in `780e0ee`, the chain now tests both exit codes. (3) test bugs: table name `attendance` → `attendance_logs`, an alpha-blind colour compare that passed the old green (seen and fixed before trusting it), expected numbers that missed Unknown sightings. Found by looking, not by builds: D-30 (the "light" BEFORE shot was dark), 97 px phone scroll from my own sr-only table |
 | 2026-11-10 | S6 session 5 (Analytics, Camera health, 14-day fixtures) | No symptoms. Caught: another project on laptop 127.0.0.1:3001 (API moved to :3011), two `waitForResponse` races and a role=alert double count (test bugs), my `\| tail` pipe hid run-all's exit 1 (reported as a runner bug, then corrected). Found by looking: dead chart space, flat sparklines on empty data, wrapped deltas at 390, legend over the table view. Fixture artefact left open: seeding between ~21:00 and ~04:00 gives today's classes odd times (clamped to the day; walk-bys keep yesterday's evening times) |
@@ -309,47 +314,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 
 ### 2026-11-09 — six pre-S6 entries (Figma, Kaggle, dataset analysis, face tests, G7b) → `progress-log/2026-11.md`
 
-### 2026-11-09 — S6 session 1: rulings, BEFORE shots, full redesign on the live API (autonomous)
-User asleep; ran autonomously. Rulings R-18..R-22 decided (all as recommended). New rules (§2c):
-all Figma layouts count as bland → re-lay out every page from real online templates; test every page
-against the real APIserver. **Built + verified (Playwright shots read by Claude, UI flows checked in
-MySQL):** login, dashboards, Database/Unknowns, Schedules, Instructors, Students, Cameras PASS;
-new Alerts (+R-20 approvals) and Settings pages PASS; Replays FAILED (blocked on S3.0).
-**Backend:** R-22 departments/subjects/EDP, R-20 `admin_requests` + approve/reject, instructor
-outcome (dev DB only; Aiven not migrated). **Found + fixed:** S-10 (face embeddings sent to browsers),
-S-11 (RTSP credentials to teachers), S-3 part, D-1, D-24, D-25 (instructor delete wiped attendance),
-D-26 (rtsp URLs rejected). D-2 reproduced (two time conventions in the DB). Dashboards run on
-:3100/:3102 (ArchieShoppe holds :3000/:3002). **Not run:** any Aiven/Supabase/Pi write, any push.
-
-### 2026-11-09 — S6 session 2: Kaggle run 1, rulings, S3.0 events API, Replays PASS
-Kaggle run 1 COMPLETE (mAP50 0.903; boots weakest), numbers in the S4 table. User answered (all as
-recommended): Aiven migrations YES (blocked: no credentials on this machine), Request-access sign-up,
-rulings R-1..R-8, R-10..R-13, R-15 decided, retention 7 d raw / clips for the term. **Built + verified
-live:** `events` table + `/api/events` (+summary, signed clip URL on a derived key, Range), synthetic
-fixture clips (no people), `ReplayPlayer` canvas overlay, Replays PASS in both apps (screens 15/15),
-live relabel after naming. Security hygiene: `.env.*`, `certs/`, `*.pem` now gitignored. Scripts
-promoted to `tests/e2e/`. **Not run:** any Aiven/Supabase/Pi write, any push, the offline worker.
-Flag: `memory.md` (CLAUDE.md reading list item 4) does not exist at the repo root.
-
-### 2026-11-09 — S6 session 3: R-25, Unknown clips, S-5, Request access, Student profile, S1.0
-User answers: **R-25: there is no Aiven**, "everything is hosted in the server pc with the database"
-(CLAUDE.md, hook and memory updated); stop stale session processes (yes, twice); repo stays public, no push.
-**Built + verified live (screenshots read, DB checked):** S6.3b Unknown/Database sheets play the walk-by
-clip with deep links both ways; D-27 (Unknown PPE hidden) fixed; **S-5 fixed** (failed-login throttle,
-seen failing first); Request access (public Teacher Portal page → admin approves in Alerts → account from
-the requester's own password; no enumeration, honeypot, 5/h per IP); Student profile page (both apps);
-S1.0 `tests/e2e/run-all.mjs` (7 suites, reseed per suite). New migration `s64_access_requests` (dev only).
-**Not run:** any server-PC MySQL / Supabase / Pi write, any push, the offline worker, Analytics/Camera health.
-
-### 2026-11-09 — S6 session 4: server PC dev stack + production (R-25)
-User yes per step: dev steps 1–3; media on the least-used, roomiest disk (D:); production A–D after the dev
-stack passed (admin `admin@safewatch.local`, Quick Tunnel). **Built + verified live:** dev stack on the
-server (fixture DB, synthetic clips on D:), `run-all.mjs` server mode 7/7 over Tailscale + an SSH tunnel as
-sw_dev; production beside it (`deploy/server-pc/`: proxy with one origin per audience, NSSM services,
-MediaMTX v1.21.3 without live view, Quick Tunnel), real admin login, sockets through both proxies, exposure
-re-checked from the laptop. **Fixed:** D-28 (enrollment-status 500 → 503), seeds could write into prod,
-prod API reachable from the tailnet, MoQ on. **Not run:** Analytics / Camera health, AIserver on the server,
-any Pi/Supabase write, any push (repo still public).
+### 2026-11-09 — S6 sessions 1–4 (redesign, Kaggle run 1, server PC dev + prod) → `progress-log/2026-11.md`
 
 ### 2026-11-10 — S6 session 5: Analytics + Camera health (S6.4 done)
 **Built + verified live (screenshots read, numbers vs independent SQL):** 14-day synthetic fixture history;
@@ -375,3 +340,16 @@ the server), S3.0a (`classWindows.js`: R-10 lead, R-11 clipping, APP_TZ; schedul
 first APIserver unit tests 6/6; segments only inside the window on a real MediaMTX). Answered "how's the AI": PPE run-1
 mAP50 0.903 (same-room val, boots weakest), face recognition unmeasured on real labels, CPU speed and server RAM are the
 risks. **Not run:** production, any push, Pi, AIserver on the server.
+
+### 2026-11-10 — S3 session 2: S3.0b jobs + watcher, S3.0c worker, backlog API, worker cost
+**Built + verified:** `processing_jobs` (dev DB) + watcher (real MediaMTX v1.21.3 on the laptop: the segment being written
+never queued, no-class camera skipped, repeat scan 0); window rules ported to Python on one shared case file with Node;
+offline worker `python -m app.worker` (motion pre-pass, stretch decoding, SORT on persons, D-16 per-person PPE, gated top-K
+identity, idempotent events + ±2 s H.264 clip + box JSON v1, D-7/D-21 on the worker path); synthetic regression ALL PASS
+(key collision found and fixed); backlog API live (health + replays summary). pytest harness started (20). **Measured:**
+~1.0 GB RSS, YOLO26m@1280 1.3–3.0 s/frame on the laptop → hours per class. **Design calls under R-26 (informed in the
+report):** worker + watcher in one Python process; finished = next file or 30 s quiet; skipped rows kept for audit; job
+filed under the max-overlap window, walk-bys attributed by their own time and dropped outside every window; per-category
+track PPE (same 3-frame count); identity gate starts at 50 px / 0.5 / blur 40 / yaw 45° (uncalibrated); crops on local
+disk (not visible until S2 serves them); DB TLS only with `DB_SSL_CA`. **Not run:** production, any push, Pi, AIserver on
+the server, D-23 preview upgrade.
