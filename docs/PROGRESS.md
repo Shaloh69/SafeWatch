@@ -5,40 +5,27 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 6 new PASS (request access, student profile) · S1.0 e2e suite 7 · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/28 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 6 new PASS · S1.0 e2e 7 (laptop + server PC) · server PC: dev + prod UP · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-4.md`).
-0. **Server PC is UP (user, 2026-11-09):** `desktop-vf3d79q`, Tailscale 100.73.32.85, Windows 10 22H2. Port 22
-   (OpenSSH) open; 3306/3001/3389/5985 closed from outside. User decisions: run the dev servers THERE
-   (save laptop memory), set up **dev stack + production** (every production step still its own yes, P2),
-   code goes over SSH as a git bundle (no push; repo public), SSH as an **admin** account. **Blocked on the
-   user:** the admin username + the laptop key (`~/.ssh/id_ed25519.pub`) appended to
-   `C:\ProgramData\ssh\administrators_authorized_keys` (Batch-mode SSH refused 2026-11-09).
-   **UPDATE 2026-11-09: key SSH works** (`ssh unkno@100.73.32.85` → DESKTOP-VF3D79Q). Read-only inventory:
-   Win10 Pro 19045, Ryzen 7 5700X, 15.9 GB RAM (**1.4 GB free**: it's also a desktop with Discord/Steam),
-   AMD RX 6700 XT (not CUDA), C: 321 GB / D: 328 GB free. Node 24.14, npm 11, Git 2.53, Python 3.12,
-   cloudflared 2025.8.1 (an old tunnel credential JSON from 2026-04-19, no config.yml, no service),
-   Tailscale, sshd, Cloudflare WARP running. **NOT present: MySQL (no service, binary or :3306), Docker,
-   pm2, ffmpeg, no SafeWatch folder.** So R-25's "production MySQL on the server PC" does not exist yet:
-   there is no production database to migrate; it has to be installed first.
-   **DONE 2026-11-09 (user: start empty, native MySQL, two DBs/two users, production builds):** MySQL 8.4.8
-   (binaries were already installed) initialised at `D:\SafeWatchData\mysql\data`, service `MySQL84`
-   Running/Automatic, `127.0.0.1:3306` only (unreachable over Tailscale, checked), UTC, utf8mb4. DBs
-   `safewatch` (user `sw_prod`) + `safewatch_dev` (user `sw_dev`); `sw_dev` → `safewatch` = ERROR 1044 (checked).
-   Passwords generated on the server, only in `D:\SafeWatchData\secrets\mysql.env` (Admins+SYSTEM ACL).
-   Both DBs are EMPTY (no schema yet). Undo: `Stop-Service MySQL84; sc.exe delete MySQL84`, remove
-   `D:\SafeWatchData\mysql`. Next: code via git bundle → `C:\SafeWatch` (or D:), schema + fixtures into
-   `safewatch_dev`, schema into `safewatch` (yes per step), APIserver + `next build/start` there.
-   Remote shell gotchas: the SSH shell is PowerShell 5.1 (`;` not `&`); multi-line scripts must be copied
-   as `.ps1` and run with `-File` (stdin mode breaks here-strings).
-1. **Ask the user (P2):** apply the 4 dev-only migrations (r22, r20, s30 events, s64 access_requests)
-   to the **production MySQL on the server PC** (R-25: no Aiven). Each needs its own yes; schema dump first.
-2. **R-25 follow-up:** AIserver still uploads crops to Supabase (`storage.py`) and `db.py`/`db.js` carry
-   Aiven SSL. Confirm with the user that media moves to local disk (served like the event clips, R-4).
-3. Next work: S6.4 **Analytics** and **Camera health** (template-first, real API, dataviz rules: one axis,
+S6 session 4 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-5.md`).
+0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) runs BOTH stacks** (runbook + undo:
+   `deploy/server-pc/README.md`). Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102,
+   `D:\SafeWatchData\run\dev-stack.ps1`. Production: `D:\SafeWatchProd`, `safewatch` (14 tables, 1 admin
+   `admin@safewatch.local`, password only in `D:\SafeWatchData\secrets\prod-admin.txt`, 3 departments, nothing
+   else), NSSM services `SafeWatch{API,Admin,Teacher,Proxy,MediaMTX,Tunnel}` (auto-start). Admin Console:
+   `http://100.73.32.85:4080` (Tailscale). Teachers: the **Quick Tunnel URL, which changes on every
+   SafeWatchTunnel restart/reboot** (`prod-url.ps1`; 2026-11-09: `<quick-tunnel-url>`).
+   Server RAM: 1.0 GB free with both stacks (SafeWatch ≈ 384 MB). No AIserver on the server yet.
+   Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
+1. Next work: S6.4 **Analytics** and **Camera health** (template-first, real API, dataviz rules: one axis,
    status colour only with icon + word, hover layer) → S4.2 taxonomy → S3.0 worker (R-10 lead window).
+2. **R-25 media (user, 2026-11-09): server-PC disk**, on the least-used disk with the most space = D:
+   (`D:\SafeWatchData\media`). Still todo (S2): AIserver `storage.py` → local disk + signed URLs (R-4), drop the
+   Supabase + Aiven SSL leftovers in `db.py`/`db.js`/`cleanup_storage.py`.
+3. Production follow-ups (each its own yes): AIserver on the server (needs RAM), a named tunnel on an owned
+   domain (stable URL), the Pi relay pointed at `100.73.32.85:8554`, R-3 (repo still public 2026-11-09).
 4. S1.1–S1.3 (pytest, disposable-DB route matrix, socket auth) still open; `tests/e2e/run-all.mjs` is S1.0.
 
 ## G2 PHASE TABLE — S6 session 4 (2026-11-09, derived from the continuation + the server inventory)
@@ -50,8 +37,12 @@ with the most space (checked: D: = Seagate HDD, 328 GB free, not the OS disk; C:
 | 0a.1 bundle → clone `D:\SafeWatch` + `.env` from `mysql.env` (sw_dev) | **done** | clone at HEAD; `.env` keys only printed; JWT/internal keys generated there; dashboards `NEXT_PUBLIC_API_URL=http://100.73.32.85:3001` |
 | 0a.2 npm ci + schema/fixtures into `safewatch_dev` + synthetic clips (`CLIPS_DIR` on D:) | **done** | npm 11 refused the admin lockfile (missing optional platform entries) → regenerated, additions only. **`schema.sql` already contains all 4 migrations** (14 tables; the migration files are only for upgrading existing DBs, so a fresh DB needs schema.sql alone). Seeds OK; the 10 synthetic clip files copied to `D:\SafeWatchData\media\dev\clips\fixtures` |
 | 0a.3 build + run API :3001 / admin :3100 / teacher :3102, firewall Tailscale-only, e2e from the laptop | **PASS** | `next build` 68 s / 72 s; `D:\SafeWatchData\run\dev-stack.ps1 start\|stop\|status\|restart-api` (WMI-launched, survives SSH logout; logs `D:\SafeWatchData\logs\dev`); rule "SafeWatch dev (Tailscale only)" 3001/3100/3102 from 100.64.0.0/10, no node.exe app rules exist; tunnel `-L 33063` as sw_dev → `@@hostname` DESKTOP-VF3D79Q / `safewatch_dev`, `safewatch.*` denied. `run-all.mjs` server mode: **7/7** (6 PASS + replays RAN); shots read (admin profile, teacher replays 390 light, admin alerts). Found D-28 |
-| S6.4 Analytics | todo | — |
-| S6.4 Camera health | todo | — |
+| Prod A: schema + admin (user yes; email admin@safewatch.local) | **done** | `prod-db-init.ps1`: 14 tables; row counts all 0 except `admin_users` 1 + `departments` 3 (schema.sql reference rows); password only in `secrets\prod-admin.txt` (SYSTEM + Administrators ACL, never printed); real login through the tailnet proxy 200 + token (run on the server); dev `password123` → 401. Both seed scripts refuse the prod checkout (new guard, exit 1) |
+| Prod B: services (user yes: NSSM) | **done** | nssm.cc gave 503 at first; I switched to WinSW, the auto-mode check blocked it, the user approved WinSW, but the blocked command had also skipped the copy, so the server ran the committed **NSSM** script and nssm.cc was back: NSSM it is (WinSW never installed). 6 services Running/Automatic. Prod builds: same-origin API (`NEXT_PUBLIC_API_URL` empty, no host in chunks); teacher build failed once on a Google Fonts fetch, passed on retry |
+| Prod C: MediaMTX v1.21.3 native | **done** | config loaded; RTSP :8554 + API 127.0.0.1:9997 only. Found **MoQ** (new, default on, a live-view path) on :8892/:8893 → `moq: false`, gone after restart |
+| Prod D: Quick Tunnel (user's choice) | **done** | `<quick-tunnel-url>` (changes on restart): `/login` + `/request-access` 200, 0 console errors (shot read); public admin login **404**; teacher wrong password 401; `/api/students` no token 401; Socket.IO websocket OK via tunnel and via :4080. Found: Tailscale's own `Tailscale-In` admits the whole tailnet to every port, so prod :4001 was reachable directly (CF-Connecting-IP forgeable) → `HOST=127.0.0.1`; after: :4001/:4100/:4102/:8080/:9997/:8892 all refuse from the laptop |
+| S6.4 Analytics | todo (next session) | — |
+| S6.4 Camera health | todo (next session) | — |
 
 ## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
 | Item | State | Evidence |
@@ -123,7 +114,7 @@ clip, so optimistic; not deployment-camera evidence.
 | ID | Short | Status | Reproduced | Attack test | Fixed | Verified live |
 |---|---|---|---|---|---|---|
 | S-1 | Socket.IO unauthenticated, global broadcast | CONFIRMED (code) | – | – | – | – |
-| S-2 | MediaMTX read/publish without auth | SUSPECTED | – | – | – | – |
+| S-2 | MediaMTX read/publish without auth | **PROD CONFIG FIXED 2026-11-09** (dev `media-server/` config unchanged) | config read: HLS/WebRTC open, `allowOrigins *`, no auth | – | `deploy/server-pc/mediamtx.yml`: publish from 100.64.0.0/10 only, read/playback/API from localhost only; HLS/WebRTC/RTMP/SRT/MoQ off | config loaded, only :8554 + 127.0.0.1:9997 listen; :8892 refused after. Publish restriction not exercised yet (no camera/Pi) |
 | S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped; requests, instructor, export, manual ownership-checked (GET /schedules/:id, enroll still open) | 403 on other-teacher row, live |
 | S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |
 | S-5 | No login rate limiting | **FIXED 2026-11-09** | yes (12 wrong passwords → 12 × 401, live) | `tests/e2e/auth-ratelimit.mjs` 3 FAIL before | `middleware/rateLimit.js`: failed attempts only, 10 per IP+email / 30 per IP per 15 min, both login routes; `TRUST_CF_CONNECTING_IP=1` behind the tunnel; login page "locked" state | 10 × 401 then 429 + Retry-After 900; valid logins never throttled; UI message (1440 + 390, both themes) |
@@ -236,7 +227,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 | R-22 | Departments, subjects + EDP codes, shifts, "Instructor" outcome in the data model | add them (needed by the Figma schedules and DB pages) | **DECIDED 2026-11-09:** add departments, subjects + EDP code, shift (derived from start), INSTRUCTOR outcome. Dev DB only; Aiven needs its own yes (P2). **Backend done 2026-11-09**: `migrations/2026-11-09_r22_departments_subjects.sql` applied to dev DB only; `/api/subjects` (+`/departments`), schedules join subject/EDP/department; verified 401/403/400/409/201 live. **Aiven NOT migrated (needs yes)** |
 | R-23 | Where to put the Drive videos | — | **Resolved 2026-11-09:** user approved deleting the raw SH17 download (`scripts/bootstrap/sources/sh17`, 27 GB, can be re-downloaded from Kaggle); D: now 28 GB free. Videos can go to `D:\SafeWatchData\videos` |
 | R-24 | S6 design before S2/S3 | — | **DECIDED by the user 2026-11-09** (keep pages redoable) |
-| R-25 | Where production data lives | — | **DECIDED by the user 2026-11-09:** "no aiven, everything is hosted in the server pc with the database". Code still has Aiven SSL + Supabase Storage leftovers (`db.js`, `db.py`, `storage.py`) → migrate media to local disk (todo, S2) |
+| R-25 | Where production data lives | — | **DECIDED by the user 2026-11-09:** "no aiven, everything is hosted in the server pc with the database". Code still has Aiven SSL + Supabase Storage leftovers (`db.js`, `db.py`, `storage.py`) → migrate media to local disk (todo, S2). **Media (user, 2026-11-09):** server-PC disk, "the least used disk with the most space" → D: (HDD, 328 GB free, not the OS disk) `D:\SafeWatchData\media`. **Public access (user):** Cloudflare Quick Tunnel (URL changes on restart) |
 | – | Commit the untracked `package-lock.json` files | yes (reproducible installs) | – |
 | – | Push 15 local commits (G11) | yes, after R-3 | – |
 
@@ -246,47 +237,14 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-09 | S6 session 4 (server PC: dev + production) | No symptoms. Mistakes caught and fixed: PowerShell array flattening and a `-replace` escape in remote scripts (nothing applied, rerun as .ps1), `Add-Content` glued `HOST=` onto `CLIPS_DIR` (seen in the API log `*:4001`, fixed, writer now ends with a newline), a test race (`networkidle` before the panel mounted). Reported correction: the WinSW switch was announced but never happened (the blocked command carried the copy); NSSM was installed as originally approved. Found by looking, not by builds: D-28, the seed guard gap, MoQ, Tailscale-In exposure |
 | 2026-11-09 | S6 session 3 (R-25, S6.3b link, D-27, S-5, request access, student profile, S1.0) | No symptoms. 4 test-script bugs caught as test bugs (hard-coded ids after reseed, innerText newlines, player buttons matched as list rows, Python escaping in patch scripts → switched to Edit). 4 app bugs found only by looking at screenshots: crops pushing identify actions below the fold, manual mark with empty tiles, profile API-down state claiming "No replays / Waiting for a name" (false all-clear), pre-registered names read as unnamed. My own runner first reported a probe-only suite as PASS; relabelled RAN |
 | 2026-11-09 | S6 session 2 (Kaggle, rulings, S3.0 slice, Replays) | No symptoms. 6 test-script bugs were caught as test bugs (locators, a heredoc escape, wrong Unknown targeted) and re-run; 4 real app bugs were found by looking at screenshots, not by tsc: overlay one frame ahead, crowded phone tags, missing-clip retry never fired (identical signed URL in the same second), false "not processed" when the API is down. All fixed and re-shot |
 | 2026-11-09 | S6 session 1 (long autonomous run, ~30 commits) | No symptoms seen. Every PASS rests on a viewed screenshot + live-API flow with SQL checks; 3 test-script mistakes were caught as test bugs (not app bugs) and re-run. State saved continuously in PROGRESS + CONTINUE file |
 | 2026-10-19 | Track setup (analysis + docs only, no product code changed) | No symptoms. Every finding was checked against code read this session. D-2 and S-2 are marked SUSPECTED rather than asserted |
 
 ## SESSION LOG (rotate to `progress-log/` when the phase changes)
-### 2026-10-19 — Track setup
-Read the whole system at `7c34fa7`. Wrote `CLAUDE.md`, `docs/track/*`, and this file, modelled on
-EngiRent's `docs/redesign/` package with its gates. Moved the six spec docs to `docs/specs/` and
-archived `SAFEWATCH_CONTINUATION.md`. Added the gates hook and `tools/phase-report.mjs`.
-**Run:** both dashboards `tsc --noEmit` (exit 0), a secret sweep (clean), anonymous `ls-remote`
-(the repo is public). **Not run:** any server, any DB query, any browser.
-
-### 2026-10-19 — Walk-past constraint (user)
-User: students **walk past** the camera; they don't stop to be scanned. Re-analysed the AI pipeline
-against that and added SYSTEM-ANALYSIS §2a (the AI stack) and §4a (walk-past analysis), defects
-D-16 to D-20, S3.7 and S5.5. D-3 reframed: it hits people who linger, not walkers. Placement
-(walking toward the camera at a choke point) added as a ruling in S5.2. Code read only; nothing
-run.
-
-### 2026-10-19 — Detection rules (user)
-User rules: every new face starts Unknown; detect only in a class window (e.g. from 7:00 for a
-7:30–9:00 class); unknowns get PPE checked; teachers name them from a preview so they're recognised
-next time. Added SYSTEM-ANALYSIS §4b, D-21 to D-23, rulings R-9 (decided) to R-12, and S3.8.
-Found that `unknown_detections.schedule_id` is always NULL (D-21). Code read only.
-
-### 2026-10-19 — Face cropping and camera mounting (user)
-User: added a face class to the AI model (not found in any repo `data.yaml` or keybinds, so
-probably Roboflow); camera is beside the entrance, facing it; students walk toward it, then pass by.
-Added SYSTEM-ANALYSIS §4a mounting (a recognition zone at about 2.5–5 m; pass-by is profile),
-§4c (cropping and alignment are built in; zooming adds no information; quality gate; crop the region
-at full resolution), R-13, S3.7 quality-gate and region boxes, and the S5.2 zone check. Pixel
-numbers are estimates until S5.2.
-
-### 2026-10-19 — Architecture switch to record → process → replay (R-14, user)
-No GPU; latency is acceptable; no live feed. Dashboards show annotated replay clips per walk-by. The
-Pi relay and schedule-scoped MediaMTX recording already exist (`relay.sh`,
-`recordingScheduler.js`). Missing: lead time, the offline worker, events, clips, box JSON, the
-Replays UI. Added SYSTEM-ANALYSIS §1a, S3.0, S6.3b, and a rewritten S2.4. RULED as superseded: S3.7
-D-17 ×2 and D-19, S3.8 D-22 frame gating, S5 Pi-side frame picking (G9: kept with their
-rulings, not deleted).
+### 2026-10-19 — Track setup, walk-past, detection rules, mounting, R-14 → `progress-log/2026-10.md`
 
 ### 2026-11-09 — Figma, Playwright gate, Kaggle, dataset analysis (user)
 Rules added: Figma is the source of truth (TRACK-RULES §2b, S6.0); no page passes without a
@@ -369,3 +327,13 @@ seen failing first); Request access (public Teacher Portal page → admin approv
 the requester's own password; no enumeration, honeypot, 5/h per IP); Student profile page (both apps);
 S1.0 `tests/e2e/run-all.mjs` (7 suites, reseed per suite). New migration `s64_access_requests` (dev only).
 **Not run:** any server-PC MySQL / Supabase / Pi write, any push, the offline worker, Analytics/Camera health.
+
+### 2026-11-09 — S6 session 4: server PC dev stack + production (R-25)
+User yes per step: dev steps 1–3; media on the least-used, roomiest disk (D:); production A–D after the dev
+stack passed (admin `admin@safewatch.local`, Quick Tunnel). **Built + verified live:** dev stack on the
+server (fixture DB, synthetic clips on D:), `run-all.mjs` server mode 7/7 over Tailscale + an SSH tunnel as
+sw_dev; production beside it (`deploy/server-pc/`: proxy with one origin per audience, NSSM services,
+MediaMTX v1.21.3 without live view, Quick Tunnel), real admin login, sockets through both proxies, exposure
+re-checked from the laptop. **Fixed:** D-28 (enrollment-status 500 → 503), seeds could write into prod,
+prod API reachable from the tailnet, MoQ on. **Not run:** Analytics / Camera health, AIserver on the server,
+any Pi/Supabase write, any push (repo still public).

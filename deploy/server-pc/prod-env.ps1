@@ -28,7 +28,7 @@ MEDIAMTX_API_URL=http://127.0.0.1:9997
 TRUST_CF_CONNECTING_IP=1
 CLIPS_DIR=D:\SafeWatchData\media\prod\clips
 "@
-  [IO.File]::WriteAllText($apiEnv, $api, $utf8); "wrote $apiEnv"
+  [IO.File]::WriteAllText($apiEnv, $api + "`r`n", $utf8); "wrote $apiEnv"   # trailing newline: later appends stay on their own line
 }
 # Same-origin API: the front proxy (proxy.js) serves /api and /socket.io next to each dashboard.
 foreach ($p in @(@('adminConsole', 'SafeWatch Admin Console'), @('teacherPortal', 'SafeWatch Teacher Portal'))) {
