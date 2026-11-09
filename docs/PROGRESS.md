@@ -19,7 +19,7 @@ S1 suite · S4.2 → S3.0 worker.
 ## G2 PHASE TABLE — S6 session 3 (2026-11-09, derived from the phase file and the repo)
 | Item | State | Evidence |
 |---|---|---|
-| S6.3b Unknowns → replay clip link (both apps) | todo | — |
+| S6.3b Unknowns → replay clip link (both apps) | **PASS** | `event_ids` live (admin 3 unknowns, teacher 2; schedule-less Unknown in another teacher's class → `[]`); `tests/e2e/unknown-clip-ui.mjs` 19/19; shots read: admin 1440 ×2, teacher 1440 ×2 + 390 ×2, deep link, 2 walk-bys, manual (no clip), API down |
 | S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | todo | — |
 | S6.4 Student profile page | todo | — |
 | S6.4 Analytics page | todo | — |
@@ -37,7 +37,7 @@ schedules → instructors → alerts → settings → camera/replays → teacher
 | S6.1 Foundation | part (shell done: grouped template sidebar `ShellFrame` twin, phone sheet, header search/bell/theme) | Figma tokens in both apps; `ThemeToggle` + pre-paint boot script (persists, `sw-theme`) on login, shell todo; `pin-dark`, `hazard-stripes` utilities; lucide-react 0.468 |
 | S6.2 Existing 15 screens | **15/15 PASS** | Replays PASS 2026-11-09 (session 2) on the S3.0 events API |
 | S6.3 Home + schedules table | **done** | dashboards PASS; schedules week/list + detail sheet PASS |
-| S6.3b Replays (R-14/R-18/R-21) | **part** (player PASS) | clip player + canvas overlay + live relabel PASS; Unknowns→clip link and backlog estimate todo |
+| S6.3b Replays (R-14/R-18/R-21) | **part** (player + Unknowns link PASS) | clip player + canvas overlay + live relabel PASS; Unknowns→clip link PASS (session 3); backlog estimate todo (worker) |
 | S6.4 New pages | **part** | Alerts (+approvals) and Settings PASS in both apps; Analytics / Camera health / Student profile page todo |
 BEFORE observations: mobile sidebar never collapses (takes ~half of 390 px); D-2 visible on both dashboards and Unknowns.
 
@@ -125,6 +125,7 @@ clip, so optimistic; not deployment-camera evidence.
 | D-24 | Admin enroll/dismiss wrote the admin id into `reviewed_by`/`enrolled_by` (TEACHERS FKs): wrong attribution | **FIXED 2026-11-09** | code | – | `reviewed_by_admin` column; teacher-only FK writes | admin dismiss → reviewed_by NULL, reviewed_by_admin 1 (live) |
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
+| D-27 | Database/Unknowns show "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | CONFIRMED 2026-11-09 (UI: clip says "Unknown · full PPE", row says not checked) | – | – | – | – |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 
 ## REGISTER 3 — Screens (15. Confirm in S0.5)

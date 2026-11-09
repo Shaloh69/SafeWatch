@@ -6,9 +6,10 @@ They run against the **live local stack with fixture data only** (P1), never moc
 | Script | Covers | Proof it prints |
 |---|---|---|
 | `events-api.mjs` | S3.0 events API: auth, S-3 scoping, signed clip token misuse, Range, summary, R-15 relabel | `ALL PASS` / exit code |
+| `unknown-clip-ui.mjs` | S6.3b: Database/Unknowns sheet plays the walk-by clip (both apps, 390 phone), deep link to Replays and back (`?open=`), 2 walk-bys (temp row, removed), manual mark (no clip), events API down | `ALL PASS (19)` / exit code; screenshots still need reading |
 | `replays-ui.mjs` | Replays page (both apps): screenshots 1440 both themes + teacher 390, playback, toggles, live relabel, API-down | per-view probes; screenshots still need reading |
 
-Setup: `npm i playwright@1.56.1` (any folder on NODE_PATH), Chrome installed (Playwright's Chromium has no H.264).
+Setup: `cd tests/e2e && npm ci` (pinned playwright 1.56.1), Chrome installed (Playwright's Chromium has no H.264).
 Stack: `docker start safewatch-dev-mysql`; reseed; APIserver; dashboards (see docs/track/CONTINUE-*.md for ports).
 Synthetic clips: `server/AIserver/.venv-test/Scripts/python.exe server/AIserver/scripts/make_fixture_clips.py`.
 S1 turns these into a real suite (runner, fixtures setup/teardown, CI-able exit codes).

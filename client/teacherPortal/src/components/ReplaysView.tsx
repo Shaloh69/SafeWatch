@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CircleHelp, Clapperboard, Film, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import useDatabaseData from '@/lib/useDatabaseData';
 import useEvents, { type ReplayEvent } from '@/lib/useEvents';
@@ -42,9 +43,12 @@ export default function ReplaysView({ role }: { role: Role }) {
   const detections = (id: number) => attendance.filter((a) => a.schedule_id === id && a.source === 'camera').length + unknowns.filter((u) => u.schedule_id === id).length;
   const statuses = useMemo(() => scheduleStatuses(schedules.filter((s) => sessionDay(s) === today), new Date()), [schedules, today]);
 
-  const [sel, setSel] = useState<number | null>(null);
+  // Deep link (S6.3b): /replays?schedule=<id>&event=<id> from a Database / Unknowns detail sheet.
+  const params = useSearchParams();
+  const intParam = (k: string) => { const v = Number(params.get(k)); return Number.isInteger(v) && v > 0 ? v : null; };
+  const [sel, setSel] = useState<number | null>(() => intParam('schedule'));
   const [kind, setKind] = useState<Kind>('all');
-  const [evId, setEvId] = useState<number | null>(null);
+  const [evId, setEvId] = useState<number | null>(() => intParam('event'));
   const { summary, events, listState, detail, detailState, error: evError, reload: evReload, refreshClip } = useEvents(sel, evId);
   const cls: Schedule | undefined = classes.find((c) => c.id === sel);
   // default class: the newest one that has replays, else the newest started one
@@ -61,7 +65,11 @@ export default function ReplaysView({ role }: { role: Role }) {
   const span = cls ? [toMin(cls.start_time), toMin(cls.end_time)] : [0, 1];
   const pos = (d: Date) => `${Math.min(100, Math.max(0, ((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 - span[0]) / (span[1] - span[0])) * 100))}%`;
   const pick = (id: number) => setEvId(id);
-  const href = (e: ReplayEvent) => (e.kind === 'unknown' && role === 'teacher' ? '/unknowns' : `/attendance?schedule=${cls?.id}`);
+  // opens that walk-by's own detail sheet (Identify for an Unknown), not just the list
+  const href = (e: ReplayEvent) => {
+    const open = e.kind === 'unknown' && e.unknown_detection_id ? `u${e.unknown_detection_id}` : e.attendance_log_id ? `a${e.attendance_log_id}` : '';
+    return `${e.kind === 'unknown' && role === 'teacher' ? '/unknowns' : '/attendance'}?schedule=${cls?.id}${open ? `&open=${open}` : ''}`;
+  };
 
   return (
     <div className="mx-auto max-w-[1320px]">

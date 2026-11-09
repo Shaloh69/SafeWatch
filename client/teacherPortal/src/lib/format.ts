@@ -10,12 +10,15 @@ export interface Unknown {
   id: number; camera_id: number; camera_name: string; schedule_id: number | null; status: string;
   detected_at: string; face_crop_url: string | null; person_crop_url: string | null;
   possible_match_name: string | null; possible_match_distance: number | null; possible_match_student_id?: number | null;
+  /** S6.3b: replay clip(s) of this walk-by, oldest first (empty until the worker processed the class) */
+  event_ids?: number[];
 }
 export interface Attendance {
   id: number; student_id: number; student_name: string; student_number: string | null;
   schedule_id: number; class_name: string; session_date: string; camera_name: string | null;
   source: 'camera' | 'manual'; ppe_status: 'COMPLIANT' | 'NON_COMPLIANT' | 'UNKNOWN';
   violations: string[] | null; face_crop_url: string | null; person_crop_url: string | null; detected_at: string;
+  event_ids?: number[];
 }
 export interface Camera { id: number; name: string; location: string; status: 'online' | 'offline' | 'error' }
 

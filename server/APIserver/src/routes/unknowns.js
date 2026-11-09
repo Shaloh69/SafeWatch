@@ -11,14 +11,21 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
     const status = req.query.status || 'pending';
     // S-3: a teacher sees unknowns from their own classes, plus ones with no class yet
     // (D-21: production rows still have schedule_id NULL; hiding them would hide everything).
-    const scope = req.user.role === 'teacher' ? ' AND (sc.teacher_id = ? OR ud.schedule_id IS NULL)' : '';
-    const params = req.user.role === 'teacher' ? [status, req.user.id] : [status];
+    const teacher = req.user.role === 'teacher';
+    const scope = teacher ? ' AND (sc.teacher_id = ? OR ud.schedule_id IS NULL)' : '';
+    // S6.3b: the replay clip(s) of this walk-by (events written by the offline worker), oldest
+    // first. A teacher only gets events inside their own classes (S-3), same rule as /api/events.
+    const evScope = teacher ? ' AND es.teacher_id = ?' : '';
+    const params = teacher ? [req.user.id, status, req.user.id] : [status];
     const rows = await query(
       `SELECT ud.id, ud.camera_id, ud.schedule_id, ud.clip_url, ud.status, ud.student_id, ud.reviewed_by,
               ud.reviewed_at, ud.detected_at, ud.possible_match_student_id, ud.possible_match_distance,
               ud.face_crop_url, ud.person_crop_url,
               c.name AS camera_name, ps.name AS possible_match_name,
-              sc.class_name, su.code AS subject_code
+              sc.class_name, su.code AS subject_code,
+              (SELECT GROUP_CONCAT(e.id ORDER BY e.started_at) FROM events e
+                 JOIN schedules es ON es.id = e.schedule_id
+                WHERE e.unknown_detection_id = ud.id${evScope}) AS event_ids
        FROM unknown_detections ud
        JOIN cameras c ON c.id = ud.camera_id
        LEFT JOIN students ps ON ps.id = ud.possible_match_student_id
@@ -28,7 +35,7 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
        ORDER BY ud.detected_at DESC`,
       params
     );
-    res.json(rows);
+    res.json(rows.map((r) => ({ ...r, event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [] })));
   } catch (e) {
     next(e);
   }

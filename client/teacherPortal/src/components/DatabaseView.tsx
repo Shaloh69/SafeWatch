@@ -11,15 +11,18 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   AlertTriangle, CheckCircle2, Download, UserPlus, ChevronRight, CircleHelp, Clock3, GraduationCap, Hourglass, RefreshCw, Search,
-  ShieldCheck, ShieldX, Trash2, UserCheck, UserRound, UserX, X,
+  Clapperboard, Film, ShieldCheck, ShieldX, Trash2, UserCheck, UserRound, UserX, X,
 } from 'lucide-react';
 import useDatabaseData, { type Student, errMsg } from '@/lib/useDatabaseData';
 import { type Attendance, clock, dbWall, localDate, sessionDay, timeAgo, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import ReplayPlayer from '@/components/ReplayPlayer';
+import useEvents from '@/lib/useEvents';
 
 type Role = 'admin' | 'teacher';
 type Outcome = 'compliant' | 'violation' | 'unchecked' | 'unknown';
@@ -27,6 +30,7 @@ interface Row {
   key: string; kind: 'student' | 'unknown'; id: number; name: string; number: string | null;
   scheduleId: number | null; className: string; camera: string | null; at: Date; outcome: Outcome;
   violations: string[]; face: string | null; person: string | null; source: 'camera' | 'manual';
+  events: number[];   // S6.3b: replay clip ids of this walk-by (oldest first)
   maybe?: { id: number | null; name: string | null; distance: number | null };
 }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
@@ -100,7 +104,8 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
   const [q, setQ] = useState('');
   const [sched, setSched] = useState<string>(params.get('schedule') ?? 'today');
   const [outcome, setOutcome] = useState<Outcome | 'all'>(initialOutcome);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  // ?open=u<unknown id> | a<attendance id>: opens that row's sheet (deep link from Replays, S6.3b)
+  const [openKey, setOpenKey] = useState<string | null>(() => (/^[ua]\d+$/.test(params.get('open') ?? '') ? params.get('open') : null));
   const today = localDate(new Date());
   const loading = state === 'loading';
 
@@ -109,12 +114,12 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
       key: `a${a.id}`, kind: 'student', id: a.id, name: a.student_name, number: a.student_number, scheduleId: a.schedule_id,
       className: clean(a.class_name), camera: a.camera_name, at: dbWall(a.detected_at), source: a.source,
       outcome: a.ppe_status === 'COMPLIANT' ? 'compliant' : a.ppe_status === 'NON_COMPLIANT' ? 'violation' : 'unchecked',
-      violations: a.violations ?? [], face: a.face_crop_url, person: a.person_crop_url,
+      violations: a.violations ?? [], face: a.face_crop_url, person: a.person_crop_url, events: a.event_ids ?? [],
     }));
     const fromUnk = unknowns.map((u): Row => ({
       key: `u${u.id}`, kind: 'unknown', id: u.id, name: 'Unknown student', number: null, scheduleId: u.schedule_id,
       className: u.class_name ? clean(u.class_name) : 'No class linked', camera: u.camera_name, at: dbWall(u.detected_at), source: 'camera',
-      outcome: 'unknown', violations: [], face: u.face_crop_url, person: u.person_crop_url,
+      outcome: 'unknown', violations: [], face: u.face_crop_url, person: u.person_crop_url, events: u.event_ids ?? [],
       maybe: { id: u.possible_match_student_id ?? null, name: u.possible_match_name, distance: u.possible_match_distance },
     }));
     return [...fromUnk, ...fromAtt].sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -302,15 +307,29 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* Captures. R-14: this becomes the replay clip once S3 produces events. */}
-          <div className="grid grid-cols-[1fr_1.4fr] items-start gap-3">
-            {[['Face', row.face], ['Full body', row.person]].map(([label, url]) => (
-              <figure key={label} className="overflow-hidden rounded-xl border border-border bg-canvas">
-                <div className="relative aspect-[3/4]">{url ? <Image src={url} alt={`${label} crop`} fill sizes="240px" className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-foreground-muted">no image</span>}</div>
-                <figcaption className="px-3 py-2 text-xs text-foreground-muted">{label}</figcaption>
-              </figure>
-            ))}
-          </div>
+          {/* S6.3b: the walk-by itself (replay clip + boxes), so the person is seen walking, not just a crop. */}
+          <WalkByReplay row={row} />
+
+          {row.events.length ? (
+            /* the clip is the main evidence: the crops shrink to a strip so the actions stay above the fold */
+            <div className="flex items-center gap-3">
+              {[['Face', row.face, 'w-16'], ['Full body', row.person, 'w-12']].map(([label, url, w]) => (
+                <figure key={label} className={`relative h-16 ${w} shrink-0 overflow-hidden rounded-lg border border-border bg-canvas`}>
+                  {url ? <Image src={url} alt={`${label} crop`} fill sizes="64px" className="object-cover" /> : <UserRound className="absolute inset-0 m-auto h-1/2 w-1/2 text-foreground-muted" />}
+                </figure>
+              ))}
+              <p className="text-xs text-foreground-muted">Face and full-body crops from the sharpest frame of this walk-by.</p>
+            </div>
+          ) : (row.face || row.person) && (
+            <div className="grid grid-cols-[1fr_1.4fr] items-start gap-3">
+              {[['Face', row.face], ['Full body', row.person]].map(([label, url]) => (
+                <figure key={label} className="overflow-hidden rounded-xl border border-border bg-canvas">
+                  <div className="relative aspect-[3/4]">{url ? <Image src={url} alt={`${label} crop`} fill sizes="240px" className="object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-xs text-foreground-muted">no image</span>}</div>
+                  <figcaption className="px-3 py-2 text-xs text-foreground-muted">{label}</figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
 
           {!isUnknown && (
             <section>
@@ -427,5 +446,46 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
           onCancel={() => setConfirm(null)} onConfirm={() => run(() => actions.instructor(row.id), 'Marked as instructor')} />
       )}
     </div>
+  );
+}
+
+/** The replay clip(s) of one walk-by inside the detail sheet (S6.3b, R-14/R-15). Same player and
+ *  signed-clip flow as the Replays page; names relabel live after an Unknown is named. */
+function WalkByReplay({ row }: { row: Row }) {
+  const [idx, setIdx] = useState(0);
+  const evId = row.events[Math.min(idx, row.events.length - 1)] ?? null;
+  const { detail, detailState, error, refreshClip } = useEvents(null, evId);
+
+  if (!row.events.length) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-foreground-muted">
+        <Clapperboard className="h-5 w-5 shrink-0" strokeWidth={1.5} />
+        <span>{row.source === 'manual' ? 'Marked by hand, so there is no replay clip.' : 'No replay clip yet. The class recording hasn’t been processed.'}</span>
+      </div>
+    );
+  }
+  return (
+    <section aria-label="Walk-by replay">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><Film className="h-4 w-4 text-foreground-muted" />Walk-by replay</h3>
+        <Link href={`/replays?schedule=${row.scheduleId ?? ''}&event=${evId}`} className="text-xs font-medium text-link underline">Open in Replays</Link>
+      </div>
+      {row.events.length > 1 && (
+        <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Walk-bys">
+          {row.events.map((id, i) => (
+            <button key={id} onClick={() => setIdx(i)} aria-pressed={i === idx}
+              className={`h-8 rounded-lg border px-3 text-xs font-semibold ${i === idx ? 'border-accent/60 bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}>Walk-by {i + 1}</button>
+          ))}
+        </div>
+      )}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+        {detail && detail.id === evId ? <ReplayPlayer detail={detail} onClipError={refreshClip} /> : (
+          <div className="pin-dark relative flex aspect-video flex-col items-center justify-center gap-2 bg-canvas p-4 text-center text-foreground">
+            {detailState === 'error' ? <><AlertTriangle className="h-6 w-6 text-violation" /><p className="text-sm font-semibold">Couldn&apos;t load this replay</p><p className="text-xs text-foreground-muted">{error}</p></>
+              : <Skeleton className="absolute inset-0 rounded-none" />}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

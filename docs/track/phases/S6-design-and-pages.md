@@ -36,8 +36,10 @@ change what screens show (sockets, pagination, roster, violations).
       toggles for PPE boxes, and names that update live after an Unknown is named (2026-11-09:
       `ReplayPlayer.tsx` twin, requestVideoFrameCallback-synced, letterbox-aware; naming via the API
       relabelled the open clip by socket with no reload; PPE toggle halves drawn pixels; PASS)
-- [ ] The Unknowns page links each Unknown to its clip(s) so the teacher sees them walking, not
-      just a crop
+- [x] The Unknowns page links each Unknown to its clip(s) so the teacher sees them walking, not
+      just a crop (2026-11-09: the detail sheet in both apps embeds the walk-by player with a
+      switcher for several walk-bys, "Open in Replays" deep link and back via `?open=`; also for
+      attendance rows; `event_ids` on `/api/unknowns` + `/api/attendance`, S-3 scoped; PASS)
 - [ ] "Processing…" state for classes not yet processed, with the backlog estimate (2026-11-09 PART:
       "Class in progress" / "Not processed yet" / "clip can't be played" / API-down states verified
       from real DB changes; the backlog estimate waits for the worker's `processing_jobs`)

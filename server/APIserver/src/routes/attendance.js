@@ -23,7 +23,10 @@ router.get(
              s.student_number,
              c.name  AS camera_name,
              sc.class_name,
-             sc.session_date
+             sc.session_date,
+             -- S6.3b: replay clip(s) of this walk-by; same class as the row, so S-3 scoping holds
+             (SELECT GROUP_CONCAT(e.id ORDER BY e.started_at) FROM events e
+               WHERE e.attendance_log_id = al.id AND e.schedule_id = al.schedule_id) AS event_ids
       FROM attendance_logs al
       JOIN students  s  ON s.id  = al.student_id
       -- LEFT, not JOIN: a manual mark (source='manual') has camera_id IS
@@ -43,7 +46,7 @@ router.get(
       sql += ' ORDER BY al.detected_at DESC';
 
       const rows = await query(sql, params);
-      res.json(rows);
+      res.json(rows.map((r) => ({ ...r, event_ids: r.event_ids ? String(r.event_ids).split(',').map(Number) : [] })));
     } catch (e) {
       next(e);
     }
