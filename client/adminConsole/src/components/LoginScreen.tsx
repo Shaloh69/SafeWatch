@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 
-type FormState = 'idle' | 'submitting' | 'error' | 'offline' | 'success';
+type FormState = 'idle' | 'submitting' | 'error' | 'offline' | 'locked' | 'success';
 type Phase = 'logo' | 'wordmark' | 'done';
 const SPLASH_KEY = 'sw-splash-seen';
 
@@ -39,6 +39,7 @@ export default function LoginScreen({ appLabel, loginPath }: { appLabel: string;
   const [showPw, setShowPw] = useState(false);
   const [capsOn, setCapsOn] = useState(false);
   const [state, setState] = useState<FormState>('idle');
+  const [lockMin, setLockMin] = useState(0); // S-5: minutes until sign-in is allowed again
   const [phase, setPhase] = useState<Phase>('done'); // server render: no splash (no-JS safe)
 
   useEffect(() => {
@@ -62,6 +63,13 @@ export default function LoginScreen({ appLabel, loginPath }: { appLabel: string;
       setTimeout(() => router.push('/dashboard'), 400);
     } catch (err) {
       const offline = axios.isAxiosError(err) && !err.response;
+      if (axios.isAxiosError(err) && err.response?.status === 429) {
+        // S-5: the server throttles repeated failures; say so instead of "wrong password"
+        setLockMin(Math.max(1, Math.ceil(Number(err.response.data?.retry_after_s ?? err.response.headers['retry-after'] ?? 60) / 60)));
+        setState('locked');
+        toast.error('Too many failed attempts');
+        return;
+      }
       setState(offline ? 'offline' : 'error');
       toast.error(offline ? 'Cannot reach the server' : 'Invalid email or password');
     }
@@ -135,14 +143,16 @@ export default function LoginScreen({ appLabel, loginPath }: { appLabel: string;
               </div>
 
               <div aria-live="polite">
-                {(state === 'error' || state === 'offline') && (
+                {(state === 'error' || state === 'offline' || state === 'locked') && (
                   <div role="alert" className="flex items-start gap-3 rounded-lg border border-violation/40 bg-violation/10 px-4 py-3 text-sm">
                     {state === 'offline'
                       ? <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-violation" aria-hidden />
                       : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-violation" aria-hidden />}
                     <span>{state === 'offline'
                       ? 'Cannot reach the server. Check the connection and try again.'
-                      : 'That email and password don’t match an account.'}</span>
+                      : state === 'locked'
+                        ? `Too many failed sign-in attempts. For your account's safety, try again in ${lockMin} minute${lockMin === 1 ? '' : 's'}.`
+                        : 'That email and password don’t match an account.'}</span>
                   </div>
                 )}
               </div>

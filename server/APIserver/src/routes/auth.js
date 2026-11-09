@@ -2,6 +2,7 @@ const router  = require('express').Router();
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
 const { query } = require('../db');
+const { loginLimiter } = require('../middleware/rateLimit');
 
 function sign(user, role) {
   return jwt.sign(
@@ -12,7 +13,7 @@ function sign(user, role) {
 }
 
 // POST /api/auth/admin/login
-router.post('/admin/login', async (req, res, next) => {
+router.post('/admin/login', loginLimiter({ scope: 'admin' }), async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const [user] = await query('SELECT * FROM admin_users WHERE email = ?', [email]);
@@ -25,7 +26,7 @@ router.post('/admin/login', async (req, res, next) => {
 });
 
 // POST /api/auth/teacher/login
-router.post('/teacher/login', async (req, res, next) => {
+router.post('/teacher/login', loginLimiter({ scope: 'teacher' }), async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const [user] = await query('SELECT * FROM teachers WHERE email = ?', [email]);

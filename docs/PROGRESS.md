@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 4/6 sections · sec 2/11 fixed (S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
+[S6 · Design + pages · 4/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part) · defects 5/27 fixed (D-1, D-24, D-25, D-26, D-27) · screens 15/15 PASS + 4 new PASS · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -89,7 +89,7 @@ clip, so optimistic; not deployment-camera evidence.
 | S-2 | MediaMTX read/publish without auth | SUSPECTED | – | – | – | – |
 | S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped; requests, instructor, export, manual ownership-checked (GET /schedules/:id, enroll still open) | 403 on other-teacher row, live |
 | S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |
-| S-5 | No login rate limiting | CONFIRMED | – | – | – | – |
+| S-5 | No login rate limiting | **FIXED 2026-11-09** | yes (12 wrong passwords → 12 × 401, live) | `tests/e2e/auth-ratelimit.mjs` 3 FAIL before | `middleware/rateLimit.js`: failed attempts only, 10 per IP+email / 30 per IP per 15 min, both login routes; `TRUST_CF_CONNECTING_IP=1` behind the tunnel; login page "locked" state | 10 × 401 then 429 + Retry-After 900; valid logins never throttled; UI message (1440 + 390, both themes) |
 | S-6 | Public Supabase crop URLs | CONFIRMED (code), bucket TBD | – | – | – | – |
 | S-7 | Public repo vs closed licence | CONFIRMED, ruling R-3 | – | – | – | – |
 | S-8 | CORS `*`, one shared machine key | CONFIRMED | – | – | – | – |
