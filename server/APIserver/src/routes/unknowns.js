@@ -111,6 +111,18 @@ router.post(
         'INSERT INTO face_embeddings (student_id, embedding, source_url) VALUES (?, ?, ?)',
         [studentId, unknown.embedding, unknown.clip_url]
       );
+      // D-23: also every other kept sighting (best K by face quality, worker-written), so the student is recognised
+      // next time from another angle. Rows from before the column have samples NULL: the main embedding only.
+      let samples = [];
+      try { samples = typeof unknown.samples === 'string' ? JSON.parse(unknown.samples) : (unknown.samples || []); } catch { samples = []; }
+      const main = typeof unknown.embedding === 'string' ? unknown.embedding : JSON.stringify(unknown.embedding);
+      for (const smp of samples) {
+        if (!Array.isArray(smp?.embedding) || smp.embedding.length !== 512) continue;
+        const e = JSON.stringify(smp.embedding);
+        if (e === main) continue;                       // the first sighting is already enrolled above
+        await query('INSERT INTO face_embeddings (student_id, embedding, source_url) VALUES (?, ?, ?)',
+          [studentId, e, smp.face_crop_url || unknown.clip_url]);
+      }
 
       // Refresh AIserver embedding cache
       await axios.post(`${process.env.AI_SERVER_URL}/api/faces/refresh-cache`, null, {

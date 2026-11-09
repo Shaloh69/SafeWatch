@@ -136,10 +136,17 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       `unknown_detections.schedule_id` is not NULL for an in-window unknown
 - [ ] D-7: `ppe_status` and `violations` stored on unknowns (per person, D-16) and shown on the
       Teacher Portal preview card
-- [ ] D-23: a repeat sighting of a pending unknown upgrades the preview when the crop scores higher,
+- [x] D-23: a repeat sighting of a pending unknown upgrades the preview when the crop scores higher,
       and keeps the top-K embeddings; naming enrolls all K
-- [ ] D-23 G8: a named fixture "student" walking past again is recognised (a log line plus an
+      **Done 2026-11-10 (worker path)**: `unknown_detections.samples` (migration `2026-11-10_s38_unknown_samples.sql`,
+      dev DB only; never returned by the API, S-10) holds the best 3 sightings by face score; `store.merge_samples` /
+      `better_preview` (pytest seen failing on stubs); naming (`POST /api/unknowns/:id/enroll`) enrolls every sample
+- [x] D-23 G8: a named fixture "student" walking past again is recognised (a log line plus an
       attendance row), not re-created as a new unknown
+      **Done 2026-11-10**: `scripts/d23_regression.py` (real store + real APIserver enroll + dev DB, synthetic
+      vectors): sighting 2 (other angle, d 0.38) joins the Unknown and upgrades its preview; naming → 2 face_embeddings;
+      sighting 3 (d 0.05 to sighting 2, 0.411 to sighting 1) → known; control with sighting 1 only → Unknown. Attendance
+      for a known walk-by is the existing store path (worker_regression ALL PASS)
 - [ ] R-12: naming turns that class's unknown sighting into attendance, if ruled yes
 - [ ] R-9: unsupervised-alert path removed or disabled, and the dashboard alert views updated to
       match (the `unsupervised_alerts` table stays for history)

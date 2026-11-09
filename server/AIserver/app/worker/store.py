@@ -4,7 +4,9 @@ key exists is skipped entirely, so re-running a segment (crash, retry, manual re
 Rules (§4b, unchanged): nobody is auto-named; a known face (cosine distance <= SIMILARITY_THRESHOLD)
 writes attendance for the class window the walk-by falls in; a repeat within RE_ENTRY_GAP_SECONDS of that
 student's last row in the same class is the same sighting (no new row, the event links the existing
-one); anything else is an Unknown (matched to a pending one first) with its PPE on the event (D-7);
+one); anything else is an Unknown (matched to a pending one first) with its PPE on the event (D-7). D-23: a pending
+Unknown keeps its best UNKNOWN_TOP_K sightings in `samples` (by face quality) and a better sighting replaces its preview;
+naming enrolls every sample (APIserver unknowns enroll);
 a walk-by with no usable face still gets an event with its PPE (faceless, D-7).
 Offline = event time, never NOW(): detected_at and the 300 s gap are computed from the walk-by's own time.
 """
@@ -17,6 +19,7 @@ from app import db
 from app.models.face_recognizer import FaceRecognizer
 
 RE_ENTRY_GAP_SECONDS = 300   # same value as app/main.py (TRACK-RULES §1: ruled, not a calibration knob)
+UNKNOWN_TOP_K = 3            # D-23: sightings kept per pending Unknown (= IDENTITY_TOP_K default; not a threshold)
 
 
 def event_exists(key: str) -> bool:
@@ -68,17 +71,30 @@ def write_walkby(ev: dict, identity: dict, pending: list[dict]) -> dict:
         elif identity["kind"] == "unknown":
             emb = identity["embedding"]
             match = _match_pending(emb, pending)
+            sighting = {"score": ev.get("face_score"), "embedding": emb,
+                        "face_crop_url": ev["face_crop_url"], "person_crop_url": ev["person_crop_url"]}
             if match is not None:
                 out["unknown_detection_id"] = match
+                # D-23: keep the best K sightings; a better face replaces the preview the teacher names from
+                cur.execute("SELECT samples FROM unknown_detections WHERE id = %s AND status = 'pending' FOR UPDATE", (match,))
+                urow = cur.fetchone()
+                if urow is not None:
+                    samples = json.loads(urow["samples"]) if urow["samples"] else []
+                    if better_preview(samples, sighting) and sighting["face_crop_url"]:
+                        cur.execute("UPDATE unknown_detections SET face_crop_url = %s, person_crop_url = %s, clip_url = %s WHERE id = %s",
+                                    (sighting["face_crop_url"], sighting["person_crop_url"], sighting["face_crop_url"], match))
+                        out["preview_upgraded"] = True
+                    cur.execute("UPDATE unknown_detections SET samples = %s WHERE id = %s",
+                                (json.dumps(merge_samples(samples, sighting)), match))
             else:
                 possible = identity.get("possible")
                 cur.execute(
                     """INSERT INTO unknown_detections (camera_id, schedule_id, clip_url, embedding,
-                       possible_match_student_id, possible_match_distance, face_crop_url, person_crop_url, detected_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       possible_match_student_id, possible_match_distance, face_crop_url, person_crop_url, detected_at, samples)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (ev["camera_id"], ev["schedule_id"], ev["face_crop_url"], json.dumps(emb),
                      possible["student_id"] if possible else None, possible["distance"] if possible else None,
-                     ev["face_crop_url"], ev["person_crop_url"], started))
+                     ev["face_crop_url"], ev["person_crop_url"], started, json.dumps(merge_samples([], sighting))))
                 out["unknown_detection_id"] = cur.lastrowid
                 out["created_unknown"] = True
         cur.execute(
@@ -110,3 +126,18 @@ def _match_pending(embedding: list[float], pending: list[dict]) -> int | None:
         if d < best_d:
             best, best_d = p["id"], d
     return best if best_d <= SIMILARITY_THRESHOLD else None
+
+
+def merge_samples(samples: list[dict], new: dict, k: int = UNKNOWN_TOP_K) -> list[dict]:
+    """D-23: the pending Unknown's best K sightings by face quality score, best first. A sighting with no gated face
+    (no score / embedding) never enters."""
+    if new.get("score") is None or new.get("embedding") is None:
+        return list(samples)
+    return sorted([*samples, new], key=lambda x: -x["score"])[:k]
+
+
+def better_preview(samples: list[dict], new: dict) -> bool:
+    """D-23: replace the preview crop the teacher names from only when this sighting's face scores higher."""
+    if new.get("score") is None:
+        return False
+    return not samples or new["score"] > max(x["score"] for x in samples)

@@ -131,7 +131,8 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
                 "ppe_status": status, "violations": violations, "started_at": started,
                 "ended_at": seg_start + timedelta(seconds=w.t1), "clip_path": f"{base}.mp4",
                 "clip_offset_ms": int(round((w.t0 - c0) * 1000)), "boxes_path": f"{base}.json",
-                "face_crop_url": face_url, "person_crop_url": person_url}, ident, pending)
+                "face_crop_url": face_url, "person_crop_url": person_url,
+                "face_score": float(w.faces[0][0]) if w.faces else None}, ident, pending)   # D-23 preview upgrade
             if res["skipped"]:
                 stats["skipped_existing"] += 1
                 continue

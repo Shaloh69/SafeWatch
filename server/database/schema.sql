@@ -207,6 +207,7 @@ CREATE TABLE IF NOT EXISTS unknown_detections (
     schedule_id  INT UNSIGNED DEFAULT NULL,
     clip_url     VARCHAR(500) NOT NULL,   -- Supabase Storage URL
     embedding    JSON         NOT NULL,   -- float[512] so enrollment is instant
+    samples      JSON         DEFAULT NULL,  -- D-23: best K sightings {score, embedding, crops}; never sent to browsers
     status       ENUM('pending','enrolled','dismissed','instructor') NOT NULL DEFAULT 'pending',  -- instructor: R-22
     student_id   INT UNSIGNED DEFAULT NULL,  -- filled after teacher names them
     reviewed_by  INT UNSIGNED DEFAULT NULL,  -- teacher who named them
