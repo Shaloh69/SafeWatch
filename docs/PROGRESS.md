@@ -16,6 +16,13 @@ S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-
    code goes over SSH as a git bundle (no push; repo public), SSH as an **admin** account. **Blocked on the
    user:** the admin username + the laptop key (`~/.ssh/id_ed25519.pub`) appended to
    `C:\ProgramData\ssh\administrators_authorized_keys` (Batch-mode SSH refused 2026-11-09).
+   **UPDATE 2026-11-09: key SSH works** (`ssh unkno@100.73.32.85` → DESKTOP-VF3D79Q). Read-only inventory:
+   Win10 Pro 19045, Ryzen 7 5700X, 15.9 GB RAM (**1.4 GB free**: it's also a desktop with Discord/Steam),
+   AMD RX 6700 XT (not CUDA), C: 321 GB / D: 328 GB free. Node 24.14, npm 11, Git 2.53, Python 3.12,
+   cloudflared 2025.8.1 (an old tunnel credential JSON from 2026-04-19, no config.yml, no service),
+   Tailscale, sshd, Cloudflare WARP running. **NOT present: MySQL (no service, binary or :3306), Docker,
+   pm2, ffmpeg, no SafeWatch folder.** So R-25's "production MySQL on the server PC" does not exist yet:
+   there is no production database to migrate; it has to be installed first (decision pending).
 1. **Ask the user (P2):** apply the 4 dev-only migrations (r22, r20, s30 events, s64 access_requests)
    to the **production MySQL on the server PC** (R-25: no Aiven). Each needs its own yes; schema dump first.
 2. **R-25 follow-up:** AIserver still uploads crops to Supabase (`storage.py`) and `db.py`/`db.js` carry
