@@ -4,21 +4,22 @@
  * counts, day-grouped feed, inline actions) per TRACK-RULES §2c. Content from Figma "Admin Alerts"
  * (All / Identify / Warning / Alert, by date) and "Admin Dashboard-2" (notifications with approval
  * requests, R-20). TWIN COMPONENT: identical in both apps. Admin approves/rejects; a teacher sees
- * their own requests' status. Unsupervised alerts are retired (R-9).
+ * their own requests' status. Unsupervised alerts are retired (R-9). Admins also decide Request-access
+ * sign-ups here (S6.4, R-19 amended): approve creates the instructor account.
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { toast } from 'sonner';
-import { AlertTriangle, CameraOff, Check, CheckCircle2, CircleHelp, Hourglass, Inbox, RefreshCw, ShieldX, X, XCircle } from 'lucide-react';
-import useAlertsData, { type RequestRow } from '@/lib/useAlertsData';
+import { AlertTriangle, CameraOff, Check, CheckCircle2, CircleHelp, Hourglass, Inbox, RefreshCw, ShieldX, UserPlus, X, XCircle } from 'lucide-react';
+import useAlertsData, { type AccessRow, type RequestRow } from '@/lib/useAlertsData';
 import { errMsg } from '@/lib/useDatabaseData';
 import { clock, dbUtc, dbWall, localDate, timeAgo, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 
 type Role = 'admin' | 'teacher';
 type Kind = 'approval' | 'identify' | 'ppe' | 'camera';
-interface Item { key: string; kind: Kind; at: Date; title: string; meta: string; img?: string | null; href?: string; req?: RequestRow }
+interface Item { key: string; kind: Kind; at: Date; title: string; meta: string; img?: string | null; href?: string; req?: RequestRow; access?: AccessRow }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 const KIND: Record<Kind, { label: string; icon: typeof Inbox; tone: string }> = {
   approval: { label: 'Approvals', icon: Hourglass, tone: 'text-accent bg-accent/10' },
@@ -36,9 +37,9 @@ function dayLabel(d: Date) {
 }
 
 export default function AlertsView({ role }: { role: Role }) {
-  const { unknowns, attendance, cameras, schedules, requests, state, error, reload, actions } = useAlertsData();
+  const { unknowns, attendance, cameras, schedules, requests, access, state, error, reload, actions } = useAlertsData(role);
   const [filter, setFilter] = useState<Kind | 'all'>('all');
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const loading = state === 'loading';
   const classOf = useMemo(() => new Map(schedules.map((s) => [s.id, s])), [schedules]);
 
@@ -50,6 +51,10 @@ export default function AlertsView({ role }: { role: Role }) {
       meta: r.type === 'add_subject' ? (() => { const p = (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload) as { code: string; title: string; edp_code: string }; return `${p.code} · ${p.title} · EDP ${p.edp_code}`; })()
         : `${r.target_student_name ?? 'Unknown student'}${r.target_class_name ? ` · ${clean(r.target_class_name)}` : ''}${r.reason ? ` · “${r.reason}”` : ''}`,
     }));
+    if (role === 'admin') access.forEach((r) => list.push({
+      key: `ar${r.id}`, kind: 'approval', at: dbUtc(r.created_at), access: r,
+      title: `${r.name} asks for an instructor account`, meta: `${r.email} · ${r.department_name ?? 'no department given'}`,
+    }));
     unknowns.forEach((u) => list.push({ key: `u${u.id}`, kind: 'identify', at: dbWall(u.detected_at), img: u.face_crop_url, href: role === 'admin' ? '/attendance' : '/unknowns',
       title: `Unknown student${u.class_name ? ` in ${u.subject_code ?? clean(u.class_name)}` : ''}: please identify`,
       meta: `${u.camera_name}${u.possible_match_name ? ` · possibly ${u.possible_match_name}` : ''}` }));
@@ -58,7 +63,7 @@ export default function AlertsView({ role }: { role: Role }) {
     if (role === 'admin') cameras.filter((c) => c.status !== 'online').forEach((c) => list.push({ key: `c${c.id}`, kind: 'camera', at: new Date(), href: '/cameras',
       title: `${c.name} is ${c.status}`, meta: `${c.location} · check its power and network` }));
     return list.sort((a, b) => b.at.getTime() - a.at.getTime());
-  }, [role, requests, unknowns, attendance, cameras, classOf]);
+  }, [role, requests, access, unknowns, attendance, cameras, classOf]);
 
   const counts = { all: items.length } as Record<Kind | 'all', number>;
   (Object.keys(KIND) as Kind[]).forEach((k) => { counts[k] = items.filter((i) => i.kind === k).length; });
@@ -70,9 +75,15 @@ export default function AlertsView({ role }: { role: Role }) {
   const myRequests = role === 'teacher' ? requests : [];
   const kinds = (Object.keys(KIND) as Kind[]).filter((k) => role === 'admin' || (k !== 'approval' && k !== 'camera'));
 
-  async function decide(r: RequestRow, how: 'approve' | 'reject') {
-    setBusy(r.id);
-    try { await actions[how](r.id); toast.success(how === 'approve' ? 'Approved and applied' : 'Request rejected'); reload(); }
+  async function decide(it: Item, how: 'approve' | 'reject') {
+    const id = it.req?.id ?? it.access!.id;
+    setBusy(it.key);
+    try {
+      if (it.access) await actions[how === 'approve' ? 'approveAccess' : 'rejectAccess'](id);
+      else await actions[how](id);
+      toast.success(how === 'reject' ? 'Request rejected' : it.access ? `Account created for ${it.access.name}` : 'Approved and applied');
+      reload();
+    }
     catch (e) { toast.error(errMsg(e)); }
     finally { setBusy(null); }
   }
@@ -126,7 +137,7 @@ export default function AlertsView({ role }: { role: Role }) {
                   const body = (
                     <>
                       <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface-raised">
-                        {it.img ? <Image src={it.img} alt="" fill sizes="44px" className="object-cover" /> : <K.icon className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}
+                        {it.img ? <Image src={it.img} alt="" fill sizes="44px" className="object-cover" /> : it.access ? <UserPlus className="absolute inset-0 m-auto h-5 w-5 text-accent" /> : <K.icon className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2"><span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${K.tone}`}>{K.label.replace(/s$/, '')}</span><span className="text-xs text-foreground-muted">{it.kind === 'camera' ? 'now' : `${clock(it.at)} · ${timeAgo(it.at)}`}</span></span>
@@ -138,10 +149,10 @@ export default function AlertsView({ role }: { role: Role }) {
                   return (
                     <li key={it.key} className="flex items-center gap-4 px-4 py-3">
                       {it.href ? <Link href={it.href} className="flex min-w-0 flex-1 items-center gap-4 rounded-lg hover:opacity-90">{body}</Link> : <div className="flex min-w-0 flex-1 items-center gap-4">{body}</div>}
-                      {it.req && (
+                      {(it.req || it.access) && (
                         <span className="flex shrink-0 gap-2">
-                          <button disabled={busy === it.req.id} onClick={() => decide(it.req!, 'reject')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-raised disabled:opacity-50"><X className="h-4 w-4" />Reject</button>
-                          <button disabled={busy === it.req.id} onClick={() => decide(it.req!, 'approve')} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"><Check className="h-4 w-4" />Approve</button>
+                          <button disabled={busy === it.key} onClick={() => decide(it, 'reject')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-raised disabled:opacity-50"><X className="h-4 w-4" />Reject</button>
+                          <button disabled={busy === it.key} onClick={() => decide(it, 'approve')} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"><Check className="h-4 w-4" />{it.access ? 'Approve account' : 'Approve'}</button>
                         </span>
                       )}
                     </li>

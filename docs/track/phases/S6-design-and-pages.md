@@ -45,4 +45,7 @@ change what screens show (sockets, pagination, roster, violations).
       from real DB changes; the backlog estimate waits for the worker's `processing_jobs`)
 
 ## S6.4 — New pages (§3.10). Each one gets a register row first
-- [ ] Analytics · Camera health · Student profile · Activity feed · Settings
+- [x] Request access (R-19 amended): public Teacher Portal page → admin approval in Alerts; account
+      created on approve from the password the requester chose (2026-11-09, PASS; API 24/24, UI 18/18)
+- [ ] Analytics · Camera health · Student profile · Activity feed · Settings (Alerts = activity feed,
+      Settings PASS 2026-11-09 session 1)

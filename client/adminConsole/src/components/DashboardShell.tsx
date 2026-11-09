@@ -36,7 +36,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       const raw = Cookies.get('user');
       if (raw) { const u = JSON.parse(raw); setUser({ name: u.name ?? 'Admin', email: u.email ?? '' }); }
     } catch { /* malformed cookie: keep defaults */ }
-    api.get<unknown[]>('/api/unknowns?status=pending').then((r) => setPending(r.data.length)).catch(() => {});
+    // bell = everything waiting on the admin: Unknowns to identify + R-20 approvals + Request-access sign-ups (S6.4)
+    Promise.all(['/api/unknowns?status=pending', '/api/requests?status=pending', '/api/access-requests?status=pending']
+      .map((u) => api.get<unknown[]>(u).then((r) => r.data.length).catch(() => 0)))
+      .then((n) => setPending(n.reduce((a, b) => a + b, 0)));
   }, []);
 
   function logout() {

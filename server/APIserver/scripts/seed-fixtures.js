@@ -49,6 +49,7 @@ async function main() {
   await query(`DELETE FROM schedules WHERE class_name LIKE '[FX] %'`);
   await query(`DELETE FROM students WHERE student_number LIKE 'FX-%'`);
   await query(`DELETE FROM subjects WHERE edp_code LIKE '9000%'`);
+  await query(`DELETE FROM access_requests WHERE email LIKE '%@fixture.safewatch.local'`).catch(() => {}); // S6.4 table may not exist yet
   await query(`DELETE FROM teachers WHERE email LIKE '%@fixture.safewatch.local'`);
 
   // --- cameras (reuse by name) ---
@@ -213,7 +214,17 @@ async function main() {
     );
   }
 
-  console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ` +
+  // --- S6.4: one pending Request-access sign-up (fictional person) for the admin approvals queue ---
+  let accessReqs = 0;
+  try {
+    const dept = await deptId('Industrial Engineering');
+    await query(`INSERT INTO access_requests (name, email, department_id, password_hash, created_at)
+                 VALUES (?, ?, ?, ?, UTC_TIMESTAMP() - INTERVAL 25 MINUTE)`,
+      ['Test Instructor K', 'applicant.k@fixture.safewatch.local', dept ?? null, hash]);
+    accessReqs = 1;
+  } catch { /* access_requests migration not applied */ }
+
+  console.log(`Fixtures: ${camIds.length} cameras, ${teacherIds.length} teachers, ${studentIds.length} students, ${accessReqs} access request, ` +
     `${schedIds.length} schedules today, 17 attendance rows, ${unk.length} unknowns, 3 alerts, ${nEv} events.`);
   process.exit(0);
 }
