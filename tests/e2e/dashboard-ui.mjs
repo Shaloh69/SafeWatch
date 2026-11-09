@@ -26,23 +26,16 @@ const browser = await chromium.launch({ channel: 'chrome' });
 
 const pad = (n) => String(n).padStart(2, '0');
 const today = (() => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
-// camera walk-bys in today's classes (a manual mark is not a walk-by), as the dashboard counts them
+// D-29 c (2026-11-10): the chart counts WALK-BYS from the events (Unknown and faceless walkers included, D-7), in
+// today's classes; teacher scope = own classes (S-3). "Not identified" = no student linked, directly or via a named Unknown.
 async function sqlToday(teacherEmail = null) {
-  const w = ['sc.session_date = ?', "a.source = 'camera'"]; const p = [today];
+  const w = ['sc.session_date = ?']; const p = [today];
   if (teacherEmail) { w.push('sc.teacher_id = (SELECT id FROM teachers WHERE email = ?)'); p.push(teacherEmail); }
-  const [rows] = await db.query(`SELECT a.ppe_status s, COUNT(*) n FROM attendance_logs a JOIN schedules sc ON sc.id = a.schedule_id WHERE ${w.join(' AND ')} GROUP BY a.ppe_status`, p);
-  const by = Object.fromEntries(rows.map((r) => [r.s, Number(r.n)]));
-  // + pending Unknowns sighted today (wall-clock date), each under its worst walk-by verdict (D-27);
-  // teacher scope as S-3: own classes or no class yet, verdicts from own-class events only
-  const tw = teacherEmail ? ' AND es.teacher_id = (SELECT id FROM teachers WHERE email = ?)' : '';
-  const sw = teacherEmail ? ' AND (sc.teacher_id = (SELECT id FROM teachers WHERE email = ?) OR ud.schedule_id IS NULL)' : '';
-  const [unk] = await db.query(`SELECT (SELECT e.ppe_status FROM events e JOIN schedules es ON es.id = e.schedule_id WHERE e.unknown_detection_id = ud.id${tw}
-      ORDER BY FIELD(e.ppe_status, 'NON_COMPLIANT', 'COMPLIANT', 'UNKNOWN'), e.started_at LIMIT 1) s
-    FROM unknown_detections ud LEFT JOIN schedules sc ON sc.id = ud.schedule_id
-    WHERE ud.status = 'pending' AND DATE(ud.detected_at) = ?${sw}`, teacherEmail ? [teacherEmail, today, teacherEmail] : [today]);
-  for (const u of unk) { const k = u.s === 'COMPLIANT' || u.s === 'NON_COMPLIANT' ? u.s : 'UNKNOWN'; by[k] = (by[k] ?? 0) + 1; }
-  const total = rows.reduce((t, r) => t + Number(r.n), 0) + unk.length;
-  return { total, violation: by.NON_COMPLIANT ?? 0, compliant: by.COMPLIANT ?? 0, unknown: by.UNKNOWN ?? 0, unidentified: unk.length };
+  const [[r]] = await db.query(`SELECT COUNT(*) total, SUM(e.ppe_status = 'NON_COMPLIANT') violation, SUM(e.ppe_status = 'COMPLIANT') compliant,
+      SUM(e.ppe_status = 'UNKNOWN') unknown, SUM(COALESCE(e.student_id, ud.student_id) IS NULL) unidentified
+    FROM events e JOIN schedules sc ON sc.id = e.schedule_id LEFT JOIN unknown_detections ud ON ud.id = e.unknown_detection_id
+    WHERE ${w.join(' AND ')}`, p);
+  return { total: Number(r.total), violation: Number(r.violation || 0), compliant: Number(r.compliant || 0), unknown: Number(r.unknown || 0), unidentified: Number(r.unidentified || 0) };
 }
 
 async function open(role, theme, { vp = { width: 1440, height: 900 }, block } = {}) {

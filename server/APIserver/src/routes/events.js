@@ -119,6 +119,32 @@ router.get('/summary', requireAuth(['admin', 'teacher']), async (req, res, next)
   } catch (e) { next(e); }
 });
 
+// GET /api/events/hourly?date=YYYY-MM-DD: walk-bys per hour of that day's classes (dashboard chart, D-29 c), S-3
+// scoped. Counted from the events, so Unknown and faceless walkers are included (D-7). started_at holds local
+// wall-clock (APP_TZ), so HOUR() is the local hour. unidentified = no student, directly or via a named Unknown.
+router.get(
+  '/hourly',
+  requireAuth(['admin', 'teacher']),
+  queryValidator('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('date must be YYYY-MM-DD'),
+  validate,
+  async (req, res, next) => {
+    try {
+      let sql = `SELECT HOUR(e.started_at) AS hour, COUNT(*) AS total,
+                        SUM(e.ppe_status = 'COMPLIANT') AS compliant, SUM(e.ppe_status = 'NON_COMPLIANT') AS violation,
+                        SUM(e.ppe_status = 'UNKNOWN') AS unknown, SUM(COALESCE(e.student_id, ud.student_id) IS NULL) AS unidentified
+                 FROM events e JOIN schedules sc ON sc.id = e.schedule_id
+                 LEFT JOIN unknown_detections ud ON ud.id = e.unknown_detection_id
+                 WHERE sc.session_date = ?`;
+      const params = [req.query.date];
+      if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
+      sql += ' GROUP BY HOUR(e.started_at) ORDER BY hour';
+      const rows = await query(sql, params);
+      res.json({ date: req.query.date, hours: rows.map((r) => ({ hour: Number(r.hour), total: Number(r.total), compliant: Number(r.compliant || 0),
+        violation: Number(r.violation || 0), unknown: Number(r.unknown || 0), unidentified: Number(r.unidentified || 0) })) });
+    } catch (e) { next(e); }
+  }
+);
+
 router.get(
   '/:id',
   requireAuth(['admin', 'teacher']),

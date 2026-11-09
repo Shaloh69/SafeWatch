@@ -9,11 +9,15 @@ import type { Attendance, Camera, Schedule, Unknown } from '@/lib/format';
 /** Walk-by counts per class from the events (S3.0). `summary` is null when that call failed or predates the worker:
  *  the dashboard then falls back to counting identified attendance rows (D-29 a). */
 export interface WalkbySummary { schedule_id: number; events: number; violations: number; unknowns: number }
-export interface DashboardData { schedules: Schedule[]; unknowns: Unknown[]; attendance: Attendance[]; cameras: Camera[]; summary: WalkbySummary[] | null }
+/** Walk-bys per hour of today's classes from the events (D-29 c). null = call failed / older API: the chart falls back. */
+export interface HourCount { hour: number; total: number; compliant: number; violation: number; unknown: number; unidentified: number }
+export interface DashboardData { schedules: Schedule[]; unknowns: Unknown[]; attendance: Attendance[]; cameras: Camera[]; summary: WalkbySummary[] | null; hourly: HourCount[] | null }
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 export type LoadState = 'loading' | 'ready' | 'error';
 
 export default function useDashboardData() {
-  const [data, setData] = useState<DashboardData>({ schedules: [], unknowns: [], attendance: [], cameras: [], summary: null });
+  const [data, setData] = useState<DashboardData>({ schedules: [], unknowns: [], attendance: [], cameras: [], summary: null, hourly: null });
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
 
@@ -26,7 +30,8 @@ export default function useDashboardData() {
         api.get<Camera[]>('/api/cameras'),
         api.get<WalkbySummary[]>('/api/events/summary').then((r) => r.data).catch(() => null),
       ]);
-      setData({ schedules: schedules.data, unknowns: unknowns.data, attendance: attendance.data, cameras: cameras.data, summary });
+      const hourly = await api.get<{ hours: HourCount[] }>(`/api/events/hourly?date=${todayStr()}`).then((r) => r.data.hours).catch(() => null);
+      setData({ schedules: schedules.data, unknowns: unknowns.data, attendance: attendance.data, cameras: cameras.data, summary, hourly });
       setState('ready');
       setError('');
     } catch (e: unknown) {

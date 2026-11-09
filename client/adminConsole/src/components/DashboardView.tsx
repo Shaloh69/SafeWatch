@@ -81,9 +81,15 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
     const bump = (h: number, k: 'compliant' | 'violation' | 'unknown', unidentified = false) => {
       const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0, unidentified: 0 }; r[k]++; if (unidentified) r.unidentified++; hours.set(h, r);
     };
-    att.filter((a) => a.source === 'camera').forEach((a) => bump(dbWall(a.detected_at).getHours(), kind(a.ppe_status)));
-    // an Unknown's PPE is checked like anyone's (D-27): file the sighting under its walk-by verdict, not "not checked"
-    unkToday.forEach((u) => bump(dbWall(u.detected_at).getHours(), kind(u.ppe_status), true));
+    if (data.hourly) {
+      // D-29 c: walk-bys from the events (one per walk-by; Unknown and faceless walkers included, D-7)
+      for (const r of data.hourly) hours.set(r.hour, { compliant: r.compliant, violation: r.violation, unknown: r.unknown, unidentified: r.unidentified });
+    } else {
+      // fallback (older API): camera attendance rows + pending Unknowns
+      att.filter((a) => a.source === 'camera').forEach((a) => bump(dbWall(a.detected_at).getHours(), kind(a.ppe_status)));
+      // an Unknown's PPE is checked like anyone's (D-27): file the sighting under its walk-by verdict, not "not checked"
+      unkToday.forEach((u) => bump(dbWall(u.detected_at).getHours(), kind(u.ppe_status), true));
+    }
     const span = [...hours.keys(), ...todays.flatMap((s) => [Math.floor(toMin(s.start_time) / 60), Math.floor(toMin(s.end_time) / 60)]), now.getHours()];
     const h0 = Math.min(...span, 7), h1 = Math.max(...span, 17);
     const chart = Array.from({ length: h1 - h0 + 1 }, (_, i) => {
