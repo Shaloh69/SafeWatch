@@ -6,23 +6,27 @@ import { io } from 'socket.io-client';
 import api from '@/lib/api';
 import type { Attendance, Camera, Schedule, Unknown } from '@/lib/format';
 
-export interface DashboardData { schedules: Schedule[]; unknowns: Unknown[]; attendance: Attendance[]; cameras: Camera[] }
+/** Walk-by counts per class from the events (S3.0). `summary` is null when that call failed or predates the worker:
+ *  the dashboard then falls back to counting identified attendance rows (D-29 a). */
+export interface WalkbySummary { schedule_id: number; events: number; violations: number; unknowns: number }
+export interface DashboardData { schedules: Schedule[]; unknowns: Unknown[]; attendance: Attendance[]; cameras: Camera[]; summary: WalkbySummary[] | null }
 export type LoadState = 'loading' | 'ready' | 'error';
 
 export default function useDashboardData() {
-  const [data, setData] = useState<DashboardData>({ schedules: [], unknowns: [], attendance: [], cameras: [] });
+  const [data, setData] = useState<DashboardData>({ schedules: [], unknowns: [], attendance: [], cameras: [], summary: null });
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [schedules, unknowns, attendance, cameras] = await Promise.all([
+      const [schedules, unknowns, attendance, cameras, summary] = await Promise.all([
         api.get<Schedule[]>('/api/schedules'),
         api.get<Unknown[]>('/api/unknowns?status=pending'),
         api.get<Attendance[]>('/api/attendance'),
         api.get<Camera[]>('/api/cameras'),
+        api.get<WalkbySummary[]>('/api/events/summary').then((r) => r.data).catch(() => null),
       ]);
-      setData({ schedules: schedules.data, unknowns: unknowns.data, attendance: attendance.data, cameras: cameras.data });
+      setData({ schedules: schedules.data, unknowns: unknowns.data, attendance: attendance.data, cameras: cameras.data, summary });
       setState('ready');
       setError('');
     } catch (e: unknown) {

@@ -111,8 +111,20 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
 
     const perClass = new Map<number, { present: number; viol: number }>();
     att.forEach((a) => { const r = perClass.get(a.schedule_id) ?? { present: 0, viol: 0 }; r.present++; if (a.ppe_status === 'NON_COMPLIANT') r.viol++; perClass.set(a.schedule_id, r); });
+    // D-29 a: lacking PPE is counted per WALK-BY from the events, so Unknown and faceless walkers count too (D-7), the
+    // same population as the chart. Without the events summary (older API / call failed) fall back to identified rows.
+    let walkViolations: number | null = null;
+    if (data.summary) {
+      walkViolations = 0;
+      for (const s of data.summary) {
+        if (!todayIds.has(s.schedule_id)) continue;
+        walkViolations += s.violations;
+        const r = perClass.get(s.schedule_id) ?? { present: 0, viol: 0 }; r.viol = s.violations; perClass.set(s.schedule_id, r);
+      }
+    }
 
-    return { todays, statuses, present, compliant, checked: checked.length, violations: violations.length, online, running, chart, items, perClass, unknownsToday: unkToday.length };
+    return { todays, statuses, present, compliant, checked: checked.length, violations: walkViolations ?? violations.length, identifiedViolations: violations.length,
+      byWalkby: walkViolations !== null, online, running, chart, items, perClass, unknownsToday: unkToday.length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, today, minute]);
 
@@ -126,7 +138,9 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
   const stats = [
     { label: 'Present today', value: d.present, foot: d.unknownsToday ? `+ ${d.unknownsToday} not yet identified` : 'distinct students seen', icon: Users, href: '/attendance' },
     { label: 'PPE compliance', value: rate === null ? '—' : `${rate}%`, foot: `${d.compliant} of ${d.checked} checks complete`, icon: ShieldCheck, href: '/attendance', bar: rate },
-    { label: 'Violations', value: d.violations, foot: d.violations ? 'lacking PPE today' : 'none today', icon: AlertTriangle, href: '/attendance', tone: d.violations ? 'text-violation' : '' },
+    { label: 'Violations', value: d.violations, icon: AlertTriangle, href: '/attendance', tone: d.violations ? 'text-violation' : '',
+      foot: !d.violations ? 'none today' : !d.byWalkby ? 'lacking PPE today'
+        : d.violations > d.identifiedViolations ? `lacking PPE · ${d.violations - d.identifiedViolations} not identified` : 'walk-bys lacking PPE today' },
     { label: 'To identify', value: data.unknowns.length, foot: 'unknown faces pending', icon: HelpCircle, href: reviewHref, tone: data.unknowns.length ? 'text-pending' : '' },
     variant === 'admin'
       ? { label: 'Cameras online', value: `${d.online}/${data.cameras.length}`, foot: d.online < data.cameras.length ? `${data.cameras.length - d.online} offline` : 'all recording-ready', icon: Video, href: '/cameras' }

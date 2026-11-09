@@ -42,6 +42,7 @@ const SUITES = [
   ['analytics-ui', 'analytics-ui.mjs', ['@out'], true, false],
   ['analytics-export', 'analytics-export.mjs', ['@out'], true, false],
   ['dashboard-ui', 'dashboard-ui.mjs', ['@out'], true, false],
+  ['dashboard-violations', 'dashboard-violations.mjs', ['@out'], true, false],
   ['camera-health-api', 'camera-health-api.mjs', [], false, false],
   ['camera-health-ui', 'camera-health-ui.mjs', ['@out'], true, false],
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
