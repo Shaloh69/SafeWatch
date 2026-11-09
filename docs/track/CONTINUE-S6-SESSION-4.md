@@ -4,6 +4,19 @@ Read: CLAUDE.md · docs/PROGRESS.md (status line, NEXT CONCRETE STEP, S6 tables,
 docs/track/TRACK-RULES.md §2b, §2c, §3 · DESIGN.md · docs/track/phases/S6-design-and-pages.md.
 Open with the status line.
 
+## 0a. Server PC (decided 2026-11-09; do this first)
+- `desktop-vf3d79q`, Tailscale 100.73.32.85, Windows 10 22H2, OpenSSH on 22. The user wants the dev servers
+  to run THERE, not on the laptop, and both a dev stack and production set up.
+- Test: `ssh -o BatchMode=yes <admin-user>@100.73.32.85 hostname`. If refused, the user still has to add the
+  laptop key to `C:\ProgramData\sshdministrators_authorized_keys` (admin account) and tell you the username.
+- Read-only inventory first (OS, disk, Node, Git, Docker, MySQL service, existing SafeWatch folder, pm2,
+  cloudflared, what listens on which port). Report, then plan.
+- Code: `git bundle create safewatch.bundle --all` → `scp` → `git clone` there. No push (repo public).
+  `.env` files are copied deliberately, never committed; the dev stack gets its own Docker MySQL with
+  fixture data only. The production MySQL is never touched without a yes for that exact step.
+- Then run the dashboards/API on the server PC and point laptop Playwright at
+  `http://100.73.32.85:<port>` (dashboards need `NEXT_PUBLIC_API_URL` set to the server's address).
+
 ## 0. Check with the user first (one AskUserQuestion round)
 - **Production migrations (P2, R-25: there is NO Aiven; production MySQL runs on the server PC).** Four
   migrations exist only on the dev DB: `2026-11-09_r22_*`, `_r20_*`, `_s30_events`, `_s64_access_requests`.

@@ -10,6 +10,12 @@
 
 ## NEXT CONCRETE STEP
 S6 session 3 finished 2026-11-09 (continuation: `docs/track/CONTINUE-S6-SESSION-4.md`).
+0. **Server PC is UP (user, 2026-11-09):** `desktop-vf3d79q`, Tailscale 100.73.32.85, Windows 10 22H2. Port 22
+   (OpenSSH) open; 3306/3001/3389/5985 closed from outside. User decisions: run the dev servers THERE
+   (save laptop memory), set up **dev stack + production** (every production step still its own yes, P2),
+   code goes over SSH as a git bundle (no push; repo public), SSH as an **admin** account. **Blocked on the
+   user:** the admin username + the laptop key (`~/.ssh/id_ed25519.pub`) appended to
+   `C:\ProgramData\sshdministrators_authorized_keys` (Batch-mode SSH refused 2026-11-09).
 1. **Ask the user (P2):** apply the 4 dev-only migrations (r22, r20, s30 events, s64 access_requests)
    to the **production MySQL on the server PC** (R-25: no Aiven). Each needs its own yes; schema dump first.
 2. **R-25 follow-up:** AIserver still uploads crops to Supabase (`storage.py`) and `db.py`/`db.js` carry
