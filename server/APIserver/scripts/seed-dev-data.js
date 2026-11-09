@@ -9,6 +9,7 @@
  * Usage: node scripts/seed-dev-data.js
  */
 require('dotenv').config({ path: require('path').resolve(__dirname, '..', '.env') });
+require('./refuse-production')('seed-dev-data.js');
 
 const bcrypt = require('bcryptjs');
 const { query } = require('../src/db');

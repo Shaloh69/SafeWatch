@@ -15,6 +15,7 @@
  * Usage: node scripts/seed-fixtures.js   (run seed-dev-data.js first)
  */
 require('dotenv').config({ path: require('path').resolve(__dirname, '..', '.env') });
+require('./refuse-production')('seed-fixtures.js');
 
 const bcrypt = require('bcryptjs');
 const { query } = require('../src/db');
