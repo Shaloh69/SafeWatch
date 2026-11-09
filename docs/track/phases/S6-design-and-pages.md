@@ -47,5 +47,5 @@ change what screens show (sockets, pagination, roster, violations).
 ## S6.4 — New pages (§3.10). Each one gets a register row first
 - [x] Request access (R-19 amended): public Teacher Portal page → admin approval in Alerts; account
       created on approve from the password the requester chose (2026-11-09, PASS; API 24/24, UI 18/18)
-- [ ] Analytics · Camera health · Student profile · Activity feed · Settings (Alerts = activity feed,
-      Settings PASS 2026-11-09 session 1)
+- [x] Student profile page, both apps (2026-11-09, PASS; 13/13 live, shots read)
+- [ ] Analytics · Camera health (Activity feed = Alerts, Settings PASS 2026-11-09 session 1)

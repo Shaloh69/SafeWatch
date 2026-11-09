@@ -32,7 +32,8 @@ router.get(
   validate,
   async (req, res, next) => {
     try {
-      const [student] = await query('SELECT * FROM students WHERE id = ?', [req.params.id]);
+      const [student] = await query(
+        'SELECT s.*, t.name AS enrolled_by_name FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by WHERE s.id = ?', [req.params.id]);
       if (!student) return res.status(404).json({ error: 'Student not found' });
       res.json(student);
     } catch (e) {

@@ -7,10 +7,11 @@
  * EnrollmentPanel, which goes through AIserver).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { AlertTriangle, Pencil, Plus, RefreshCw, Search, ShieldX, UserPlus, UserRound, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Pencil, Plus, RefreshCw, Search, ShieldX, UserPlus, UserRound, X } from 'lucide-react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import { type Attendance, clock, dbWall, timeAgo, violationLabel } from '@/lib/format';
@@ -28,7 +29,9 @@ export default function StudentsView({ role }: { role: Role }) {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'named' | 'unnamed'>('all');
-  const [openId, setOpenId] = useState<number | null>(null);
+  const params = useSearchParams();
+  // ?open=<student id>: opens that profile sheet (link back from the full profile page)
+  const [openId, setOpenId] = useState<number | null>(() => (/^\d+$/.test(params.get('open') ?? '') ? Number(params.get('open')) : null));
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
@@ -174,6 +177,7 @@ function Profile({ s, rows, onClose, onSaved }: { s: Student; rows: Attendance[]
           </div>
         )}
       </div>
+      <Link href={`/students/${s.id}`} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-surface-raised">Open full profile <ArrowUpRight className="h-4 w-4" /></Link>
       <dl className="grid grid-cols-3 gap-2 text-center">
         {[['Walk-bys', rows.length], ['Full PPE', rows.filter((r) => r.ppe_status === 'COMPLIANT').length], ['Violations', rows.filter((r) => r.ppe_status === 'NON_COMPLIANT').length]].map(([k, v]) => (
           <div key={k as string} className="rounded-xl bg-canvas py-3"><dd className={`text-xl font-bold tabular-nums ${k === 'Violations' && v ? 'text-violation' : ''}`}>{v}</dd><dt className="text-[11px] text-foreground-muted">{k}</dt></div>

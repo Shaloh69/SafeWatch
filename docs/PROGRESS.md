@@ -21,7 +21,7 @@ S1 suite · S4.2 → S3.0 worker.
 |---|---|---|
 | S6.3b Unknowns → replay clip link (both apps) | **PASS** | `event_ids` live (admin 3 unknowns, teacher 2; schedule-less Unknown in another teacher's class → `[]`); `tests/e2e/unknown-clip-ui.mjs` 19/19; shots read: admin 1440 ×2, teacher 1440 ×2 + 390 ×2, deep link, 2 walk-bys, manual (no clip), API down |
 | S6.4 Request access (public page, rate-limited POST, R-20 queue, account on approve) | **PASS** | `access_requests` (dev DB; `SHOW CREATE TABLE` = migration); `/api/access-requests` matrix 24/24 live with DB checks. Design (Claude, 2026-11-09): requester picks the password (bcrypt at once, cleared on review), same 202 for every case (no enumeration), honeypot, 5/h per IP, 100 pending cap. UI: `tests/e2e/request-access-ui.mjs` 18/18 (login link → submit → DB → admin approves in Alerts → new instructor logs in; reject; 400; offline; real 429); shots read |
-| S6.4 Student profile page | todo | — |
+| S6.4 Student profile page | **PASS** | `/students/[id]` both apps; `/api/events?student_id=` (S-3: teacher gets none for a student seen only in another teacher's class, live); `tests/e2e/student-profile-ui.mjs` 13/13; shots read (admin 1440 ×2, teacher 1440 ×2 + 390 ×2, empty, scoped, 404, API down). Found by looking: API-down showed "No replays yet / Waiting for a name" (false all-clear) and pre-registered names read "Waiting for a name"; both fixed |
 | S6.4 Analytics page | todo | — |
 | S6.4 Camera health page | todo | — |
 | S1 checked-in e2e suite with setup/teardown | todo | — |
@@ -142,6 +142,7 @@ clip, so optimistic; not deployment-camera evidence.
 | admin | **alerts (new)** | n/a | ✓ | ✓ | inbox (GitHub/Linear notifications pattern, §2c): filter rail, pinned approvals with inline approve/reject (R-20), day groups; approve applied + reject verified in DB | **PASS 2026-11-09** | 3 |
 | teacher | **alerts (new)** | n/a | ✓ | ✓ | same twin; own classes + "My requests" status | **PASS 2026-11-09** | 3 |
 | admin | **settings (new)** | n/a | ✓ | ✓ | shadcn settings layout (§2c): subject catalogue + add (409 dup shown), departments, appearance | **PASS 2026-11-09** | 1 |
+| admin + teacher | **student profile (new)** | n/a | ✓ | ✓ | TailAdmin/shadcn profile pattern (§2c): identity card, KPI strip, PPE-by-item meters (one neutral ink, dataviz rules), attendance by class → Database sheet, walk-by replays player; states loading/populated/empty/scoped/404/API down (no false all-clear) | **PASS 2026-11-09** | 3 |
 | teacher | **request access (new, public)** | n/a | ✓ | ✓ | Untitled UI sign-up split + steps panel on the shared `AuthFrame` (§2c); live departments, password checklist, honeypot; states idle/400/offline/429/success; admin decides in Alerts ("Approve account"), bell counts approvals | **PASS 2026-11-09** | 2 |
 | teacher | **settings (new)** | n/a | ✓ | ✓ | propose subject → R-20 request + "My proposals"; theme persists across reload (S6.1) | **PASS 2026-11-09** | 1 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |

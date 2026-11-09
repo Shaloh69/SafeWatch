@@ -1,7 +1,8 @@
 /**
  * Events (S3.0, R-14/R-15): one per walk-by, written by the offline worker.
  *
- *   GET /api/events?schedule_id=&camera_id=     list (S-3: a teacher sees only their own classes)
+ *   GET /api/events?schedule_id=&camera_id=&student_id=   list (S-3: a teacher sees only their own
+ *                                                classes); student_id also matches Unknowns later named as them
  *   GET /api/events/:id                          one event + its per-frame boxes + the live label
  *                                                + a short-lived signed clip URL (R-4)
  *   GET /api/events/:id/clip?token=              the mp4 (Range-capable); token only, because a
@@ -68,16 +69,18 @@ router.get(
   requireAuth(['admin', 'teacher']),
   queryValidator('schedule_id').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('schedule_id must be a positive integer'),
   queryValidator('camera_id').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('camera_id must be a positive integer'),
+  queryValidator('student_id').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('student_id must be a positive integer'),
   validate,
   async (req, res, next) => {
     try {
-      const { schedule_id, camera_id } = req.query;
+      const { schedule_id, camera_id, student_id } = req.query;
       let sql = `${SELECT} WHERE 1=1`;
       const params = [];
       // S-3: teachers see only events inside their own classes (never schedule-less events).
       if (req.user.role === 'teacher') { sql += ' AND sc.teacher_id = ?'; params.push(req.user.id); }
       if (schedule_id) { sql += ' AND e.schedule_id = ?'; params.push(schedule_id); }
       if (camera_id) { sql += ' AND e.camera_id = ?'; params.push(camera_id); }
+      if (student_id) { sql += ' AND COALESCE(e.student_id, ud.student_id) = ?'; params.push(student_id); }
       // One class: chronological. Unfiltered: newest 500 (D-10 pagination comes in S3.6).
       sql += schedule_id ? ' ORDER BY e.started_at ASC LIMIT 500' : ' ORDER BY e.started_at DESC LIMIT 500';
       res.json((await query(sql, params)).map(shape));
