@@ -37,8 +37,13 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       (2026-11-09: `routes/events.js`; clip via 300 s signed token on a derived key (R-4), Range 206,
       `CLIPS_DIR` gitignored; 20-case live matrix ALL PASS incl. teacher 403, token misuse 401/403,
       and naming an Unknown relabels its clip (R-15) with the row checked in MySQL)
-- [ ] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
+- [x] Backlog metric: processing time per class vs time until the next class day, shown in PROGRESS
       and admin
+      **Done 2026-11-10**: admin Camera health "Processing backlog" tile (~estimate at the measured speed, video
+      queued, keeps up / falls behind / no class coming / speed not measured, gave-up failures in red) + Replays class
+      badge "Processing · ~N min" / "Processing failed" / "No walk-bys" and matching player placeholder, BOTH apps.
+      `tests/e2e/backlog-ui.mjs` 37/37 on the live API with fixture jobs (300 s queued at speed 2.0 → "~10 min",
+      equal to the API); shots read: admin health dark, replays light + dark, teacher 390 light
       (2026-11-10 PART: API done and verified live, `services/backlog.js` in `/api/cameras/health` +
       `/api/events/summary`; the admin Camera health tile and the Replays estimate badge are not built yet)
 - [x] Regression test with a fixture video (actors or synthetic, **no real students**): known

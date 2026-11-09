@@ -15,8 +15,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CircleHelp, Clapperboard, Film, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import useDatabaseData from '@/lib/useDatabaseData';
-import useEvents, { type ReplayEvent } from '@/lib/useEvents';
-import { type Schedule, clock, dbWall, localDate, scheduleStatuses, sessionDay, timeRange, toMin, violationLabel } from '@/lib/format';
+import useEvents, { type EventSummary, type ReplayEvent } from '@/lib/useEvents';
+import { type Schedule, clock, dbWall, duration, localDate, scheduleStatuses, sessionDay, timeRange, toMin, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
 
@@ -31,6 +31,17 @@ function Verdict({ e }: { e: ReplayEvent }) {
   if (e.ppe_status === 'NON_COMPLIANT') return <span className="inline-flex items-center gap-1 text-xs font-semibold text-violation"><ShieldX className="h-3.5 w-3.5" />No {(e.violations ?? []).map(violationLabel).join(', ')}</span>;
   if (e.ppe_status === 'COMPLIANT') return <span className="inline-flex items-center gap-1 text-xs font-semibold text-compliant"><ShieldCheck className="h-3.5 w-3.5" />Full PPE</span>;
   return <span className="text-xs font-semibold text-foreground-muted">PPE not checked</span>;
+}
+
+/** Class-list badge (S3.0 backlog): recording now → processing (with the measured estimate) → failed → replay count. */
+function classBadge(s: EventSummary | undefined, recording: boolean): [string, string] {
+  const p = s?.processing;
+  if (recording) return [s?.events ? `Recording · ${s.events}` : 'Recording', 'bg-compliant/15 text-compliant'];
+  if (p && p.pending > 0) return [p.estimate_s != null ? `Processing · ~${duration(p.estimate_s)}` : 'Processing', 'bg-pending/15 text-pending'];
+  if (p && p.failed > 0 && !s?.events) return ['Processing failed', 'bg-violation/15 text-violation'];
+  if (s && s.events > 0) return [`${s.events} replay${s.events === 1 ? '' : 's'}`, 'bg-accent/15 text-accent'];
+  if (p && p.done > 0) return ['No walk-bys', 'bg-surface-raised text-foreground-muted'];
+  return ['Awaiting processing', 'bg-surface-raised text-foreground-muted'];
 }
 
 export default function ReplaysView({ role }: { role: Role }) {
@@ -62,6 +73,7 @@ export default function ReplaysView({ role }: { role: Role }) {
   useEffect(() => { if (current && current.id !== evId) setEvId(current.id); }, [current, evId]);
   const loading = state === 'loading';
   const live = cls ? sessionDay(cls) === today && statuses.get(cls.id) === 'active' : false;
+  const proc = cls ? summary.get(cls.id)?.processing : undefined;
   const span = cls ? [toMin(cls.start_time), toMin(cls.end_time)] : [0, 1];
   const pos = (d: Date) => `${Math.min(100, Math.max(0, ((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 - span[0]) / (span[1] - span[0])) * 100))}%`;
   const pick = (id: number) => setEvId(id);
@@ -92,7 +104,7 @@ export default function ReplaysView({ role }: { role: Role }) {
               const active = c.id === cls?.id;
               const rec = sessionDay(c) === today && statuses.get(c.id) === 'active';
               const s = summary.get(c.id);
-              const badge = rec ? [s ? `Recording · ${s.events}` : 'Recording', 'bg-compliant/15 text-compliant'] : s ? [`${s.events} replay${s.events === 1 ? '' : 's'}`, 'bg-accent/15 text-accent'] : ['Awaiting processing', 'bg-surface-raised text-foreground-muted'];
+              const badge = classBadge(s, rec);
               return (
                 <li key={c.id} className="shrink-0 xl:shrink">
                   <button onClick={() => { setSel(c.id); setEvId(null); setKind('all'); }} aria-pressed={active}
@@ -133,6 +145,9 @@ export default function ReplaysView({ role }: { role: Role }) {
                     {state === 'error' || listState === 'error' ? <><p className="text-lg font-semibold">Replays couldn&apos;t be loaded</p><p className="max-w-md text-sm text-foreground-muted">Nothing is shown rather than a guess. Check the connection and press Refresh.</p></>
                       : detailState === 'error' ? <><p className="text-lg font-semibold">Couldn&apos;t load this replay</p><p className="max-w-md text-sm text-foreground-muted">{evError}</p></>
                       : live ? <><p className="text-lg font-semibold">Class in progress</p><p className="max-w-md text-sm text-foreground-muted">This class is being recorded. Replays appear as each finished recording segment is processed, a few minutes behind.</p></>
+                      : proc && proc.pending > 0 ? <><p className="text-lg font-semibold">Processing</p><p className="max-w-md text-sm text-foreground-muted">{proc.pending} recording segment{proc.pending === 1 ? ' is' : 's are'} waiting for the offline processor{proc.estimate_s != null ? `, about ${duration(proc.estimate_s)} left` : ''}. Replays appear here as each one finishes.</p></>
+                      : proc && proc.failed > 0 && !summary.get(cls!.id)?.events ? <><p className="text-lg font-semibold text-violation">Processing failed</p><p className="max-w-md text-sm text-foreground-muted">{proc.failed} recording segment{proc.failed === 1 ? '' : 's'} of this class couldn&apos;t be processed after several tries. An admin can see the error on Camera health.</p></>
+                      : proc && proc.done > 0 ? <><p className="text-lg font-semibold">No walk-bys recorded</p><p className="max-w-md text-sm text-foreground-muted">This class&apos;s recording was processed and nobody walked through the camera&apos;s entrance.</p></>
                       : <><p className="text-lg font-semibold">Not processed yet</p><p className="max-w-md text-sm text-foreground-muted">The recording of this class hasn&apos;t been processed into replays yet. {cls && detections(cls.id) > 0 ? `${detections(cls.id)} detections are already logged in the Database.` : ''}</p></>}
                   </>
                 )}

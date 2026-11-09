@@ -13,8 +13,8 @@ import Link from 'next/link';
 import {
   AlertTriangle, CameraOff, CheckCircle2, Clapperboard, Cpu, Info, ListTodo, RefreshCw, Video, XCircle,
 } from 'lucide-react';
-import useCameraHealth, { type CameraHealth, type HealthDay } from '@/lib/useCameraHealth';
-import { dbUtc, dbWall, timeAgo, timeRange } from '@/lib/format';
+import useCameraHealth, { type Backlog, type CameraHealth, type HealthDay } from '@/lib/useCameraHealth';
+import { clock, dbUtc, dbWall, duration, timeAgo, timeRange } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 
 const tok = (v: string, a = 1) => `rgb(var(${v}) / ${a})`;
@@ -111,6 +111,23 @@ function Monitor({ c, recorderKnown }: { c: CameraHealth; recorderKnown: boolean
   );
 }
 
+/** S3.0 backlog tile: how much recorded video waits for the offline worker and whether it finishes before the next
+ *  class window. Unknown is said as unknown (no measured speed yet), never as fine. */
+function backlogTile(b: Backlog): { value: string; foot: string; bad?: boolean } {
+  if (!b.tracked) return { value: 'Not tracked', foot: b.reason };
+  const failedNote = b.gave_up ? `${b.gave_up} segment${b.gave_up > 1 ? 's' : ''} failed to process` : '';
+  if (b.pending_video_s === 0) {
+    return b.gave_up ? { value: 'Up to date', foot: failedNote, bad: true }
+      : { value: 'Up to date', foot: b.last_done_at ? `last segment processed ${timeAgo(dbWall(b.last_done_at))}` : 'nothing recorded yet' };
+  }
+  const video = `${duration(b.pending_video_s)} of video`;
+  const next = b.next_window_at ? clock(dbWall(b.next_window_at)) : null;
+  if (b.estimate_s == null) return { value: `${duration(b.pending_video_s)} queued`, foot: failedNote || `${video} · speed not measured yet`, bad: !!b.gave_up };
+  const value = `~${duration(b.estimate_s)}`;
+  if (b.keeps_up === false) return { value, foot: failedNote || `${video} · falls behind: next class opens ${next}`, bad: true };
+  return { value, foot: failedNote || `${video} · ${b.keeps_up ? `done before the next class${next ? ` (${next})` : ''}` : 'no class window coming'}`, bad: !!b.gave_up };
+}
+
 export default function CameraHealthView() {
   const { data, state, refreshing, error, reload } = useCameraHealth(14);
   const loading = state === 'loading' && !data;
@@ -133,7 +150,7 @@ export default function CameraHealthView() {
     { label: 'Cameras online', Icon: Video, value: d ? `${online}/${cams.length}` : '—', foot: d ? (cams.length - online ? `${cams.length - online} offline` : 'all online') : '' },
     { label: 'Class windows covered', Icon: Clapperboard, value: d ? (windows ? `${Math.round(((windows - silent) / windows) * 100)}%` : '—') : '—', foot: d ? (windows ? `${windows - silent} of ${windows} produced walk-bys` : 'no class windows yet') : '' },
     { label: 'Last processed', Icon: Cpu, value: d ? (processed ? timeAgo(processed) : 'never') : '—', foot: d ? 'newest walk-by written' : '' },
-    { label: 'Processing backlog', Icon: ListTodo, value: d ? 'Not tracked' : '—', foot: d ? 'until the offline worker exists' : '' },
+    { label: 'Processing backlog', Icon: ListTodo, ...(d ? backlogTile(d.backlog) : { value: '—', foot: '' }) },
   ];
 
   return (
@@ -168,11 +185,11 @@ export default function CameraHealthView() {
       )}
 
       <div className={`grid grid-cols-2 gap-3 xl:grid-cols-4 ${refreshing && d ? 'opacity-60 transition-opacity' : 'transition-opacity'}`}>
-        {tiles.map(({ label, Icon, value, foot }) => (
-          <div key={label} className="rounded-2xl border border-border bg-surface p-4" title={label === 'Processing backlog' ? d?.backlog.reason : undefined}>
+        {tiles.map(({ label, Icon, value, foot, bad }: { label: string; Icon: typeof Video; value: string; foot: string; bad?: boolean }) => (
+          <div key={label} className="rounded-2xl border border-border bg-surface p-4" data-tile={label}>
             <span className="flex items-center gap-2 text-sm text-foreground-muted"><Icon className="h-4 w-4" aria-hidden />{label}</span>
-            <span className="mt-2 block text-[26px] font-bold leading-tight">{loading ? <Skeleton className="h-8 w-16" /> : failed ? <span className="text-foreground-muted">—</span> : value}</span>
-            <span className="mt-1 block truncate text-xs text-foreground-muted">{failed ? 'unavailable' : foot}</span>
+            <span className={`mt-2 flex items-center gap-2 text-[26px] font-bold leading-tight ${bad && !failed ? 'text-violation' : ''}`}>{loading ? <Skeleton className="h-8 w-16" /> : failed ? <span className="text-foreground-muted">—</span> : <>{bad && <AlertTriangle className="h-5 w-5 shrink-0" aria-label="needs attention" />}{value}</>}</span>
+            <span className={`mt-1 block truncate text-xs ${bad && !failed ? 'text-violation' : 'text-foreground-muted'}`} title={failed ? undefined : foot}>{failed ? 'unavailable' : foot}</span>
           </div>
         ))}
       </div>

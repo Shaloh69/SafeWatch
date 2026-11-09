@@ -92,3 +92,12 @@ export function timeAgo(d: Date, now = new Date()) {
 }
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Seconds → "45 s" / "12 min" / "2 h 5 min" (backlog estimates, S3.0). */
+export function duration(sec: number) {
+  if (sec < 60) return `${Math.max(0, Math.round(sec))} s`;
+  const m = Math.round(sec / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}

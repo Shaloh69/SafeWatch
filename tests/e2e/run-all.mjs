@@ -43,6 +43,8 @@ const SUITES = [
   ['dashboard-ui', 'dashboard-ui.mjs', ['@out'], true, false],
   ['camera-health-api', 'camera-health-api.mjs', [], false, false],
   ['camera-health-ui', 'camera-health-ui.mjs', ['@out'], true, false],
+  ['camera-region-api', 'camera-region-api.mjs', [], false, false],
+  ['backlog-ui', 'backlog-ui.mjs', ['@out'], true, false],
   ['auth-ratelimit', 'auth-ratelimit.mjs', ['@out'], true, false],
   ['unknown-clip-ui', 'unknown-clip-ui.mjs', ['@out'], true, false],
   ['student-profile-ui', 'student-profile-ui.mjs', ['@out'], true, false],

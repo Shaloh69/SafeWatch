@@ -17,7 +17,14 @@ export interface CameraHealth {
 }
 export interface HealthReport {
   range: { from: string; to: string; days: number };
-  cameras: CameraHealth[]; recorder_reachable: boolean; backlog: { tracked: boolean; reason: string };
+  cameras: CameraHealth[]; recorder_reachable: boolean; backlog: Backlog;
+}
+/** Processing backlog (S3.0, services/backlog.js). estimate_s null = no finished job to measure the speed from yet;
+ *  keeps_up null = unknown (no estimate, or no class window coming). Untracked = processing_jobs missing. */
+export type Backlog = { tracked: false; reason: string } | {
+  tracked: true; queued: number; processing: number; failed: number; gave_up: number; done: number; skipped: number;
+  pending_video_s: number; speed_ratio: number | null; estimate_s: number | null; last_done_at: string | null;
+  next_window_at: string | null; keeps_up: boolean | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

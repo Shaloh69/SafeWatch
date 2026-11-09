@@ -43,7 +43,8 @@ try {
     AND NOT EXISTS (SELECT 1 FROM events e WHERE e.schedule_id = sc.id AND e.camera_id = ?)`, [String(cam2.id), day(13), day(0), day(0), cam2.id]);
   check('CAM 2: offline → verdict down, silent class windows = SQL', c2.verdict === 'down' && c2.silent_sessions.length === silentSql.length && silentSql.length >= 1 && c2.reasons[0] === 'Camera is offline',
     `${c2.silent_sessions.length} vs ${silentSql.length}: ${c2.reasons.join('; ')}`);
-  check('backlog reported as untracked (no processing_jobs yet), not as zero', h.b.backlog.tracked === false && typeof h.b.backlog.reason === 'string');
+  // S3.0b+ (2026-11-10): processing_jobs exists, so the backlog is tracked (numbers: backlog-ui.mjs)
+  check('backlog tracked, with a pending figure and an estimate that is a number or null (never a fake 0)', h.b.backlog.tracked === true && Number.isInteger(h.b.backlog.pending_video_s) && (h.b.backlog.estimate_s === null || Number.isInteger(h.b.backlog.estimate_s)));
   check('recorder state is a boolean per camera (reachable or not), never a crash', h.b.cameras.every((c) => typeof c.recorder.reachable === 'boolean'), `reachable: ${h.b.recorder_reachable}`);
 
   // action: bring CAM 2 back online → it still had a silent class → attention (not ok)

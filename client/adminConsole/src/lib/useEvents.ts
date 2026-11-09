@@ -20,7 +20,10 @@ export interface Annotations {
   synthetic?: boolean; frames: { t_ms: number; boxes: Box[] }[];
 }
 export interface EventDetail extends ReplayEvent { annotations: Annotations | null; clip_url: string; clip_url_expires_in: number }
-export interface EventSummary { schedule_id: number; events: number; violations: number; unknowns: number }
+/** processing (S3.0 backlog): this class's recording segments in processing_jobs. pending = queued/processing/retrying,
+ *  failed = gave up, estimate_s null = speed not measured yet. Absent = no jobs (old fixtures / before the worker). */
+export interface Processing { pending: number; failed: number; done: number; estimate_s: number | null }
+export interface EventSummary { schedule_id: number; events: number; violations: number; unknowns: number; processing?: Processing }
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
 /** Replay counts per class, plus a per-class event list and the selected event's detail.
