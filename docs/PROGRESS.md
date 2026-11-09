@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · S3.0 7/7 · S3.7 D-16 + D-18 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 15/32 fixed (D-1, D-7, D-16, D-18, D-21, D-22, D-24..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 18 suites · pytest 29 · node 13 · real footage: coverall upper P1.0/R0.91, lower P1.0/R0.80 (n=17, spot-check pending) · worker ~1.1 GB RAM; OpenVINO opt-in 1.4–2.2x faster · server PC: prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 18 suites · pytest 34 · node 13 · real footage: coverall upper P1.0/R0.91, lower P1.0/R0.80 (n=17, spot-check pending) · worker ~1.1 GB RAM; OpenVINO opt-in 1.4–2.2x faster · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
@@ -15,7 +15,7 @@ stretch overlap, backlog UI (S3.0 complete), worker crops served via signed URLs
 (dashboard counts every walk-by), first real-footage PPE precision/recall, OpenVINO engine (opt-in). **Next: (a) the
 user's spot-check of the 0081 labels, esp. the coverall wearers' shoes (5/6 called improper); (b) the user's call on the
 server RAM (0.67 GB free vs ~1.1 GB worker) before any AIserver on the server; (c) Settings read-only detection values
-(spec §3.10, needs the worker to publish its effective config); (d) S3.7 30 px gate test, S3.8 D-23, S1.2–S1.3.**
+(spec §3.10, needs the worker to publish its effective config); (d) S3.8 R-12 / R-9 boxes, S1.2–S1.3, S2 Supabase/Aiven cleanup. Production needs 2 dev-only migrations (s37 entrance_region, s38 unknown_samples): each a yes.**
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
    developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
