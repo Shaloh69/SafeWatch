@@ -5,12 +5,12 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 6/29 fixed (D-1, D-24..D-28) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 11 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
+[S6 · Design + pages · 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config) · defects 8/30 fixed (D-1, D-24..D-30) · screens 15/15 PASS + 8 new PASS · S1.0 e2e 12 (laptop + server PC) · server PC: dev + prod installed, prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## NEXT CONCRETE STEP
-S6 session 5 finished 2026-11-10 (continuation: `docs/track/CONTINUE-S6-SESSION-6.md`). S6.4 done
-(Analytics + Camera health PASS). Next: D-29 (dashboard green/red stack) → S4.2 taxonomy → S3.0 worker.
+S6 session 6 (2026-11-10): D-29 + D-30 fixed and PASS (dashboard emphasis chart; hydration mismatch that
+dropped the light theme). Next: S4.2 taxonomy → S3.0 worker.
 0. **Server PC `desktop-vf3d79q` (Tailscale 100.73.32.85) has both stacks installed, BOTH STOPPED**
    (runbook + undo: `deploy/server-pc/README.md`). **User, 2026-11-09: "dont run production yet; when
    developing run what's needed for that part."** Dev: `D:\SafeWatch`, `safewatch_dev`, :3001/:3100/:3102;
@@ -21,7 +21,7 @@ S6 session 5 finished 2026-11-10 (continuation: `docs/track/CONTINUE-S6-SESSION-
    live: admin `http://100.73.32.85:4080` (Tailscale), teachers via the Quick Tunnel URL (new on every start;
    `prod-url.ps1`). Server RAM was 0.67 GB free with nothing of ours running. No AIserver on the server yet.
    Remote shell: PowerShell 5.1; copy multi-line scripts as `.ps1` and run with `-File`.
-1. Next work: **D-29** (use the Analytics emphasis form on the dashboard chart) → S4.2 taxonomy → S3.0 worker
+1. Next work: **S4.2 taxonomy** → S3.0 worker
    (R-10 lead window, `processing_jobs`, which makes Camera health's backlog and the Replays estimate real).
 2. **R-25 media (user, 2026-11-09): server-PC disk**, on the least-used disk with the most space = D:
    (`D:\SafeWatchData\media`). Still todo (S2): AIserver `storage.py` → local disk + signed URLs (R-4), drop the
@@ -29,6 +29,18 @@ S6 session 5 finished 2026-11-10 (continuation: `docs/track/CONTINUE-S6-SESSION-
 3. Production follow-ups (each its own yes): AIserver on the server (needs RAM), a named tunnel on an owned
    domain (stable URL), the Pi relay pointed at `100.73.32.85:8554`, R-3 (repo still public 2026-11-09).
 4. S1.1–S1.3 (pytest, disposable-DB route matrix, socket auth) still open; `tests/e2e/run-all.mjs` is S1.0.
+5. Open from D-29 (small): (a) the dashboard "Violations" tile + Needs-attention count only identified students,
+   while the chart now counts an Unknown seen lacking PPE (fixtures have none today, so they agree); decide with D-7.
+   (b) the other UI suites only listen for `console` errors; add `pageerror` (prod React #418 shows there, D-30).
+
+## G2 PHASE TABLE — S6 session 6 (2026-11-10, derived from `CONTINUE-S6-SESSION-6.md` and the repo)
+Stack: server-PC dev only (`dev-stack.ps1 start api,admin|teacher`, stopped after); production untouched.
+| Item | State | Evidence |
+|---|---|---|
+| D-29 dashboard "Walk-bys today" → emphasis form (both apps) | **PASS** | validator rerun: ink vs violation CVD ΔE 10.7 light / 14.5 dark. KPI meter (green on red/25 track) checked: ΔE 28.6, not a defect. New `tests/e2e/dashboard-ui.mjs` (in run-all, 41 checks) **seen failing on `9358998`** (green fill, no icon), 41/41 on `780e0ee` (server dev stack, rebuilt). Shots read: admin 1440 light, hover dark, teacher 390 light. Found by the suite: Unknown sightings were charted "not checked" despite D-27 verdicts (fixed), my sr-only table gave phones a 97 px scroll (fixed, wrapper div) |
+| D-30 dashboard lost the saved light theme on every load (React #418) | **PASS** | found while testing D-29; page sweep: only `/dashboard`, both apps. Fixed (clock after mount); suite checks `data-theme` + page errors, seen failing before |
+| S4.2 taxonomy → `ppe_detector.py`, `keybinds.json` (9 trained classes) | todo | — |
+| S3.0 worker (`processing_jobs`, R-10 lead window, idempotent events) | todo | — |
 
 ## G2 PHASE TABLE — S6 session 5 (2026-11-09, derived from the continuation and the repo)
 Stack: server-PC dev only (`dev-stack.ps1 start api[,admin|,teacher]`, stopped after); production untouched.
@@ -173,7 +185,8 @@ clip, so optimistic; not deployment-camera evidence.
 | D-25 | Deleting an instructor cascaded schedules → attendance: one click erased all their classes' records; create had no email/password validation | **FIXED 2026-11-09** | code (FK cascade chain) | – | DELETE refuses (409 + counts) while classes exist; express-validator on create | UI: 409 "3 classes with 15 records", nothing deleted (live) |
 | D-26 | Camera create rejected every `rtsp://` URL (`isURL` default protocols http/https/ftp): no real camera could be added from the dashboard | **FIXED 2026-11-09** | yes (400 on rtsp) | – | protocols rtsp/rtsps/http/https | UI add with rtsp URL → row with full URL (live) |
 | D-27 | Database/Unknowns showed "checked after naming" for an Unknown, but the rule is Unknowns get PPE checked like anyone (the event already carries `ppe_status`) | **FIXED 2026-11-09** | UI: clip "Unknown · full PPE", row "not checked" | yes (`unknown-clip-ui.mjs` D-27 checks 2 FAIL before) | `/api/unknowns` returns the worst walk-by PPE + violations (S-3 scoped); row chips + sheet PPE check | eye-shield-missing event → row "Eye shield: missing", sheet "Missing" (live, 21/21) |
-| D-29 | Dashboard "Walk-bys today" stacks status green on status red: the dataviz validator gives deutan ΔE **2.3** in light theme (dark 20.7), so colour-blind viewers can't tell full PPE from lacking PPE (legend has no icons either) | CONFIRMED 2026-11-09 (validator) | validator output | – | – | – |
+| D-29 | Dashboard "Walk-bys today" stacks status green on status red: the dataviz validator gives deutan ΔE **2.3** in light theme (dark 20.7), so colour-blind viewers can't tell full PPE from lacking PPE (legend has no icons either) | **FIXED 2026-11-10** | validator output | yes (`dashboard-ui` green-fill + legend-icon checks FAIL on `9358998`) | emphasis form (lacking PPE red + ShieldX icon, rest neutral ink), shared `chartMarks.tsx`; Unknown sightings filed by their D-27 verdict | computed fills only red/ink, numbers = SQL, both apps, both themes, 390 (shots read) |
+| D-30 | Dashboard rendered `new Date()` during render; `next build` prerenders it, so the HTML held the build-time clock → React #418 on every load → root re-rendered on the client and dropped `data-theme`: light-theme users always got the dashboard dark | **FIXED 2026-11-10** | yes: `data-theme` null on `/dashboard` only (sweep of all 23 pages), `pageerror #418` | yes (`dashboard-ui` D-30 + page-error checks FAIL on `9358998`) | `DashboardView` clock exists only after mount, ticks every 30 s | `data-theme=light` survives load, no page errors, both apps (41/41, shots read) |
 | D-23 | Unknown keeps first preview + one embedding; weak recognition after naming | CONFIRMED (code) | – | – | – | – |
 | D-28 | `GET /api/students/:id/enrollment-status` answered **500** whenever AIserver was unreachable (axios network error fell through to the error handler) | **FIXED 2026-11-09** | yes: server-PC stack (no AIserver), API log AggregateError, `student-profile-ui` FAIL | yes (500 in the console) | 503 `{"error":"Face recognition service offline"}` when the request got no response | live 503 from 100.73.32.85; panel shows "service is offline"; suite accepts that one 503 only while the banner shows (13/13) |
 
@@ -181,7 +194,7 @@ clip, so optimistic; not deployment-camera evidence.
 | App | Screen | BEFORE | AFTER dark | AFTER light | Note | Status | Passes |
 |---|---|---|---|---|---|---|---|
 | admin | login | ✓ | ✓ | ✓ | split auth after Untitled UI login-split-mockup (§2c); Figma splash kept; states: idle/submitting/error/offline/success on live API | **PASS 2026-11-09** | 3 |
-| admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys bar chart, needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-09** | 3 |
+| admin | dashboard | ✓ | ✓ | ✓ | re-laid out after shadcn dashboard-01 + SOC feed (§2c): KPI cards, walk-bys chart (emphasis form since D-29; light theme fixed D-30), needs-attention, day timeline, classes table; states: loading/populated/empty/error(no false all-clear)/live (socket 10→11 verified) | **PASS 2026-11-10** | 4 |
 | admin | attendance → **Database** | ✓ | ✓ | ✓ | data table after shadcn tasks block + detail sheet (§2c); identify (possible match / new / existing), instructor, delete or request (R-20), mark present, CSV (D-1 fixed); 7 UI flows verified in DB | **PASS 2026-11-09** | 2 |
 | admin | cameras | ✓ | ✓ | ✓ | device-fleet cards (§2c): status control, masked RTSP (S-11), today's classes, last sighting, add (D-26 fixed), history-409 delete | **PASS 2026-11-09** | 2 |
 | admin | live-cameras → **Replays** (`/replays`). NVR event-review layout (§2c): class list with replay counts, player with canvas box overlay (frame-synced), PPE/other-people toggles, frame step, speeds, walk-by band on the scrubber, class timeline, filters. States: populated / violation / empty filter / class in progress / not processed / clip missing / API down; live relabel after naming | ✓ | ✓ | ✓ | synthetic fixture clips (no people) | **PASS 2026-11-09** | 3 |
@@ -197,7 +210,7 @@ clip, so optimistic; not deployment-camera evidence.
 | teacher | **request access (new, public)** | n/a | ✓ | ✓ | Untitled UI sign-up split + steps panel on the shared `AuthFrame` (§2c); live departments, password checklist, honeypot; states idle/400/offline/429/success; admin decides in Alerts ("Approve account"), bell counts approvals | **PASS 2026-11-09** | 2 |
 | teacher | **settings (new)** | n/a | ✓ | ✓ | propose subject → R-20 request + "My proposals"; theme persists across reload (S6.1) | **PASS 2026-11-09** | 1 |
 | teacher | login | ✓ | ✓ | ✓ | twin of admin (`LoginScreen.tsx`); 390×844 red header band | **PASS 2026-11-09** | 3 |
-| teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav | **PASS 2026-11-09** | 3 |
+| teacher | dashboard | ✓ | ✓ | ✓ | same twin (`DashboardView` variant=teacher); own 3 classes only; 390×844 sheet nav; D-29/D-30 | **PASS 2026-11-10** | 4 |
 | teacher | attendance → **Database** | ✓ | ✓ | ✓ | same twin `DatabaseView` role=teacher; requests instead of delete/dismiss; scoped (S-3) | **PASS 2026-11-09** | 2 |
 | teacher | live-cameras → **Replays** | ✓ | ✓ | ✓ | same twin, own classes only (S-3); 390×844 compact tags; Unknown named via API → open clip relabelled live | **PASS 2026-11-09** | 3 |
 | teacher | schedule | ✓ | ✓ | ✓ | same twin, read-only, own classes; phone defaults to agenda list | **PASS 2026-11-09** | 3 |
@@ -259,6 +272,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-10 | S6 session 6 (D-29, D-30) | Slips caught: (1) G2: implementation edits made before the dated phase table; table added right after, reported. (2) `(tsc; echo) && git commit` let a non-compiling change through as `8a0b313` (the server build failed, nothing ran on it); fixed in `780e0ee`, the chain now tests both exit codes. (3) test bugs: table name `attendance` → `attendance_logs`, an alpha-blind colour compare that passed the old green (seen and fixed before trusting it), expected numbers that missed Unknown sightings. Found by looking, not by builds: D-30 (the "light" BEFORE shot was dark), 97 px phone scroll from my own sr-only table |
 | 2026-11-10 | S6 session 5 (Analytics, Camera health, 14-day fixtures) | No symptoms. Caught: another project on laptop 127.0.0.1:3001 (API moved to :3011), two `waitForResponse` races and a role=alert double count (test bugs), my `\| tail` pipe hid run-all's exit 1 (reported as a runner bug, then corrected). Found by looking: dead chart space, flat sparklines on empty data, wrapped deltas at 390, legend over the table view. Fixture artefact left open: seeding between ~21:00 and ~04:00 gives today's classes odd times (clamped to the day; walk-bys keep yesterday's evening times) |
 | 2026-11-09 | S6 session 4 (server PC: dev + production) | No symptoms. Mistakes caught and fixed: PowerShell array flattening and a `-replace` escape in remote scripts (nothing applied, rerun as .ps1), `Add-Content` glued `HOST=` onto `CLIPS_DIR` (seen in the API log `*:4001`, fixed, writer now ends with a newline), a test race (`networkidle` before the panel mounted). Reported correction: the WinSW switch was announced but never happened (the blocked command carried the copy); NSSM was installed as originally approved. Found by looking, not by builds: D-28, the seed guard gap, MoQ, Tailscale-In exposure |
 | 2026-11-09 | S6 session 3 (R-25, S6.3b link, D-27, S-5, request access, student profile, S1.0) | No symptoms. 4 test-script bugs caught as test bugs (hard-coded ids after reseed, innerText newlines, player buttons matched as list rows, Python escaping in patch scripts → switched to Edit). 4 app bugs found only by looking at screenshots: crops pushing identify actions below the fold, manual mark with empty tiles, profile API-down state claiming "No replays / Waiting for a name" (false all-clear), pre-registered names read as unnamed. My own runner first reported a probe-only suite as PASS; relabelled RAN |
