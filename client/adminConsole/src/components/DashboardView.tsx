@@ -75,14 +75,19 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
     const running = todays.filter((s) => statuses.get(s.id) === 'active').length;
 
     // walk-bys per hour (camera rows only: a manual mark is not a walk-by)
-    const hours = new Map<number, { compliant: number; violation: number; unknown: number }>();
-    const bump = (h: number, k: 'compliant' | 'violation' | 'unknown') => { const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0 }; r[k]++; hours.set(h, r); };
-    att.filter((a) => a.source === 'camera').forEach((a) => bump(dbWall(a.detected_at).getHours(), a.ppe_status === 'COMPLIANT' ? 'compliant' : a.ppe_status === 'NON_COMPLIANT' ? 'violation' : 'unknown'));
-    unkToday.forEach((u) => bump(dbWall(u.detected_at).getHours(), 'unknown'));
+    type HourRow = { compliant: number; violation: number; unknown: number; unidentified: number };
+    const hours = new Map<number, HourRow>();
+    const kind = (p?: string | null) => (p === 'COMPLIANT' ? 'compliant' : p === 'NON_COMPLIANT' ? 'violation' : 'unknown') as const;
+    const bump = (h: number, k: 'compliant' | 'violation' | 'unknown', unidentified = false) => {
+      const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0, unidentified: 0 }; r[k]++; if (unidentified) r.unidentified++; hours.set(h, r);
+    };
+    att.filter((a) => a.source === 'camera').forEach((a) => bump(dbWall(a.detected_at).getHours(), kind(a.ppe_status)));
+    // an Unknown's PPE is checked like anyone's (D-27): file the sighting under its walk-by verdict, not "not checked"
+    unkToday.forEach((u) => bump(dbWall(u.detected_at).getHours(), kind(u.ppe_status), true));
     const span = [...hours.keys(), ...todays.flatMap((s) => [Math.floor(toMin(s.start_time) / 60), Math.floor(toMin(s.end_time) / 60)]), now.getHours()];
     const h0 = Math.min(...span, 7), h1 = Math.max(...span, 17);
     const chart = Array.from({ length: h1 - h0 + 1 }, (_, i) => {
-      const h = h0 + i; const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0 };
+      const h = h0 + i; const r = hours.get(h) ?? { compliant: 0, violation: 0, unknown: 0, unidentified: 0 };
       const hh = (x: number) => `${x % 12 || 12}:00 ${x % 24 < 12 ? 'AM' : 'PM'}`;
       // emphasis form (D-29): only "lacking PPE" gets a status colour; full PPE + not checked share one neutral ink
       return { hour: `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`, range: `${hh(h)} – ${hh(h + 1)}`, ...r, other: r.compliant + r.unknown, total: r.compliant + r.unknown + r.violation };
@@ -196,7 +201,7 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
                         if (!r) return null;
                         return <TipBox title={r.range} rows={[
                           ['walk-bys', r.total], ['lacking PPE', r.violation, tok('--status-violation-rgb')],
-                          ['full PPE', r.compliant, tok(INK)], ['not checked', r.unknown, tok(INK)],
+                          ['full PPE', r.compliant, tok(INK)], ['not checked', r.unknown, tok(INK)], ['not identified', r.unidentified],
                         ]} />;
                       }} />
                     <Bar stackId="w" dataKey="other" name="Full PPE or not checked" fill={tok(INK)} maxBarSize={28} isAnimationActive={false}
@@ -205,11 +210,13 @@ export default function DashboardView({ variant, userName }: { variant: Variant;
                       shape={(s: object) => <Column {...s} top />} />
                   </BarChart>
                 </ResponsiveContainer>
-                <table className="sr-only">
+                {/* sr-only on a wrapper: overflow:hidden does not apply to a table box, so an sr-only TABLE kept its
+                    min-content width and gave phones a 97px sideways scroll */}
+                <div className="sr-only"><table>
                   <caption>Walk-bys today by hour</caption>
-                  <thead><tr><th>Hour</th><th>Walk-bys</th><th>Lacking PPE</th><th>Full PPE</th><th>Not checked</th></tr></thead>
-                  <tbody>{d.chart.filter((r) => r.total).map((r) => <tr key={r.hour}><td>{r.range}</td><td>{r.total}</td><td>{r.violation}</td><td>{r.compliant}</td><td>{r.unknown}</td></tr>)}</tbody>
-                </table>
+                  <thead><tr><th>Hour</th><th>Walk-bys</th><th>Lacking PPE</th><th>Full PPE</th><th>Not checked</th><th>Not identified</th></tr></thead>
+                  <tbody>{d.chart.filter((r) => r.total).map((r) => <tr key={r.hour}><td>{r.range}</td><td>{r.total}</td><td>{r.violation}</td><td>{r.compliant}</td><td>{r.unknown}</td><td>{r.unidentified}</td></tr>)}</tbody>
+                </table></div>
               </>
             )}
           </div>
