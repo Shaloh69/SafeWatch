@@ -37,6 +37,17 @@ Replays badge), (c) S2 R-25 media incl. serving the worker's local crops.**
    while the chart now counts an Unknown seen lacking PPE (fixtures have none today, so they agree); decide with D-7.
    (b) the other UI suites only listen for `console` errors; add `pageerror` (prod React #418 shows there, D-30).
 
+## G2 PHASE TABLE — S3 session 2b: real-footage test (2026-11-10, user: "use the videos we had on the Google Drive for the tests")
+Drive folder (link in the 2026-11-09 transcript only, never in the public repo: S-9) = 11 DJI videos, 1–16 GB each. P1:
+downloaded to `D:\SafeWatchData\videos` (outside the repo), processed locally, NO DB writes (real faces would become
+embeddings), outputs to `D:\SafeWatchData\eval`, nothing committed but code. Training used dji_0378/0379/0380 + 0083 →
+0083 excluded; first test videos 0084 (1.0 GB) and 0077 (2.1 GB).
+| Item | State | Evidence |
+|---|---|---|
+| Download 0084 + 0077, probe resolution / fps / duration | **0084 done**, 0077 blocked | 0084: 1.05 GB, 2:24, portrait 1080×1920 @ 59.94 fps. 0077: Drive answered **"Quota exceeded"** (per-file download limit; 2 KB HTML deleted). Sizes: 0075 7.3 GB, 0076 16.4 GB, 0077 2.1 GB, 0079 14.8 GB, 0081 pt1 7.0 GB, 0084 1.0 GB, others unreported; > 28 GB free on D:, so a few at a time |
+| `scripts/eval_video.py`: the worker pipeline (RealEngines, motion, tracking, D-16, face gate) on a time range, no DB; per-walker summary + annotated frames | **done** | refuses an --out inside the repo (P1); ran on all of 0084: 459 frames @ 5 fps, **3.23 s/frame**, motion 91.8 of 144 s, 28 walkers, 5 face groups, 23 faceless |
+| First look: what the real models see on unseen real footage (viewed frames, Claude's per-person judgement, user spot-check) | **done (4 frames viewed; not a measured rate)** | Persons found on every student near the door (0.84–0.90). Students in school uniform (polo, trousers, sneakers, no eye shield) flagged improper on all items, correctly as far as I can see. **No one in 0084 wears PPE → "proper" recognition (false-alarm side) is untested.** Faces 34–41 px and BACKLIT on approach (camera faces the bright doorway, §4a warning), side pass-bys rejected on yaw (correct). People OUTSIDE the open door are tracked as walk-bys → needs the per-camera entrance region (S3.7 D-18) or a minimum person size. Spot-check by the user still to do |
+
 ## G2 PHASE TABLE — S3 session 2 (2026-11-10, derived from `CONTINUE-S3-SESSION-2.md` and the S3 phase file)
 Stack: laptop only (worker + tests); `safewatch_dev` through the SSH tunnel (migration there only, fixtures reseeded
 after); production, Pi, AIserver on the server untouched. Design calls under R-26 are listed in the session log.
