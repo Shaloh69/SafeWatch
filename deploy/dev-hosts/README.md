@@ -78,8 +78,21 @@ which PC runs the PRODUCTION worker is still R-28.
   no console/page errors, splash gone, form visible; screenshots read. Dashboards stopped after; watchdog exited itself.
 - kiosk: `node tools/dev-hosts.mjs pytest` → **44 passed** (same as the laptop); engine smoke above.
 - laptop: `start.bat` and `run-all.mjs --own-api` exit 2 with the pointer here.
-- **Not yet run (needs the owner's vf-dev-access.ps1 + two scp -3):** the e2e suites on gk (`dev-hosts.mjs test`) and the
-  worker on the kiosk (`dev-hosts.mjs worker start`).
+- **2026-11-11, after the owner step:** all 18 asserting e2e suites PASS on gk (`dev-hosts.mjs test`; replays-ui RAN,
+  screenshots read). Worker on the kiosk: OpenVINO + InsightFace loaded in 16.4 s, ~1 GB, `worker_status`
+  `kiosk-plnv8vd` idle with a 17 s-old heartbeat, both SMB shares connected; `kiosk-regression.ps1`
+  (`worker_regression.py`) ALL PASS there. Keys attack-tested from gk and the kiosk (`gk-keytest.ps1`).
+
+## Windows ssh traps found getting the e2e runner to work (2026-11-11)
+- **ssh.exe whose stdout is a PIPE never exits** after the remote command ends. Measured on gk: same command, pipes =
+  killed at 30 s, file handles = 0.5 s. `run-all.mjs runRemote()` and `media-crop.mjs` give ssh FILE handles.
+- **Long output from a forced-command session arrives truncated and the session never closes** (13 or 2 of 25 lines);
+  short replies always arrive. `vf-remote.ps1 suite` keeps the full output on vf (`D:\SafeWatchData\logs\remote-suite.out`)
+  and returns only the verdict.
+- **Fixture files belong on the API's machine:** `media-crop` places/clears its synthetic crop through the whitelisted
+  `media-fixture put|clear` (fixed source and destination, no arguments).
+- **The venv's python.exe is a launcher;** the real interpreter is its child. The kiosk watchdog and `worker status`
+  measure both (the RAM cap had been watching a 3 MB launcher).
 
 ### vf (SafeWatch server): OWNER-RUN, privileged
 `deploy/dev-hosts/vf-dev-access.ps1` holds every privileged change in one reviewable script (idempotent, `-Undo`
@@ -98,6 +111,19 @@ permitopen="127.0.0.1:3306"`: MySQL forward, nothing else) and gk control (`comm
 (change), swworker only; (4) a firewall rule blocking SMB from every tailnet address except the kiosk PC (Tailscale's own
 `Tailscale-In` rule allows every port from the whole tailnet, so an allow rule alone restricts nothing); (5) writes the two
 env files above from the dev API's `.env` (refuses unless it points at `safewatch_dev`).
+
+**Learned while running it (2026-11-10/11):**
+- **`restrict` does not stop commands.** With only `restrict,port-forwarding,permitopen=...`, the tunnel key ran `hostname`
+  on vf as `unkno` (an admin). Both tunnel keys now carry `command="cmd /c echo SafeWatch dev: tunnel only"`; `ssh -N`
+  never opens a session, so forwarding still works. Proven by `deploy/dev-hosts/gk-keytest.ps1` (and the same check
+  from the kiosk): a command prints "tunnel only"; the MySQL forward opens; any other forward is "administratively
+  prohibited"; the control key refuses `whoami` and runs `restart-api`.
+- **The NetSecurity cmdlets are broken on vf:** `New-NetFirewallRule` creates the rule, then errors ("The requested
+  object could not be found"); `Get-NetFirewallRule` lists nothing. Only `netsh advfirewall` works there. Earlier runs
+  left 4 copies of the SMB block rule (all correct: TCP 445, block, kiosk excluded). The script is netsh-only now.
+- **New-LocalUser caps -Description at 48 characters.**
+- **Kiosk `C:\SafeWatch\keys`:** removing inheritance left `known_hosts` (which had only inherited entries) with NO
+  permissions, so ssh failed "Permission denied ... Host key verification failed". Fixed with `icacls <file> /reset`.
 
 Undo everything on vf: same ssh command with `-Undo`. On gk/kiosk: `dash stop all` / `worker stop`, then delete
 `E:\SafeWatch` / `C:\SafeWatch` (and the kiosk's `C:\Users\my computer\.insightface`).

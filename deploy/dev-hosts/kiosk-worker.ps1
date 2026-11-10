@@ -27,6 +27,9 @@ switch ($cmd) {
   }
   'stop' {
     $p = Pids
+    if ($p -and (Alive $p.worker)) {   # the real interpreter is the launcher's child
+      Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.worker)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; "stopped worker child pid $($_.ProcessId)" }
+    }
     foreach ($k in 'worker', 'run', 'tunnel', 'watchdog') { if ($p -and (Alive $p.$k)) { Stop-Process -Id $p.$k -Force; "stopped $k pid $($p.$k)" } }
     foreach ($s in 'SafeWatchDevRec', 'SafeWatchDevClips') { net use "\\100.73.32.85\$s" /delete /y 2>&1 | Out-Null }
     Remove-Item $pidf -ErrorAction SilentlyContinue
@@ -35,7 +38,11 @@ switch ($cmd) {
     $p = Pids
     if (-not $p) { 'worker: not running' }
     else { foreach ($k in 'run', 'worker', 'tunnel', 'watchdog') { "{0,-8} pid={1,-7} alive={2}" -f $k, $p.$k, [bool](Alive $p.$k) } }
-    if ($p -and (Alive $p.worker)) { "worker RSS {0:N0} MB" -f ((Get-Process -Id $p.worker).WorkingSet64 / 1MB) }
+    if ($p -and (Alive $p.worker)) {
+      # venv launcher + the real interpreter (its child)
+      $ids = @($p.worker) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.worker)" | ForEach-Object { $_.ProcessId })
+      "worker RSS {0:N0} MB (pids {1})" -f ((($ids | ForEach-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).WorkingSet64 }) | Measure-Object -Sum).Sum / 1MB), ($ids -join ',')
+    }
     "free RAM {0:N1} GB" -f (FreeGB)
     Get-Content "$logs\worker.log" -Tail 4 -ErrorAction SilentlyContinue
   }

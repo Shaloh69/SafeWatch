@@ -5,7 +5,7 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · dev-hosts R-30: vf+gk ready, kiosk pytest 44 + engines OK, owner step pending (vf-dev-access.ps1) · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 19 suites · pytest 44 · node 18 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 19 suites · pytest 44 · node 18 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
 
 ## G2 TABLE — DEV-HOSTS (2026-11-10, user: "spread the dev servers to [UniThrift's] kiosk pc and its server pc, I dont want any dev servers on my laptop, only the three pc")
@@ -17,15 +17,15 @@ runs the LIVE UniThrift kiosk. Links: gklhcri↔plnv8vd 3 ms LAN, vf3d79q↔eith
 |---|---|---|
 | dev MySQL `safewatch_dev`, dev API :3001, dev media (clips, NEW dev recordings) | SafeWatch server vf3d79q | **done**: API /health 200 from gk; all migrations through s39 present; `D:\SafeWatchData\media\dev
 ecordings` made; dev-stack default = api only |
-| SMB `SafeWatchDevRec` (read) + `SafeWatchDevClips` (write), local user `swworker` only, SMB firewall scoped to the kiosk PC | vf3d79q | **OWNER-RUN** `deploy/dev-hosts/vf-dev-access.ps1` (the safety check refused key changes from Claude: "unauthorized persistence") |
-| SSH keys for tunnels: forward-only to 127.0.0.1:3306; a forced-command key for restart-api / remote suite | vf3d79q authorized_keys | keys generated on gk + kiosk; **adding them = the owner-run script** |
-| dev admin + teacher (`next start`, 127.0.0.1:32000/32002, one at a time), e2e runner + Playwright Chromium, on E: | UniThrift server gklhcri | **done**: deps, builds, Chromium; `gk-smoke.mjs` PASS (both login forms, no errors, shots read); on demand, no tasks. e2e suites wait on the owner step |
-| offline worker + pytest (Python 3.12 venv, below-normal priority, RAM cap, free-RAM floor) | UniThrift kiosk plnv8vd | **pytest 44 passed there**; engines load (OpenVINO, 0.86 GB, **8.95 s/frame**: slow i3); VC++ runtime app-local; worker start waits on the owner step |
+| SMB `SafeWatchDevRec` (read) + `SafeWatchDevClips` (write), local user `swworker` only, SMB firewall scoped to the kiosk PC | vf3d79q | **done (owner ran vf-dev-access.ps1)**: shares connect from the kiosk with swworker; SMB block rule exists 4x (all correct; netsh de-dup pending, harmless) |
+| SSH keys for tunnels: forward-only to 127.0.0.1:3306; a forced-command key for restart-api / remote suite | vf3d79q authorized_keys | **done + attack-tested** (`gk-keytest.ps1`, kiosk too): SECURITY FIX 282e9f2: `restrict` let tunnel keys run commands; now forced no-op; forward to 3306 only; ctl whitelist only |
+| dev admin + teacher (`next start`, 127.0.0.1:32000/32002, one at a time), e2e runner + Playwright Chromium, on E: | UniThrift server gklhcri | **done**: ALL 18 asserting e2e suites PASS on gk (+ replays-ui RAN, shots read); fixes: ssh output via FILE handles (pipes never exit on Windows), media-crop fixture via whitelisted `media-fixture put|clear`, remote suite returns a short verdict |
+| offline worker + pytest (Python 3.12 venv, below-normal priority, RAM cap, free-RAM floor) | UniThrift kiosk plnv8vd | **pytest 44 passed there**; engines load (OpenVINO, 0.86 GB, **8.95 s/frame**: slow i3); VC++ runtime app-local; **worker ran on the kiosk**: OpenVINO + InsightFace in 16.4 s, ~1 GB, heartbeat `kiosk-plnv8vd` idle via the tunnel; `worker_regression.py` ALL PASS there (5 events, clips + box JSON, no duplicates); RAM cap now counts the venv launcher's child |
 | laptop: editing, git, ssh only; `--own-api` and the local Docker DB (33062) refused; working-tree sync by git bundle | laptop | **done**: start.bat + run-all refuse (exit 2, seen); `node tools/dev-hosts.mjs` |
 
 ## NEXT CONCRETE STEP
-**2026-11-10 dev-hosts session (R-30):** continuation `docs/track/CONTINUE-DEVHOSTS-2.md`. Owner runs
-`deploy/dev-hosts/vf-dev-access.ps1` + two `scp -3` (README), then: e2e suites on gk, worker on the kiosk; then the S3 item list below.
+**2026-11-11 dev-hosts (R-30) DONE:** nothing runs on the laptop; continuation `docs/track/CONTINUE-S3-SESSION-5.md` (run it
+through `node tools/dev-hosts.mjs`). Open: R-28 production worker machine (kiosk i3 = 8.95 s/frame), SMB rule de-dup (harmless).
 
 S3 session 4 (2026-11-10; continuation: `docs/track/CONTINUE-S3-SESSION-5.md`). User answered: **R-27** coverall
 wearers wear steel-toe (→ steel-toe precision 0.44: the model calls almost any shoe improper), **R-28** worker on ANOTHER
