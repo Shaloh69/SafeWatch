@@ -151,7 +151,14 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       vectors): sighting 2 (other angle, d 0.38) joins the Unknown and upgrades its preview; naming → 2 face_embeddings;
       sighting 3 (d 0.05 to sighting 2, 0.411 to sighting 1) → known; control with sighting 1 only → Unknown. Attendance
       for a known walk-by is the existing store path (worker_regression ALL PASS)
-- [ ] R-12: naming turns that class's unknown sighting into attendance, if ruled yes
+- [x] R-12: naming turns that class's unknown sighting into attendance, if ruled yes
+      **Done 2026-11-11** (ruled yes 2026-11-09): `services/backfill.js` called by `POST /api/unknowns/:id/enroll` before
+      the status change, one transaction, the worker's rules (each in-class walk-by event = a sighting at its own time;
+      within 300 s of the student's row in that class, either side = same sighting, linked; else a new camera row with
+      the walk-by's PPE + crops, 're-entry' after an earlier row; events relinked; no class = nothing, R-9); response
+      `attendance_backfilled` / `attendance_linked`, `attendance:marked` emitted per new row. `tests/e2e/unknown-backfill-api.mjs`
+      **seen failing** on the old route (no rows, events unlinked), then 11/11 on the live dev API (SQL-checked); events-api
+      + unknown-clip-ui still PASS
 - [ ] R-9: unsupervised-alert path removed or disabled, and the dashboard alert views updated to
       match (the `unsupervised_alerts` table stays for history)
 

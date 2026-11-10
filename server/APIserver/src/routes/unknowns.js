@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { withCropUrls } = require('../services/media');
+const { backfillAttendance } = require('../services/backfill');
 const axios  = require('axios');
 const { body, param } = require('express-validator');
 const { query } = require('../db');
@@ -129,6 +130,17 @@ router.post(
         headers: { 'x-internal-key': process.env.INTERNAL_API_KEY },
       }).catch(() => {});
 
+      // R-12: that class's walk-bys of this Unknown become the student's attendance (worker rules, one transaction).
+      // Before the status change: if it fails the Unknown stays pending and naming can be retried (idempotent).
+      const backfill = await backfillAttendance(unknown.id, studentId);
+      if (backfill.created) {
+        const [st] = await query('SELECT name FROM students WHERE id = ?', [studentId]);
+        for (const r of backfill.rows) {
+          req.io.emit('attendance:marked', { attendance_log_id: r.id, student_id: studentId, student_name: st?.name,
+            schedule_id: r.schedule_id, source: 'camera', ppe_status: r.ppe_status, backfilled: true });
+        }
+      }
+
       // Mark unknown as enrolled
       // D-24: reviewed_by is a TEACHERS foreign key; an admin's id goes in reviewed_by_admin.
       const isAdmin = req.user.role === 'admin';
@@ -142,7 +154,7 @@ router.post(
       // Notify connected clients via Socket.IO
       req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), student_id: studentId, name });
 
-      res.json({ success: true, student_id: studentId });
+      res.json({ success: true, student_id: studentId, attendance_backfilled: backfill.created, attendance_linked: backfill.linked });
     } catch (e) {
       next(e);
     }

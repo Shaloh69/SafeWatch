@@ -103,6 +103,7 @@ def main():
         for k in keys:
             cur.execute("DELETE FROM events WHERE event_key = %s", (k,))
         if student_id:
+            cur.execute("DELETE FROM attendance_logs WHERE student_id = %s", (student_id,))   # R-12 backfill on naming
             cur.execute("DELETE FROM face_embeddings WHERE student_id = %s", (student_id,))
         if unknown_id:
             cur.execute("DELETE FROM unknown_detections WHERE id = %s", (unknown_id,))

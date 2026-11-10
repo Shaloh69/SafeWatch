@@ -48,6 +48,7 @@ const SUITES = [
   ['camera-health-api', 'camera-health-api.mjs', [], false, false],
   ['camera-health-ui', 'camera-health-ui.mjs', ['@out'], true, false],
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
+  ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
   ['camera-region-ui', 'camera-region-ui.mjs', ['@out'], true, false],
   ['backlog-ui', 'backlog-ui.mjs', ['@out'], true, false],
   ['worker-status-ui', 'worker-status-ui.mjs', ['@out'], true, false],
