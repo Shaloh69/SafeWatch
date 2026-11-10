@@ -122,6 +122,12 @@ function backlogTile(b: Backlog, w?: WorkerStatus): { value: string; foot: strin
       : { value: 'Up to date', foot: b.last_done_at ? `last segment processed ${timeAgo(dbWall(b.last_done_at))}` : 'nothing recorded yet' };
   }
   const video = `${duration(b.pending_video_s)} of video`;
+  // R-28: a night-only worker that is off on schedule is not a failure: the queue is processed when its window opens
+  if (w?.state === 'off_schedule') {
+    const from = w.schedule?.window.split('-')[0] ?? '';
+    return { value: b.estimate_s != null ? `~${duration(b.estimate_s)}` : `${duration(b.pending_video_s)} queued`,
+      foot: failedNote || `${video} · processed from ${from}`, bad: !!b.gave_up };
+  }
   // R-28: an estimate assumes a worker is running; with none (or an older API that doesn't say), no time is promised
   if (w && w.state !== 'running' && w.state !== 'untracked') return { value: `${duration(b.pending_video_s)} queued`, foot: `${video} waiting · AI worker not running`, bad: true };
   const next = b.next_window_at ? clock(dbWall(b.next_window_at)) : null;

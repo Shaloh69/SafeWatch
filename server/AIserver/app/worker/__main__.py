@@ -6,12 +6,14 @@
     python -m app.worker --fixture-truth <truth.json>   # regression only: replay synthetic ground truth
 
 Env: DB_* (the server-PC MySQL), RECORDINGS_DIR, CLIPS_DIR, PPE_BACKEND (openvino default | pytorch), MODEL_PATH
-(./models/ppe_openvino_model | ./models/ppe.pt), APP_TZ, DETECTION_LEAD_MINUTES, PROCESS_FPS, SEGMENT_QUIET_SECONDS. A crash leaves the job 'processing'; the next start queues it again.
+(./models/ppe_openvino_model | ./models/ppe.pt), APP_TZ, DETECTION_LEAD_MINUTES, PROCESS_FPS, SEGMENT_QUIET_SECONDS,
+WORKER_WINDOW (R-28: e.g. 19:00-06:00; outside it the worker exits cleanly, a running job is finished). A crash leaves the job 'processing'; the next start queues it again.
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import time
 import traceback
 
@@ -19,7 +21,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from app.worker import jobs, status, watcher  # noqa: E402
+from app.worker import jobs, nightwindow, status, watcher, windows  # noqa: E402
 from app.worker.process import Peak, process_job  # noqa: E402
 
 logger = logging.getLogger("safewatch.worker")
@@ -33,6 +35,22 @@ def main() -> int:
     ap.add_argument("--no-scan", action="store_true", help="only process jobs already queued")
     ap.add_argument("--poll", type=float, default=15.0)
     a = ap.parse_args()
+    # R-28: WORKER_WINDOW (e.g. 19:00-06:00, APP_TZ) = run only at night on the guest PC; refuse a malformed value
+    window = os.getenv("WORKER_WINDOW")
+    try:
+        nightwindow.parse(window)
+    except ValueError as e:
+        logger.error(str(e))
+        return 2
+
+    def now_minute() -> int:
+        t = windows.wall_clock(time.time())
+        return t.hour * 60 + t.minute
+
+    if not nightwindow.inside(window, now_minute()):
+        logger.info(f"outside WORKER_WINDOW {window}: opens in {nightwindow.minutes_until_start(window, now_minute())} min; "
+                    "not starting")
+        return 0
 
     peak = Peak()
     t = time.perf_counter()
@@ -51,6 +69,9 @@ def main() -> int:
             logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
         hb.set("idle")
         while True:
+            if not nightwindow.inside(window, now_minute()):   # checked between jobs: a running job is finished
+                logger.info(f"WORKER_WINDOW {window} closed: exiting cleanly (queued jobs wait for the next night)")
+                return 0
             if not a.no_scan:
                 watcher.scan()
             job = jobs.claim()

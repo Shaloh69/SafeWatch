@@ -3,7 +3,7 @@
 // TWIN FILE: identical in both apps (SettingsView imports it).
 import { duration } from '@/lib/format';
 
-export type WorkerState = 'running' | 'not_responding' | 'stopped' | 'never' | 'untracked';
+export type WorkerState = 'running' | 'not_responding' | 'stopped' | 'never' | 'untracked' | 'off_schedule';
 export interface DetectionValue {
   group: string; key: string; label: string; value: string | number | null; unit: string;
   calibrated: boolean | null; note: string;
@@ -13,6 +13,8 @@ export interface WorkerStatus {
   worker_id?: string; activity?: 'idle' | 'starting' | 'processing' | null; current_job_id?: number | null;
   engines?: string; heartbeat_age_s?: number | null; uptime_s?: number | null;
   config?: { schema: number; engines: string; values: DetectionValue[] } | null;
+  /** R-28: present when the worker runs only inside a nightly window (WORKER_WINDOW). */
+  schedule?: { window: string; inside_now: boolean; opens_in_min: number };
 }
 export interface DetectionReport {
   worker: WorkerStatus;
@@ -36,8 +38,16 @@ export function workerSummary(w: WorkerStatus): { tone: 'ok' | 'bad' | 'warn' | 
       };
     case 'not_responding':
       return { tone: 'bad', title: 'AI worker not responding', sub: `${heard}${host}. Recordings queue up and nothing is processed until it runs again${two}` };
+    case 'off_schedule': {
+      const [from, to] = (w.schedule?.window ?? '-').split('-');
+      return { tone: 'muted', title: `AI worker off until ${from}`,
+        sub: `runs ${from}–${to} daily${host}, starts in ${duration((w.schedule?.opens_in_min ?? 0) * 60)}. Queued recordings are processed then` };
+    }
     case 'stopped':
-      return { tone: 'warn', title: 'AI worker stopped', sub: `exited cleanly${host}, ${heard}. Recordings queue up until it is started` };
+      return { tone: 'warn', title: 'AI worker stopped',
+        sub: w.schedule?.inside_now
+          ? `it should be running now (daily ${w.schedule.window.replace('-', '–')})${host}, ${heard}. Recordings queue up until it is started`
+          : `exited cleanly${host}, ${heard}. Recordings queue up until it is started` };
     case 'never':
       return { tone: 'warn', title: 'AI worker has never run', sub: 'Recorded class footage will not be processed into replays until it is started' };
     default:

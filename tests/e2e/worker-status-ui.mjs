@@ -46,7 +46,9 @@ async function setRows(rows) {
   await db.query('DELETE FROM worker_status');
   for (const r of rows) {
     await db.query(`INSERT INTO worker_status (worker_id, pid, state, current_job_id, engines, config, started_at, heartbeat_at)
-      VALUES (?, 4242, ?, ?, 'real', ?, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL ? SECOND)`, [r.id || ID, r.state, r.job ?? null, JSON.stringify(cfg), r.age || 0]);
+      VALUES (?, 4242, ?, ?, 'real', ?, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL ? SECOND)`, [r.id || ID, r.state, r.job ?? null,
+      JSON.stringify(r.window ? { ...cfg, values: [...cfg.values.filter((v) => v.key !== 'WORKER_WINDOW'), { group: 'Processing', key: 'WORKER_WINDOW', label: 'Runs only between', value: r.window, unit: '', calibrated: null, note: '' }] } : cfg),
+      r.age || 0]);
   }
 }
 async function open(app, auth, route, theme) {
@@ -146,6 +148,32 @@ try {
   o = await health();
   const st = await o.page.locator('[data-worker-state="stopped"]').innerText();
   check('stopped: amber line, exited cleanly', st.includes('AI worker stopped') && st.includes('exited cleanly'));
+  await o.ctx.close();
+
+  // ── R-28: night-only worker, stopped OUTSIDE its window = off on schedule (video still queued from above) ──
+  const tz = process.env.APP_TZ || 'Asia/Manila';
+  const hm = (addMin) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date(Date.now() + addMin * 60000));
+  const win = `${hm(120)}-${hm(180)}`;
+  await setRows([{ state: 'stopped', age: 900, window: win }]);
+  const offApi = (await apiDetection()).worker;
+  check('off schedule: API state, window, opens in ~2 h', offApi.state === 'off_schedule' && offApi.schedule?.window === win
+    && Math.abs(offApi.schedule.opens_in_min - 120) <= 1, JSON.stringify(offApi.schedule));
+  o = await health('light');
+  const off = o.page.locator('[data-worker-state="off_schedule"]');
+  const offText = await off.innerText();
+  check('off schedule: quiet "off until <start>" line, no alert, not amber', offText.includes(`AI worker off until ${win.split('-')[0]}`)
+    && (await off.getAttribute('role')) === null && !(await off.getAttribute('class')).includes('border-pending'), offText.slice(0, 140));
+  const offTile = await o.page.locator('[data-tile="Processing backlog"]').innerText();
+  check('off schedule: backlog says "processed from <start>", not "not running", not red', /processed from/.test(offTile)
+    && !/not running/.test(offTile) && !/text-violation/.test(await o.page.locator('[data-tile="Processing backlog"] span').nth(1).getAttribute('class')),
+    offTile.replace(/\n/g, ' | '));
+  await o.page.screenshot({ path: path.join(out, 'admin-camera-health-worker-off-schedule-light.png') });
+  await o.ctx.close();
+  await setRows([{ state: 'stopped', age: 900, window: `${hm(-60)}-${hm(60)}` }]);
+  o = await health();
+  const inWin = await o.page.locator('[data-worker-state="stopped"]').innerText();
+  check('stopped INSIDE its window: still amber, says it should be running now', inWin.includes('should be running now'), inWin.slice(0, 140));
   await o.ctx.close();
 
   // ── two workers (single-worker rule) ──

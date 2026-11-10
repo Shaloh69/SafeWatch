@@ -77,6 +77,8 @@ def effective_config(engines_name: str, backend: str | None, model: str | None) 
         _v("Processing", "SEGMENT_QUIET_SECONDS", "Segment finished after", watcher.SEGMENT_QUIET_SECONDS, "s", calibrated=None,
            note="with no new writes from the recorder"),
         _v("Processing", "WORKER_MAX_ATTEMPTS", "Attempts per segment", jobs.MAX_ATTEMPTS, "", calibrated=None),
+        _v("Processing", "WORKER_WINDOW", "Runs only between", os.getenv("WORKER_WINDOW") or "always", calibrated=None,
+           note="R-28: nights only on a shared PC; outside it the worker exits and queued video waits"),
         _v("Class window", "DETECTION_LEAD_MINUTES", "Lead time before class", windows.lead_minutes(), "min",
            calibrated=None, note="R-10"),
         _v("Class window", "APP_TZ", "Time zone", windows.APP_TZ, calibrated=None),

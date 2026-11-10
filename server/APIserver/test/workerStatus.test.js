@@ -32,3 +32,30 @@ test('a clean stop is stopped, however old', () => {
 test('the stale limit tolerates a few missed beats', () => {
   assert.ok(ws.STALE_S >= 3 * ws.HEARTBEAT_S);
 });
+
+// R-28: the production worker runs on a shared PC only at night (WORKER_WINDOW in its config). Stopped or silent
+// OUTSIDE that window is the schedule, not an outage: say when it starts. Inside the window it is still a warning.
+const cfg = (w) => ({ schema: 1, engines: 'real', values: [{ key: 'WORKER_WINDOW', value: w }] });
+const at = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+test('stopped outside the night window = off on schedule, with the minutes until it opens', () => {
+  const w = ws.applySchedule({ state: 'stopped' }, cfg('19:00-06:00'), at('10:00'));
+  assert.equal(w.state, 'off_schedule');
+  assert.deepEqual(w.schedule, { window: '19:00-06:00', inside_now: false, opens_in_min: 540 });
+});
+
+test('silent outside the window is also off on schedule (the PC may sleep by day)', () => {
+  assert.equal(ws.applySchedule({ state: 'not_responding' }, cfg('19:00-06:00'), at('07:00')).state, 'off_schedule');
+});
+
+test('stopped INSIDE the window is still a warning', () => {
+  const w = ws.applySchedule({ state: 'stopped' }, cfg('19:00-06:00'), at('23:00'));
+  assert.equal(w.state, 'stopped');
+  assert.equal(w.schedule.inside_now, true);
+});
+
+test('no window, or "always": nothing changes', () => {
+  assert.equal(ws.applySchedule({ state: 'stopped' }, cfg('always'), at('10:00')).state, 'stopped');
+  assert.equal(ws.applySchedule({ state: 'stopped' }, null, at('10:00')).state, 'stopped');
+  assert.equal(ws.applySchedule({ state: 'running' }, cfg('19:00-06:00'), at('10:00')).state, 'running');
+});

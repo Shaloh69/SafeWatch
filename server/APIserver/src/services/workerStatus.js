@@ -8,7 +8,10 @@
 //         stopped        the worker exited cleanly
 //         never          the table exists but no worker has ever started
 //         untracked      the table does not exist (migration s39 not applied, e.g. production before its yes)
+//         off_schedule   stopped/silent OUTSIDE its WORKER_WINDOW (R-28 night-only on a shared PC): expected, with
+//                        `schedule: { window, inside_now, opens_in_min }`
 const { query } = require('../db');
+const { localNow } = require('./classWindows');
 
 const HEARTBEAT_S = Number(process.env.WORKER_HEARTBEAT_S || 30);   // same default as the worker
 const STALE_S = Math.max(90, HEARTBEAT_S * 4);                        // ~4 missed beats: a blip is not an outage
@@ -34,6 +37,29 @@ function describe(row) {
   };
 }
 
+// R-28: the production worker runs on a shared PC only at night (WORKER_WINDOW in its config, same rules as the
+// worker's app/worker/nightwindow.py). Stopped or silent OUTSIDE the window is the schedule, not an outage.
+const WINDOW_RE = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
+function windowOf(config) {
+  const v = config?.values?.find((x) => x.key === 'WORKER_WINDOW')?.value;
+  const m = typeof v === 'string' ? WINDOW_RE.exec(v.trim()) : null;
+  return m ? { spec: v.trim(), start: +m[1] * 60 + +m[2], end: +m[3] * 60 + +m[4] } : null;
+}
+function insideWindow(w, minute) {
+  if (w.start === w.end) return true;
+  return w.start < w.end ? minute >= w.start && minute < w.end : minute >= w.start || minute < w.end;
+}
+
+/** Pure: a described worker + its config + the local minute of the day → maybe 'off_schedule' with `schedule`. */
+function applySchedule(d, config, minute) {
+  const w = windowOf(config);
+  if (!w) return d;
+  const inside = insideWindow(w, minute);
+  const schedule = { window: w.spec, inside_now: inside, opens_in_min: inside ? 0 : (w.start - minute + 1440) % 1440 };
+  const off = !inside && (d.state === 'stopped' || d.state === 'not_responding');
+  return { ...d, state: off ? 'off_schedule' : d.state, schedule };
+}
+
 /** The freshest worker + its config. `others_running` > 0 breaks the single-worker rule (two machines both started). */
 async function current() {
   let rows;
@@ -48,12 +74,14 @@ async function current() {
   }
   if (!rows.length) return { state: 'never', stale_after_s: STALE_S, config: null, others_running: 0 };
   const all = rows.map(describe);
+  const config = parseConfig(rows[0].config);
+  const minute = Math.floor(localNow().sec / 60);
   return {
-    ...all[0],
+    ...applySchedule(all[0], config, minute),
     stale_after_s: STALE_S,
-    config: parseConfig(rows[0].config),
+    config,
     others_running: all.slice(1).filter((w) => w.state === 'running').length,
   };
 }
 
-module.exports = { current, describe, STALE_S, HEARTBEAT_S };
+module.exports = { current, describe, applySchedule, STALE_S, HEARTBEAT_S };
