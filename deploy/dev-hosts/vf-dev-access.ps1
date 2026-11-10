@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $auth = 'C:\ProgramData\ssh\administrators_authorized_keys'
 $secrets = 'D:\SafeWatchData\secrets'
 $rec = 'D:\SafeWatchData\media\dev\recordings'; $clips = 'D:\SafeWatchData\media\dev\clips'
-$fwName = 'SafeWatch dev SMB: block tailnet except the kiosk PC'
+$fwName = 'SafeWatch dev SMB - block tailnet except kiosk PC'
 $keys = @(
   # UniThrift server e2e runner: may ONLY forward to MySQL on this PC's loopback.
   'restrict,port-forwarding,permitopen="127.0.0.1:3306" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhHmT/jDhipaU39Do+nFeS10cDKEaKARUTjKot3wcur sw-dev-gk-tunnel',
@@ -63,10 +63,24 @@ if (-not (Get-SmbShare -Name SafeWatchDevClips -ErrorAction SilentlyContinue)) {
 
 # 4. Tailscale's own Tailscale-In rule allows every port from the whole tailnet, so "kiosk only" needs a BLOCK rule
 #    for every other tailnet address (block beats allow). Side effect: no other tailnet device reaches SMB on this PC.
+#    The tailnet (100.64.0.0/10) minus exactly 100.127.67.64, as 22 CIDRs (python ipaddress.address_exclude; the dash-range
+#    form failed here on 2026-11-10 with "The requested object could not be found"). Same shape as prod-services.ps1's
+#    working rule (CIDR + -Profile Any); netsh as a fallback.
+$notKiosk = @('100.64.0.0/11', '100.96.0.0/12', '100.112.0.0/13', '100.120.0.0/14', '100.124.0.0/15', '100.126.0.0/16',
+  '100.127.0.0/18', '100.127.64.0/23', '100.127.66.0/24', '100.127.67.0/26', '100.127.67.65/32', '100.127.67.66/31',
+  '100.127.67.68/30', '100.127.67.72/29', '100.127.67.80/28', '100.127.67.96/27', '100.127.67.128/25', '100.127.68.0/22',
+  '100.127.72.0/21', '100.127.80.0/20', '100.127.96.0/19', '100.127.128.0/17')
 if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Action Block -Protocol TCP -LocalPort 445 `
-    -RemoteAddress '100.64.0.0-100.127.67.63', '100.127.67.65-100.127.255.255' | Out-Null
-  'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC)'
+  try {
+    New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Action Block -Protocol TCP -LocalPort 445 `
+      -RemoteAddress $notKiosk -Profile Any -ErrorAction Stop | Out-Null
+    'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC) [New-NetFirewallRule]'
+  } catch {
+    "firewall: New-NetFirewallRule failed ($($_.Exception.Message.Trim())), trying netsh"
+    $out = netsh advfirewall firewall add rule name="$fwName" dir=in action=block protocol=TCP localport=445 profile=any remoteip=($notKiosk -join ',')
+    if ($LASTEXITCODE -ne 0) { "firewall: netsh failed too: $out"; exit 8 }
+    'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC) [netsh]'
+  }
 } else { 'firewall: rule present' }
 
 # 5. The two env files the guest PCs need, built from THIS PC's dev API settings (safewatch_dev only). They stay in
