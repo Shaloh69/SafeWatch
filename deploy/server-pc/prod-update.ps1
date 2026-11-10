@@ -18,8 +18,8 @@ function Step($dir, $cmd) {
 }
 Step 'server\APIserver' 'npm ci --no-audit --no-fund'
 foreach ($app in 'client\adminConsole', 'client\teacherPortal') {
-  # .env.local comes from prod-env.ps1 (API URL empty + the app name): never rewritten here
-  if (-not (Test-Path "$Root\$app\.env.local")) { "REFUSED: $app\.env.local missing (run prod-env.ps1 first)"; exit 6 }
+  # .env.production.local comes from prod-env.ps1 (API URL empty + the app name): never rewritten here
+  if (-not (Test-Path "$Root\$app\.env.production.local")) { "REFUSED: $app\.env.production.local missing (run prod-env.ps1 first)"; exit 6 }
   Step $app 'npm ci --no-audit --no-fund'
   Step $app 'node node_modules\next\dist\bin\next build'
 }
