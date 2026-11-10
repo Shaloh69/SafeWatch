@@ -23,6 +23,24 @@ def _xyxy(b: dict) -> list[float]:
     return [b["x"], b["y"], b["x"] + b["width"], b["y"] + b["height"]]
 
 
+def ppe_backend() -> str:
+    """The PPE backend the worker uses: 'openvino' (default, R-29) or 'pytorch'."""
+    b = os.getenv("PPE_BACKEND", "openvino").strip().lower()
+    if b not in ("openvino", "pytorch"):
+        raise ValueError(f"PPE_BACKEND must be openvino or pytorch, not {b!r}")
+    return b
+
+
+def openvino_model_dir() -> str:
+    """OPENVINO_MODEL_DIR, else the folder ultralytics' export writes next to MODEL_PATH's .pt
+    (models/ppe.pt -> models/ppe_openvino_model), so the worker and the AIserver API can share one .env."""
+    if os.getenv("OPENVINO_MODEL_DIR"):
+        return os.getenv("OPENVINO_MODEL_DIR")
+    mp = os.getenv("MODEL_PATH", "./models/ppe.pt")
+    root, ext = os.path.splitext(mp)
+    return f"{root}_openvino_model" if ext.lower() == ".pt" else mp
+
+
 class RealEngines:
     name = "real"
 
@@ -30,11 +48,12 @@ class RealEngines:
         from app.models.face_recognizer import FaceRecognizer
         device = device or os.getenv("DEVICE", "cpu")
         conf = float(os.getenv("CONFIDENCE_THRESHOLD", "0.5"))
-        # PPE_BACKEND=openvino: the same weights exported to OpenVINO (MODEL_PATH = the ppe_openvino_model folder),
-        # torch-free and ~2.5x faster on CPU (2026-11-10). Default stays the PyTorch path until real-footage parity.
-        if os.getenv("PPE_BACKEND", "pytorch").lower() == "openvino":
+        # PPE_BACKEND (R-29, user 2026-11-10: OpenVINO is the default): the same ppe.pt weights exported to OpenVINO
+        # (MODEL_PATH = the ppe_openvino_model folder), torch-free, 1.4-2.2x faster on real footage, 90.9% detection
+        # parity with PyTorch (0081). PPE_BACKEND=pytorch keeps the ultralytics path (MODEL_PATH = ppe.pt).
+        if ppe_backend() == "openvino":
             from app.models.ppe_openvino import OpenVinoPPE
-            self.ppe = OpenVinoPPE(model_path or os.getenv("MODEL_PATH", "./models/ppe_openvino_model"), conf)
+            self.ppe = OpenVinoPPE(model_path or openvino_model_dir(), conf)
         else:
             from app.models.ppe_detector import PPEDetector
             self.ppe = PPEDetector(model_path or os.getenv("MODEL_PATH", "./models/ppe.pt"), device, conf)

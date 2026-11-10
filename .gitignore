@@ -69,6 +69,8 @@ coverage.xml
 *.tflite
 *.pb
 *.mlmodel
+# OpenVINO export of ppe.pt (worker default backend, R-29): weights, same rule as *.pt
+server/AIserver/models/ppe_openvino_model/
 
 runs/
 

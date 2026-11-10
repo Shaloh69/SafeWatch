@@ -4,8 +4,8 @@
     python -m app.worker --drain         # process until the queue is empty, then exit
     python -m app.worker --fixture-truth <truth.json>   # regression only: replay synthetic ground truth
 
-Env: DB_* (the server-PC MySQL), RECORDINGS_DIR, CLIPS_DIR, MODEL_PATH, APP_TZ, DETECTION_LEAD_MINUTES,
-PROCESS_FPS, SEGMENT_QUIET_SECONDS. A crash leaves the job 'processing'; the next start queues it again.
+Env: DB_* (the server-PC MySQL), RECORDINGS_DIR, CLIPS_DIR, PPE_BACKEND (openvino default | pytorch), MODEL_PATH
+(./models/ppe_openvino_model | ./models/ppe.pt), APP_TZ, DETECTION_LEAD_MINUTES, PROCESS_FPS, SEGMENT_QUIET_SECONDS. A crash leaves the job 'processing'; the next start queues it again.
 """
 from __future__ import annotations
 

@@ -9,7 +9,8 @@ already de-duplicated, so there is no NMS here: letterbox -> infer -> threshold 
 Thresholds are PPEDetector's exactly: a box survives if score >= PER_CLASS_CONFIDENCE_THRESHOLDS.get(class, conf)
 (all UNCALIBRATED, CLAUDE.md). The class list is checked against ppe_taxonomy.json at load (S4.2), like PPEDetector.
 detect_array() returns the same {"detections": [{class, confidence, bbox{x,y,width,height}, is_violation}]} shape, so
-the worker's RealEngines can use either backend (PPE_BACKEND=openvino, MODEL_PATH = the exported folder).
+the worker's RealEngines can use either backend (PPE_BACKEND=openvino is the default since R-29; the folder is
+OPENVINO_MODEL_DIR, else <MODEL_PATH without .pt>_openvino_model: see engines.openvino_model_dir).
 """
 from __future__ import annotations
 
@@ -64,7 +65,9 @@ class OpenVinoPPE:
         import yaml
         xml = glob.glob(os.path.join(model_dir, "*.xml"))
         if not xml:
-            raise RuntimeError(f"No OpenVINO model (.xml) in {model_dir}")
+            raise RuntimeError(
+                f"No OpenVINO model (.xml) in {model_dir}. Export it once from the trained weights "
+                f"(yolo export model=models/ppe.pt format=openvino imgsz=1280) or set PPE_BACKEND=pytorch")
         meta = yaml.safe_load(open(os.path.join(model_dir, "metadata.yaml"), encoding="utf-8"))
         check_model_names(meta["names"])                       # S4.2: refuse a model on another taxonomy
         if not meta.get("end2end", False):
