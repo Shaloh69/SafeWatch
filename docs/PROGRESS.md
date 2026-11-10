@@ -5,8 +5,20 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 19 suites · pytest 44 · node 18 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 19 suites · pytest 47 · node 18 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
+
+## G2 PHASE TABLE — S3 session 5 (2026-11-11, derived from `CONTINUE-S3-SESSION-5.md` and the S3 phase file)
+User (AskUserQuestion, this session): **R-28 production worker = gk (UniThrift server), NIGHTS only, measured first**
+(dev-only Python venv on gk E: + engine smoke at below-normal; production setup there = its own yes). Measured at 01:48:
+free RAM vf 10.5 / gk 5.9 / kiosk 5.7 GB. Stack: dev hosts only (R-30); production, Pi, push untouched.
+| Item | State | Evidence |
+|---|---|---|
+| R-28: gk venv + engine smoke (s/frame, RSS) → night-window keep-up estimate | todo | — |
+| Watcher: newest segment also needs an unchanged size over `quiet_s` on the worker's own clock (SMB clock skew); `--drain` waits for held segments | **done** | `tests/test_watcher.py` (real temp files, DB stubbed) **seen failing** on the old code (growing file, mtime 2 min old → queued on the first scan), 3/3 after; pytest **47** on the kiosk. **G8 named first, both seen:** (1) `kiosk-regression.ps1` ALL PASS, 5 events (a drain that quit at "queue empty" would have made 0); (2) live over vf's dev SMB share, vf growing a file 1 KB/s with mtime −120 s: mtime-only rule FINISHED on all 8 scans, size rule held while growing and FINISHED at t=91.0 s, 30.2 s after the final size was first seen. Real vf↔kiosk skew < 1 s. Probe folder removed |
+| R-27 steel-toe data plan for the next Kaggle run (plan only; upload = a yes) | todo | — |
+| S3.8 R-12 (naming backfills attendance) / R-9 (unsupervised path off) | todo | — |
+| D-18 open half: det_size / walkway crop, CPU measured on the kiosk first | todo | — |
 
 ## G2 TABLE — DEV-HOSTS (2026-11-10, user: "spread the dev servers to [UniThrift's] kiosk pc and its server pc, I dont want any dev servers on my laptop, only the three pc")
 User rulings (AskUserQuestion, this session): **R-30 placement = split by load**; **R-31 yes** to the SMB share (+ firewall

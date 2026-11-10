@@ -18,7 +18,11 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       G8 on a real MediaMTX v1.21.3 (laptop, 10 s segments, 2 paths): mid-recording scan queued the 2 finished
       segments of camera 1 (schedule 1130) and never the one being written (174 KB → 492 KB during the scan);
       camera 2 (no class today) → `skipped`, schedule NULL (R-9); the last segment queued only after 30 s quiet,
-      end = its last write; a repeat scan added 0 rows
+      end = its last write; a repeat scan added 0 rows.
+      **2026-11-11 (R-28, worker reads recordings over SMB):** the newest segment also needs an unchanged size for
+      `quiet_s` on the worker's own clock (`SizeHold`); `--drain` waits for held segments. `tests/test_watcher.py` seen
+      failing (a growing file with an old mtime was queued on the first scan), 47 passed on the kiosk; live over the
+      dev SMB share the old rule said FINISHED on a growing file, the new one held it; worker_regression ALL PASS
 - [x] Offline worker (single process, models loaded once): motion pre-pass → decode the motion
       stretches at ≈10–15 fps → detection, tracking, identity, per-person PPE → events.
       Idempotent: re-running a segment doesn't duplicate rows

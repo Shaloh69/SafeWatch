@@ -25,10 +25,22 @@ RECORDINGS_DIR = os.getenv("RECORDINGS_DIR", "D:/SafeWatchData/media/recordings"
 SEGMENT_QUIET_SECONDS = float(os.getenv("SEGMENT_QUIET_SECONDS", "30"))
 SEGMENT_TZ = os.getenv("SEGMENT_TZ", os.getenv("APP_TZ", "Asia/Manila"))
 
+# The newest segment must ALSO keep its size for quiet_s on this process's own clock: over SMB the mtime
+# comes from the recorder PC's clock (R-28), so the mtime rule alone trusts two clocks to agree.
+_clock = time.monotonic
+_hold = segments.SizeHold()
+_waiting = 0
+
+
+def waiting() -> int:
+    """Newest segments the last scan held back (maybe still being written). `--drain` waits for them."""
+    return _waiting
+
 
 def scan(root: str | Path = RECORDINGS_DIR, now_epoch: float | None = None,
          quiet_s: float = SEGMENT_QUIET_SECONDS) -> list[dict]:
     """One pass. Returns the rows it inserted (queued + skipped)."""
+    global _waiting
     root = Path(root)
     now_epoch = time.time() if now_epoch is None else now_epoch
     if not root.is_dir():
@@ -36,6 +48,8 @@ def scan(root: str | Path = RECORDINGS_DIR, now_epoch: float | None = None,
         return []
     day_cache: dict[str, list[dict]] = {}
     new_rows = []
+    newest: set[str] = set()
+    held = 0
     for cam_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         camera_id = segments.camera_of(cam_dir.name)
         if camera_id is None:
@@ -45,7 +59,17 @@ def scan(root: str | Path = RECORDINGS_DIR, now_epoch: float | None = None,
             if f.is_file():
                 st = f.stat()
                 files.append({"name": f.name, "mtime": st.st_mtime, "size": st.st_size})
-        done = segments.finished(files, now_epoch, quiet_s, SEGMENT_TZ)
+
+        last: list[str] = []   # this camera's newest segment, as seen by finished()
+
+        def steady(f: dict, cam: str = cam_dir.name, last: list = last) -> bool:
+            last.append(f"{cam}/{f['name']}")
+            return _hold.steady(last[-1], f["size"], _clock(), quiet_s)
+
+        done = segments.finished(files, now_epoch, quiet_s, SEGMENT_TZ, steady)
+        newest.update(last)
+        if last and last[0].split("/", 1)[1] not in {s["name"] for s in done}:
+            held += 1
         if not done:
             continue
         known = jobs.known_paths(camera_id)
@@ -61,6 +85,10 @@ def scan(root: str | Path = RECORDINGS_DIR, now_epoch: float | None = None,
             new_rows.append({"segment_path": f"{cam_dir.name}/{s['name']}", "camera_id": camera_id,
                              "schedule_id": sid, "start": s["start"], "end": s["end"],
                              "state": "queued" if sid else "skipped"})
+    _hold.keep_only(newest)
+    _waiting = held
+    if held:   # every scan while a camera records: debug only
+        logger.debug(f"{held} newest segment(s) held until their size stays put for {quiet_s:.0f} s")
     if new_rows:
         jobs.enqueue(new_rows)
         for r in new_rows:

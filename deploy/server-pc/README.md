@@ -72,10 +72,12 @@ zone if it differs), `PPE_BACKEND=openvino` (default), `WORKER_ID=<short name>` 
 be ASCII). Run `python -m app.worker` as a service on that machine; one worker only (the API warns when two report in).
 
 Known risks, check before going live:
-- **Clock skew.** The watcher treats a segment as finished after 30 s with no writes, comparing the worker's clock with
-  the file's modified time, which over SMB comes from the server's clock. Both machines must sync time (Windows Time
-  service); skew over ~30 s could queue a segment that is still being written. Follow-up (not done): also require the
-  size to be unchanged between two scans, which no clock affects.
+- **Clock skew: handled (2026-11-11).** The newest segment counts as finished only when its mtime is 30 s old AND its size
+  has not changed for 30 s on the worker's own monotonic clock (`segments.SizeHold`), so a worker clock running ahead can
+  no longer queue a file still being written. Seen live over the dev SMB share (`kiosk-smb-probe.ps1` +
+  `vf-grow-segment.ps1`, mtime pushed 120 s back): the mtime-only rule said FINISHED on every scan while the file grew,
+  the size rule held it and finished it 30.2 s after the last write was seen. Cost: the last segment of a class waits
+  about one scan longer. Real vf↔kiosk skew measured < 1 s. Keep Windows Time on anyway (event times use the DB clock).
 - **Bandwidth.** The motion pre-pass reads every recorded byte (~3–4 GB per 2-hour class per camera at 1080p). Fine on a
   LAN; slow over a remote Tailscale link.
 - **Share down = job fails.** A segment the worker cannot open fails and is retried (`WORKER_MAX_ATTEMPTS`, 3), then gives

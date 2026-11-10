@@ -1,7 +1,8 @@
 """The offline worker (S3.0c): ONE process, models loaded once (AIserver single-worker rule).
 
     python -m app.worker                 # loop: scan for finished segments, process the oldest job, repeat
-    python -m app.worker --drain         # process until the queue is empty, then exit
+    python -m app.worker --drain         # process until the queue is empty and no newest segment is held
+                                         # back by the size check (SEGMENT_QUIET_SECONDS), then exit
     python -m app.worker --fixture-truth <truth.json>   # regression only: replay synthetic ground truth
 
 Env: DB_* (the server-PC MySQL), RECORDINGS_DIR, CLIPS_DIR, PPE_BACKEND (openvino default | pytorch), MODEL_PATH
@@ -54,7 +55,7 @@ def main() -> int:
                 watcher.scan()
             job = jobs.claim()
             if job is None:
-                if a.drain:
+                if a.drain and not watcher.waiting():   # a held newest segment may still finish: wait for it
                     logger.info("queue empty")
                     return 0
                 time.sleep(a.poll)

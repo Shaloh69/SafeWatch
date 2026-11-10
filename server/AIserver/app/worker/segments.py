@@ -7,13 +7,17 @@ zone that is. MediaMTX appends a 1 s fmp4 part while it records, so:
 A segment is FINISHED when
   (a) a later segment exists in the same camera folder (MediaMTX moved on), or
   (b) it is the newest one and nothing was written to it for `quiet_s` seconds (the path stopped
-      recording: class window ended, or the stream dropped).
+      recording: class window ended, or the stream dropped), AND, when the caller passes `steady`, its
+      size has not changed for `quiet_s` on the WORKER's own clock (SizeHold). (b) alone compares the
+      worker's clock with an mtime set by the recorder's clock; over SMB those are different PCs, and a
+      worker clock running ahead would make the file being written look quiet (R-28).
 Never the file still being written. Its end = its last write (mtime), capped at the next segment's start.
 """
 from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Callable
 
 from app.worker import windows as W
 
@@ -34,8 +38,30 @@ def camera_of(dirname: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def finished(files: list[dict], now_epoch: float, quiet_s: float, tz: str = W.APP_TZ) -> list[dict]:
-    """files: [{name, mtime (epoch), size}] of ONE camera folder.
+class SizeHold:
+    """Remembers each newest segment's size and since when (worker monotonic clock) it has had it.
+    steady(key, size, now) is True once the size has been unchanged for hold_s. No cross-PC clock."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, tuple[int, float]] = {}
+
+    def steady(self, key: str, size: int, now: float, hold_s: float) -> bool:
+        prev = self._seen.get(key)
+        if prev is None or prev[0] != size:
+            self._seen[key] = (size, now)
+            return False
+        return now - prev[1] >= hold_s
+
+    def keep_only(self, keys: set[str]) -> None:
+        """Forget files that are no longer anyone's newest segment (bounded memory)."""
+        self._seen = {k: v for k, v in self._seen.items() if k in keys}
+
+
+def finished(files: list[dict], now_epoch: float, quiet_s: float, tz: str = W.APP_TZ,
+             steady: Callable[[dict], bool] | None = None) -> list[dict]:
+    """files: [{name, mtime (epoch), size}] of ONE camera folder. steady(file) -> bool: the newest file's
+    size has held still long enough (see SizeHold); called for the newest file on every pass, so the
+    hold starts at the first sight of its final size. None = mtime rule only.
     -> [{name, start, end}] (naive local datetimes) for the finished segments only, oldest first."""
     segs = sorted(
         ({**f, "start": parse_start(f["name"])} for f in files if parse_start(f["name"]) and f["size"] > 0),
@@ -45,10 +71,11 @@ def finished(files: list[dict], now_epoch: float, quiet_s: float, tz: str = W.AP
         last_write = W.wall_clock(f["mtime"], tz)
         if i + 1 < len(segs):
             end = min(last_write, segs[i + 1]["start"])
-        elif now_epoch - f["mtime"] >= quiet_s:
-            end = last_write
         else:
-            continue  # newest segment, still being written
+            held = steady(f) if steady else True    # always called: records the size
+            if not (held and now_epoch - f["mtime"] >= quiet_s):
+                continue  # newest segment, maybe still being written
+            end = last_write
         out.append({"name": f["name"], "start": f["start"], "end": max(end, f["start"])})
     return out
 
