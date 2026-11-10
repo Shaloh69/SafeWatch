@@ -1,3 +1,6 @@
+> **SUPERSEDED, 2026-11-11.** Describes the retired frame-posting AI agent (`capture_agent.py`). Under R-14 the Pi only
+> relays RTSP to the server PC's MediaMTX; see [`raspi-camera-agent/RASPI_SETUP.md`](../../raspi-camera-agent/RASPI_SETUP.md).
+
 # SafeWatch — Raspberry Pi Camera Agent Setup
 
 This is the setup guide for the piece that sits at each camera location: a
