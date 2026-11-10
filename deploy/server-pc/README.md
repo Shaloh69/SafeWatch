@@ -53,6 +53,37 @@ powershell -File D:\SafeWatchProd\deploy\server-pc\prod-url.ps1
 Update: pull, `npm ci` where lockfiles changed, rebuild the clients, `prod-services.ps1 -Action stop`
 then `start`.
 
+## Offline worker on ANOTHER machine (R-28, user 2026-11-10)
+The server PC also hosts EngiRent and had 0.67 GB RAM free; the worker needs ~1.1 GB (OpenVINO default, R-29), so it
+runs on a separate machine (which one: still to confirm; the laptop until then). Nothing below is set up yet. **Every
+server-side step is a production change and needs its own yes (P2).**
+
+What the worker needs from the server PC, and the recommended way to give it:
+
+| Need | Recommended | Server change? |
+|---|---|---|
+| MySQL (`safewatch`) | SSH local forward from the worker machine, kept up by a service on that machine: `ssh -N -L 33063:127.0.0.1:3306 unkno@100.73.32.85`, then `DB_HOST=127.0.0.1 DB_PORT=33063`. MySQL stays bound to localhost on the server | none (SSH over Tailscale already works) |
+| Recordings (read) | SMB share of `D:\SafeWatchData\media\recordings` (read-only), Windows Firewall rule for SMB scoped to the worker's Tailscale IP only; `RECORDINGS_DIR=\\100.73.32.85\SafeWatchRec` | **yes**: share + firewall rule |
+| Clips + crops (write) | SMB share of `D:\SafeWatchData\media\prod\clips` (read-write, worker account only); `CLIPS_DIR=\\100.73.32.85\SafeWatchClips`. The API serves clips and crops from this folder, so the worker MUST write into it (relative paths in the DB) | **yes**: share |
+| Liveness | `worker_status` heartbeat in MySQL (migration s39): Camera health shows "AI worker not responding" after 120 s of silence; Settings → Detection shows the values it runs with | migration s39 on production (**yes**) |
+
+Worker machine env: the DB_* above, `RECORDINGS_DIR`, `CLIPS_DIR`, `APP_TZ=Asia/Manila` (and `SEGMENT_TZ` = the server's
+zone if it differs), `PPE_BACKEND=openvino` (default), `WORKER_ID=<short name>` (otherwise the host name, which need not
+be ASCII). Run `python -m app.worker` as a service on that machine; one worker only (the API warns when two report in).
+
+Known risks, check before going live:
+- **Clock skew.** The watcher treats a segment as finished after 30 s with no writes, comparing the worker's clock with
+  the file's modified time, which over SMB comes from the server's clock. Both machines must sync time (Windows Time
+  service); skew over ~30 s could queue a segment that is still being written. Follow-up (not done): also require the
+  size to be unchanged between two scans, which no clock affects.
+- **Bandwidth.** The motion pre-pass reads every recorded byte (~3–4 GB per 2-hour class per camera at 1080p). Fine on a
+  LAN; slow over a remote Tailscale link.
+- **Share down = job fails.** A segment the worker cannot open fails and is retried (`WORKER_MAX_ATTEMPTS`, 3), then gives
+  up; Camera health lists gave-up segments in red.
+
+Undo: remove the two shares and the firewall rule (`Remove-SmbShare SafeWatchRec, SafeWatchClips`), stop the worker
+service on the other machine. The `worker_status` table can stay (`DROP TABLE worker_status` to remove it).
+
 ## Undo
 - Services + firewall rule: `prod-services.ps1 -Action remove`
 - Code: delete `D:\SafeWatchProd`. Tools: `D:\SafeWatchData\bin`, `D:\SafeWatchData\mediamtx`.
