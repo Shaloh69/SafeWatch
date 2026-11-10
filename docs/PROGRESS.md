@@ -53,9 +53,9 @@ ecordings` made; dev-stack default = api only |
 **2026-11-11 S3 session 6 DONE: development complete; PRODUCTION RUNNING (owner yes: code 0bcdc71, 4 migrations, 6 services; full e2e 22/22 asserting PASS + replays-ui shots read)**
 (continuation: `docs/track/CONTINUE-S3-SESSION-7.md`; runbook: `deploy/PHYSICAL-TEST.md`). Built + verified: S-1 socket
 auth, worker night window + "off until", Pi relay-only install (real MediaMTX), d23 re-run, S3.8 closed (9/9).
-**Open G1 (2, over the limit, reported):** the production scripts (wait for their yeses) and D-18 `FACE_CROP=persons`
-(default off; real-footage measurement refused by auto mode). Next: run PHYSICAL-TEST §1–3 step by step, each with its
-yes; then the test itself; then calibrate on that footage (S5.3).
+**Open G1 (1):** the gk production worker scripts wait for the owner's `vf-prod-access.ps1` run (D-18 closed: crop is the default).
+Next: the owner runs vf-prod-access.ps1 + the env copy; then `release gk` + `schedule-install` (already approved);
+then the physical test (PHYSICAL-TEST §3–4); then calibrate on that footage only (S5.3).
 **2026-11-11 S3 session 5 DONE** (continuation: `docs/track/CONTINUE-S3-SESSION-6.md`; full e2e on gk at the end: **all 20 asserting suites PASS**, replays-ui RAN, shots read: admin violation dark, teacher 390 light; everything stopped): R-28 production = gk nights
 (0.87 s/frame measured), watcher size hold (SMB skew), R-12 backfill, R-9 retired, steel-toe plan, D-18 cost. **First: ask
 the owner whether to keep gk's per-user Python at 3.12.10** (my installer run upgraded it in place; README incident note).
