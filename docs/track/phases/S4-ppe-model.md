@@ -74,6 +74,38 @@ Detail spec: `docs/specs/SAFEWATCH_MODEL_TRAINING.md`. S4.1 can run in parallel 
       tighten the rulebook and re-review
 - [ ] Retrain on Kaggle with the new data; compare with the previous run on the same validation clip
 
+## S4.6 — R-27 steel-toe data for run 2 (PLAN, 2026-11-11; nothing uploaded, nothing extracted yet)
+**Why.** R-27 (user, 2026-11-10): the 0081 coverall wearers wear steel-toe shoes, so the model's "improper" calls on them
+are false alarms: steel-toe violation precision **0.444** (tp 4, fp 5), proper recall **1/6**. The cause is in the data:
+run 1 trained on **122 `steel_toe_proper` vs 816 `steel_toe_improper` boxes (6.7 : 1)**, val has only 10 proper
+(counted from `labels/` of `safewatch-ppe-v1`, 2026-11-11). Run-1 val already showed it (steel_toe_proper R 0.66). It is
+a data fix, not a threshold (thresholds move only on deployment-camera calibration).
+
+**Plan.**
+1. **Test set fixed first, never trained on:** 0081 pt1 0–175 s with `labels_r27.json` (17 person-frames) stays the
+   steel-toe test; add the 0084 sneaker walkers as the improper side. Before/after on the SAME frames with
+   `score_labels.py --labels`.
+2. **Sources:** the user said every other Drive video shows students in PPE (0075, 0076, 0079, 0081 pt2, 0082). Fetch in
+   ranged pieces (the Drive per-file quota blocked whole downloads on 2026-11-10). One whole clip (not 0081) held out as
+   val so val is no longer only the training room's `dji_0378`.
+3. **Frames:** `extract_frames.py` with near-duplicate skip, keeping only frames where a person box's bottom edge is
+   inside the frame (feet visible), from motion stretches only. Target ≈ **500 `steel_toe_proper` boxes** (≈ parity
+   with improper), plus sneaker frames from non-coverall students so improper recall doesn't fall.
+4. **Labels (S4.5 flow):** run-1 pre-labels → Claude reviews the footwear class against CLASSES.md §79 (safety boots =
+   proper; slippers / sneakers / sandals / barefoot = improper; feet not visible = no footwear box) with R-27 as context,
+   `uncertain` when the shoe isn't readable at that size → the user spot-checks a random 10% in the label tool; > 5%
+   corrections = tighten the rule and re-review.
+5. **Balance in training:** train-split frames containing `steel_toe_proper` repeated ×2 in `build_dataset.py` (a
+   manifest flag, val untouched) if the new data alone doesn't reach ~1 : 2. The public bootstrap `boots` set stays out
+   (SH17 licence, S4.4).
+6. **Run 2 on Kaggle** (same notebook, yolo26m @1280), then export to OpenVINO (R-29) and re-run the 0081/0084 test.
+   **Pass:** steel-toe violation precision ≥ 0.8 on 0081 with sneaker recall ≥ 0.9 on 0084, other items no worse than run 1.
+7. **Where it runs (R-30):** frame extraction + pre-labelling on gk (`E:\SafeWatch`, its venv from 2026-11-11); videos and
+   frames stay under `E:\SafeWatch\data` (gitignored path outside the repo checkout) and on the laptop's `D:\SafeWatchData`.
+
+**Gates, each its own yes:** uploading `safewatch-ppe-v2` as a PRIVATE Kaggle dataset (G11); pushing/running the
+notebook; copying real footage onto gk (the user's own PC, but a shared one).
+
 ## S4.4 — Licence hygiene
 - [ ] Production weights are trained only on data whose licence permits it (SH17 is CC BY-NC-SA,
       bootstrap only). Record the provenance in `memory.md`
