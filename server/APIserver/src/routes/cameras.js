@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const mediamtx = require('../services/mediamtx');
 const backlog = require('../services/backlog');
+const workerStatus = require('../services/workerStatus');
 const { parseRegion } = require('../services/entranceRegion');
 
 // S-11: stream_url usually embeds RTSP credentials (rtsp://user:pass@host). Teachers never get it;
@@ -33,8 +34,8 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
  * Per camera: status, recorder (MediaMTX) state, last walk-by recorded / processed, per-day class
  * windows vs walk-bys, "silent" classes (a class window that had started on this camera, with zero
  * walk-bys: camera down, wrong angle, or nothing processed), today's current/next window, a verdict.
- * Backlog: the offline worker's processing_jobs table doesn't exist yet (S3.0), so it is reported
- * as untracked instead of as zero.
+ * Backlog: processing_jobs (services/backlog.js). Worker: the offline worker's heartbeat (services/workerStatus.js,
+ * without its config), so the page can say "worker not running" instead of letting the backlog grow silently.
  */
 router.get(
   '/health',
@@ -99,6 +100,8 @@ router.get(
         cameras: out,
         recorder_reachable: recorder.some((r) => r.reachable),
         backlog: await backlog.overall(),
+        // R-28: the worker runs on another machine; without a fresh heartbeat nothing recorded gets processed
+        worker: await workerStatus.current().then(({ config, ...w }) => w),
       });
     } catch (e) { next(e); }
   }

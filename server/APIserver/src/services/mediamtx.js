@@ -91,4 +91,14 @@ async function pathHealth(cameraId) {
   }
 }
 
-module.exports = { addPath, removePath, setRecording, pathName, pathHealth };
+// R-5 retention as MediaMTX actually enforces it (pathDefaults.recordDeleteAfter, e.g. "7d"), for Settings (§3.10).
+async function recordingRetention() {
+  try {
+    const { data } = await axios.get(`${BASE_URL}/v3/config/pathdefaults/get`, { ...authConfig(), timeout: 2000 });
+    return { reachable: true, delete_after: data?.recordDeleteAfter ?? null };
+  } catch {
+    return { reachable: false, delete_after: null };
+  }
+}
+
+module.exports = { addPath, removePath, setRecording, pathName, pathHealth, recordingRetention };

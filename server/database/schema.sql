@@ -374,3 +374,18 @@ CREATE TABLE IF NOT EXISTS processing_jobs (
     CONSTRAINT fk_job_camera   FOREIGN KEY (camera_id)   REFERENCES cameras(id)   ON DELETE RESTRICT,
     CONSTRAINT fk_job_schedule FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE SET NULL
 );
+
+-- ------------------------------------------------------------
+-- worker_status (S3, spec §3.10, R-28): the offline worker's heartbeat + effective detection values;
+-- see migrations/2026-11-10_s39_worker_status.sql. Times are the DB's NOW() (remote worker clocks never used).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS worker_status (
+    worker_id      VARCHAR(64)  NOT NULL PRIMARY KEY,
+    pid            INT          NULL,
+    state          ENUM('starting','idle','processing','stopped') NOT NULL DEFAULT 'starting',
+    current_job_id INT          NULL,
+    engines        VARCHAR(32)  NOT NULL,
+    config         JSON         NOT NULL,
+    started_at     DATETIME     NOT NULL,
+    heartbeat_at   DATETIME     NOT NULL
+);

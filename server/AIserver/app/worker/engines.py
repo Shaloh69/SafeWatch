@@ -51,12 +51,15 @@ class RealEngines:
         # PPE_BACKEND (R-29, user 2026-11-10: OpenVINO is the default): the same ppe.pt weights exported to OpenVINO
         # (MODEL_PATH = the ppe_openvino_model folder), torch-free, 1.4-2.2x faster on real footage, 90.9% detection
         # parity with PyTorch (0081). PPE_BACKEND=pytorch keeps the ultralytics path (MODEL_PATH = ppe.pt).
-        if ppe_backend() == "openvino":
+        self.backend = ppe_backend()
+        if self.backend == "openvino":
             from app.models.ppe_openvino import OpenVinoPPE
-            self.ppe = OpenVinoPPE(model_path or openvino_model_dir(), conf)
+            self.model_path = model_path or openvino_model_dir()
+            self.ppe = OpenVinoPPE(self.model_path, conf)
         else:
             from app.models.ppe_detector import PPEDetector
-            self.ppe = PPEDetector(model_path or os.getenv("MODEL_PATH", "./models/ppe.pt"), device, conf)
+            self.model_path = model_path or os.getenv("MODEL_PATH", "./models/ppe.pt")
+            self.ppe = PPEDetector(self.model_path, device, conf)
         self.faces = FaceRecognizer(device=device, allowed_modules=["detection", "landmark_3d_68", "recognition"])
 
     def analyze(self, frame: np.ndarray, t: float):

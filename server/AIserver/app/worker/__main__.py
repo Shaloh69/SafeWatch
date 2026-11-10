@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from app.worker import jobs, watcher  # noqa: E402
+from app.worker import jobs, status, watcher  # noqa: E402
 from app.worker.process import Peak, process_job  # noqa: E402
 
 logger = logging.getLogger("safewatch.worker")
@@ -42,26 +42,34 @@ def main() -> int:
         from app.worker.engines import RealEngines
         engines = RealEngines()
     logger.info(f"engines '{engines.name}' loaded in {time.perf_counter() - t:.1f} s, RSS {peak.sample()} MB")
-    n = jobs.requeue_stale()
-    if n:
-        logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
-    while True:
-        if not a.no_scan:
-            watcher.scan()
-        job = jobs.claim()
-        if job is None:
-            if a.drain:
-                logger.info("queue empty")
-                return 0
-            time.sleep(a.poll)
-            continue
-        try:
-            s = process_job(job, engines, peak)
-            jobs.finish(job["id"], events=s["events"], frames=s["frames"], ms=s["ms"], rss_mb=s["rss_mb"])
-            logger.info(f"job {job['id']} done: {s}")
-        except Exception as e:
-            logger.error(f"job {job['id']} failed: {e}\n{traceback.format_exc()}")
-            jobs.fail(job["id"], f"{type(e).__name__}: {e}")
+    backend, model = status.engines_identity(engines)
+    hb = status.Heartbeat(engines.name, status.effective_config(engines.name, backend, model)).start()
+    try:
+        n = jobs.requeue_stale()
+        if n:
+            logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
+        hb.set("idle")
+        while True:
+            if not a.no_scan:
+                watcher.scan()
+            job = jobs.claim()
+            if job is None:
+                if a.drain:
+                    logger.info("queue empty")
+                    return 0
+                time.sleep(a.poll)
+                continue
+            hb.set("processing", job["id"])
+            try:
+                s = process_job(job, engines, peak)
+                jobs.finish(job["id"], events=s["events"], frames=s["frames"], ms=s["ms"], rss_mb=s["rss_mb"])
+                logger.info(f"job {job['id']} done: {s}")
+            except Exception as e:
+                logger.error(f"job {job['id']} failed: {e}\n{traceback.format_exc()}")
+                jobs.fail(job["id"], f"{type(e).__name__}: {e}")
+            hb.set("idle")
+    finally:   # clean exit, Ctrl+C or a crash in the loop: say so (a kill -9 just goes quiet -> "not responding")
+        hb.stop()
 
 
 if __name__ == "__main__":

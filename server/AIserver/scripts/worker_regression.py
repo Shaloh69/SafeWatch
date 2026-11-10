@@ -88,8 +88,10 @@ def faststart_h264(path: Path, ffmpeg: str) -> tuple[bool, str]:
 
 
 def run_worker(env, truth) -> str:
+    # UTF-8 both ways: the worker logs its host name (worker_status), which need not be ASCII
     r = subprocess.run([sys.executable, "-m", "app.worker", "--drain", "--fixture-truth", str(truth)],
-                       cwd=ROOT, env=env, capture_output=True, text=True)
+                       cwd=ROOT, env={**env, "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     out = r.stdout + r.stderr
     if r.returncode != 0:
         print(out)
