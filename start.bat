@@ -1,4 +1,11 @@
 @echo off
+REM RETIRED 2026-11-10 (R-30, user): "I dont want any dev servers on my laptop". The dev stack runs on three
+REM other PCs; drive it from here with: node tools\dev-hosts.mjs  (see deploy\dev-hosts\README.md).
+REM The old local stack below is kept for reference only and never runs: this guard exits first.
+echo start.bat is retired: no dev servers on this laptop. Use: node tools\dev-hosts.mjs (deploy\dev-hosts\README.md)
+exit /b 2
+
+@echo off
 setlocal enabledelayedexpansion
 
 REM ============================================================

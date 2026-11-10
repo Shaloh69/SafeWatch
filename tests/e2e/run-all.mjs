@@ -83,6 +83,12 @@ async function stopApi() {
 // ---- setup ----
 const localDocker = process.env.DB_HOST === '127.0.0.1' && process.env.DB_PORT === '33062';
 const serverDevTunnel = process.env.DB_HOST === '127.0.0.1' && process.env.DB_NAME === 'safewatch_dev' && process.env.DB_USER === 'sw_dev';
+// R-30 (2026-11-10): no dev servers or dev DB on the laptop. The suite runs ON the UniThrift server
+// (`node tools/dev-hosts.mjs test`), against the server-PC safewatch_dev tunnel only.
+if (localDocker || ownApi) {
+  console.error('Refusing: --own-api / the laptop Docker DB (127.0.0.1:33062) are retired (R-30). Run `node tools/dev-hosts.mjs test` instead.');
+  process.exit(2);
+}
 if (!localDocker && !serverDevTunnel) {
   console.error('Refusing to run: DB is neither the local dev DB (127.0.0.1:33062) nor the server-PC safewatch_dev tunnel (sw_dev). P2.');
   process.exit(2);

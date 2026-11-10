@@ -7,7 +7,9 @@
 #   dev-stack.ps1 stop [parts] | status | restart-api
 # Processes are created through WMI so they outlive the SSH session. Logs: D:\SafeWatchData\logs\dev\
 # Installed copy: D:\SafeWatchData\run\dev-stack.ps1 (copy this file there after changing it).
-param([string]$cmd = 'status', [string]$parts = 'api,admin,teacher')
+# R-30 (2026-11-10): the dev dashboards now run on the UniThrift server (deploy/dev-hosts); this PC keeps the dev API.
+# admin/teacher stay here only as a fallback (name them explicitly).
+param([string]$cmd = 'status', [string]$parts = 'api')
 $root = 'D:\SafeWatch'; $logs = 'D:\SafeWatchData\logs\dev'
 New-Item -ItemType Directory -Force $logs | Out-Null
 $all = @(

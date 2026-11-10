@@ -1,0 +1,89 @@
+# ONE-TIME, run by the OWNER on the SafeWatch server (desktop-vf3d79q), elevated. Every privileged change the
+# dev-hosts layout (R-30, R-31) needs on this PC, in one reviewable place. Idempotent; prints what it did; never prints
+# a password. Run:   ssh unkno@100.73.32.85 "powershell -NoProfile -ExecutionPolicy Bypass -File D:\SafeWatch\deploy\dev-hosts\vf-dev-access.ps1"
+# Undo:              same command with  -Undo
+param([switch]$Undo)
+$ErrorActionPreference = 'Stop'
+$auth = 'C:\ProgramData\ssh\administrators_authorized_keys'
+$secrets = 'D:\SafeWatchData\secrets'
+$rec = 'D:\SafeWatchData\media\dev\recordings'; $clips = 'D:\SafeWatchData\media\dev\clips'
+$fwName = 'SafeWatch dev SMB: block tailnet except the kiosk PC'
+$keys = @(
+  # UniThrift server e2e runner: may ONLY forward to MySQL on this PC's loopback.
+  'restrict,port-forwarding,permitopen="127.0.0.1:3306" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhHmT/jDhipaU39Do+nFeS10cDKEaKARUTjKot3wcur sw-dev-gk-tunnel',
+  # UniThrift server e2e runner: may ONLY run D:\SafeWatchData\run\vf-remote.ps1 (whitelist: restart-api, one suite).
+  'command="powershell -NoProfile -ExecutionPolicy Bypass -File D:\SafeWatchData\run\vf-remote.ps1",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDuFAw5rLd/fLEBHzrO7pRH2tqoTpAoKHLL1Ft7m+s0P sw-dev-gk-ctl',
+  # Kiosk PC offline worker: may ONLY forward to MySQL on this PC's loopback.
+  'restrict,port-forwarding,permitopen="127.0.0.1:3306" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAq05EVAB+Sn6o58KybR8axONYbMVmnQjJGJX7TpEBjZ sw-dev-kiosk-tunnel'
+)
+
+if ($Undo) {
+  $kept = Get-Content $auth | Where-Object { $_ -notmatch 'sw-dev-(gk-tunnel|gk-ctl|kiosk-tunnel)$' }
+  Set-Content -Path $auth -Value $kept -Encoding ascii; 'keys: removed the three sw-dev-* lines'
+  Remove-SmbShare -Name SafeWatchDevRec -Force -ErrorAction SilentlyContinue
+  Remove-SmbShare -Name SafeWatchDevClips -Force -ErrorAction SilentlyContinue; 'shares: removed'
+  Remove-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue; 'firewall: rule removed'
+  Remove-LocalUser -Name swworker -ErrorAction SilentlyContinue; 'user swworker: removed'
+  Remove-Item "$secrets\swworker.txt" -ErrorAction SilentlyContinue
+  exit 0
+}
+
+# 1. Restricted SSH keys (the file's ACL stays Administrators + SYSTEM; Add-Content keeps it).
+$cur = Get-Content $auth
+foreach ($l in $keys) {
+  $k = ($l -split ' ')[-2]
+  if ($cur -match [regex]::Escape($k)) { "key present: $(($l -split ' ')[-1])" }
+  else { Add-Content -Path $auth -Value $l -Encoding ascii; "key added:   $(($l -split ' ')[-1])" }
+}
+
+# 2. swworker: a plain local user (not an administrator), only for the two SMB shares. Random password, kept in
+#    D:\SafeWatchData\secrets\swworker.txt (Administrators + SYSTEM only), never printed.
+if (-not (Get-LocalUser -Name swworker -ErrorAction SilentlyContinue)) {
+  $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $b = New-Object byte[] 28; $rng.GetBytes($b)
+  $pw = -join ($b | ForEach-Object { $chars[$_ % $chars.Length] })
+  New-LocalUser -Name swworker -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires `
+    -UserMayNotChangePassword -Description 'SafeWatch dev worker SMB access (deploy/dev-hosts)' | Out-Null
+  New-Item -ItemType Directory -Force $secrets | Out-Null
+  Set-Content -Path "$secrets\swworker.txt" -Value $pw -Encoding ascii -NoNewline
+  icacls "$secrets\swworker.txt" /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+  'user swworker: created (password in secrets\swworker.txt)'
+} else { 'user swworker: present' }
+
+# 3. Shares: recordings read-only, clips read-write, swworker only (share + NTFS).
+New-Item -ItemType Directory -Force $rec, $clips | Out-Null
+icacls $rec /grant 'swworker:(OI)(CI)RX' | Out-Null
+icacls $clips /grant 'swworker:(OI)(CI)M' | Out-Null
+if (-not (Get-SmbShare -Name SafeWatchDevRec -ErrorAction SilentlyContinue)) {
+  New-SmbShare -Name SafeWatchDevRec -Path $rec -ReadAccess "$env:COMPUTERNAME\swworker" | Out-Null; 'share SafeWatchDevRec: created (read, swworker)'
+} else { 'share SafeWatchDevRec: present' }
+if (-not (Get-SmbShare -Name SafeWatchDevClips -ErrorAction SilentlyContinue)) {
+  New-SmbShare -Name SafeWatchDevClips -Path $clips -ChangeAccess "$env:COMPUTERNAME\swworker" | Out-Null; 'share SafeWatchDevClips: created (change, swworker)'
+} else { 'share SafeWatchDevClips: present' }
+
+# 4. Tailscale's own Tailscale-In rule allows every port from the whole tailnet, so "kiosk only" needs a BLOCK rule
+#    for every other tailnet address (block beats allow). Side effect: no other tailnet device reaches SMB on this PC.
+if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue)) {
+  New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Action Block -Protocol TCP -LocalPort 445 `
+    -RemoteAddress '100.64.0.0-100.127.67.63', '100.127.67.65-100.127.255.255' | Out-Null
+  'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC)'
+} else { 'firewall: rule present' }
+
+# 5. The two env files the guest PCs need, built from THIS PC's dev API settings (safewatch_dev only). They stay in
+#    D:\SafeWatchData\secrets (Administrators + SYSTEM) until the owner copies them with scp -3 (README).
+$dev = @{}
+Get-Content 'D:\SafeWatch\server\APIserver\.env' | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $dev[$k] = $v }
+if ($dev.DB_NAME -ne 'safewatch_dev') { "REFUSED: dev API .env points at '$($dev.DB_NAME)', not safewatch_dev"; exit 6 }
+$ctl = 'ssh -o BatchMode=yes -o IdentitiesOnly=yes -i %USERPROFILE%\.ssh\id_sw_ctl unkno@100.73.32.85'
+$gk = @('API=http://100.73.32.85:3001', 'ADMIN=http://127.0.0.1:32000', 'TEACHER=http://127.0.0.1:32002',
+  'DB_HOST=127.0.0.1', 'DB_PORT=33063', "DB_USER=$($dev.DB_USER)", "DB_PASSWORD=$($dev.DB_PASSWORD)", "DB_NAME=$($dev.DB_NAME)",
+  "API_RESTART_CMD=$ctl restart-api", "E2E_REMOTE_RUN=$ctl `"suite {file}`"")
+$kiosk = @("DB_USER=$($dev.DB_USER)", "DB_PASSWORD=$($dev.DB_PASSWORD)", "DB_NAME=$($dev.DB_NAME)",
+  "INTERNAL_API_KEY=$($dev.INTERNAL_API_KEY)", "SMB_USER=$env:COMPUTERNAME\swworker",
+  "SMB_PASSWORD=$(Get-Content "$secrets\swworker.txt" -Raw)")
+foreach ($f in @(@{ n = 'gk-e2e.env'; v = $gk }, @{ n = 'kiosk-worker.env'; v = $kiosk })) {
+  Set-Content -Path "$secrets\$($f.n)" -Value $f.v -Encoding ascii
+  icacls "$secrets\$($f.n)" /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+  "env file: $secrets\$($f.n) (DB_USER=$($dev.DB_USER), DB_NAME=$($dev.DB_NAME))"
+}
+'done'

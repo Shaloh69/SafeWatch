@@ -128,12 +128,18 @@ clean build as unverified.
 | Socket events | A `socket.io-client` script that connects and prints events | The event arriving with the expected payload |
 | UI | Playwright screenshot at 1440×900 in **both** themes | The computed value or the rendered state, not the diff |
 
-## Local stack
+## Dev stack: NOTHING runs on the laptop (R-30, user 2026-11-10)
 
-`start.bat` (repo root) brings up the whole local dev stack with one command. MediaMTX runs in
-Docker. On this Windows box the Bash tool is Git Bash and the PowerShell tool is 5.1 (no `&&`).
-Python venvs: `server/AIserver/.venv-test` (test only), and the training venv per
-`scripts/TRAINING_SETUP.md`.
+"I don't want any dev servers on my laptop, only the three PCs." The laptop keeps editing, git and ssh.
+Drive everything with **`node tools/dev-hosts.mjs`** (runbook: `deploy/dev-hosts/README.md`):
+- **SafeWatch server** `vf` (100.73.32.85): dev MySQL `safewatch_dev`, dev API :3001, dev media.
+- **UniThrift server** `gk` (100.122.239.125): dev admin/teacher on 127.0.0.1:32000/32002, the e2e runner and
+  Playwright (`dev-hosts.mjs test`).
+- **UniThrift kiosk** `kiosk` (100.127.67.64): the offline worker and AIserver pytest.
+
+gk and kiosk belong to other projects (the kiosk runs UniThrift's LIVE kiosk): nothing persistent there, stop only by
+our own PIDs/ports, below-normal priority, yield on RAM first. `start.bat`, `run-all --own-api` and the laptop Docker DB
+refuse to run. The laptop Bash tool is Git Bash; PowerShell is 5.1 (no `&&`); the kiosk's ssh login shell is cmd.exe.
 
 ## Size rule for the continuity files (learned from EngiRent)
 
