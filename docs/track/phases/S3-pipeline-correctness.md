@@ -106,7 +106,11 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
 - [ ] D-19: agent reader thread + asynchronous drop-oldest send queue + walkway crop/shrink, JPEG ≈85.
       RULED 2026-10-19: superseded by R-14. The frame-posting agent is retired and the Pi only
       relays RTSP
-- [ ] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
+- [x] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
+      **Done 2026-11-11: `FACE_CROP=persons` is the default** after the real-footage measurement (owner's yes for 0084 on
+      gk; footage deleted after): faces found 248 → 294, walkers with a face found 10 → 16 of 19, gated 14 → 15, distinct
+      6 vs 5, 1.0 vs 0.99 s/frame. Identity stays limited by the uncalibrated `MIN_FACE_PX=50` (252 "small" rejects):
+      that moves only with calibration on the deployment camera (S5.3)
       (2026-11-11 PART: cost measured on the kiosk, `deploy/dev-hosts/det_size_bench.py`: 0.24 / 0.51 / 0.90 s per 1080p
       frame at 640 / 960 / 1280; at 640 a 38 px face is 13 px at the detector, a walkway crop @640 makes it 25 px at no
       extra cost. Recommended: crop @640. Accuracy on 0084 not measured; `MIN_FACE_PX=50` would still reject these faces

@@ -81,9 +81,11 @@ class RealEngines:
 # D-18 (open half, measured 2026-11-11 on the kiosk): SCRFD letterboxes its input to det_size 640, so a 38 px face in a
 # 1080p frame reaches it at ~13 px, under its ~16 px floor: walkers' faces (34-41 px in 0084) are never found.
 # FACE_CROP=persons: ONE face-detector pass on the union of the person boxes' upper halves (heads), padded, at native
-# resolution: same cost (det_size fixed), faces scaled up by 1920 / crop side, never smaller than today. Default off
-# until measured on real footage (eval_video on 0084).
-FACE_CROP = os.getenv("FACE_CROP", "off").strip().lower()
+# resolution: same cost (det_size fixed), faces scaled up by 1920 / crop side, never smaller than without it.
+# DEFAULT since 2026-11-11, measured on real footage (0084, 465 frames, 19 walkers, eval_video on gk): faces found
+# 248 -> 294, walkers with a face found 10 -> 16, gated 14 -> 15, 1.0 vs 0.99 s/frame. Most finds stay under the
+# uncalibrated MIN_FACE_PX=50 gate (252 "small" rejects): calibration on the deployment camera decides that, not this.
+FACE_CROP = os.getenv("FACE_CROP", "persons").strip().lower()
 if FACE_CROP not in ("off", "persons"):
     raise ValueError(f"FACE_CROP={FACE_CROP!r}: expected 'off' or 'persons'")
 

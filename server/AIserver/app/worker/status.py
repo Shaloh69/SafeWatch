@@ -23,7 +23,7 @@ from app import db
 from app.models import ppe_classes
 from app.models.face_recognizer import POSSIBLE_MATCH_THRESHOLD, SIMILARITY_THRESHOLD
 from app import reliability
-from app.worker import jobs, media, process, region, store, walkby, watcher, windows
+from app.worker import engines, jobs, media, process, region, store, walkby, watcher, windows
 
 logger = logging.getLogger("safewatch.worker")
 
@@ -57,6 +57,8 @@ def effective_config(engines_name: str, backend: str | None, model: str | None) 
         _v("Identity", "POSSIBLE_MATCH_THRESHOLD", "Possible-match distance", POSSIBLE_MATCH_THRESHOLD, "cosine distance",
            note="between the two: shown to the teacher as a possible match, never auto-named"),
         _v("Identity", "MIN_FACE_PX", "Smallest face used for identity", walkby.MIN_FACE_PX, "px"),
+        _v("Identity", "FACE_CROP", "Where faces are searched", engines.FACE_CROP, calibrated=None,
+           note="persons = inside the walkers' upper bodies at full resolution (D-18); off = the whole frame"),
         _v("Identity", "MIN_FACE_DET_SCORE", "Face detection score", walkby.MIN_DET_SCORE, "score 0-1"),
         _v("Identity", "FACE_MIN_BLUR", "Face sharpness", walkby.FACE_MIN_BLUR, "variance of Laplacian"),
         _v("Identity", "MAX_FACE_YAW", "Largest head turn", walkby.MAX_YAW, "degrees"),
