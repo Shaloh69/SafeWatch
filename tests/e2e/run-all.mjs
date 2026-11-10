@@ -18,6 +18,8 @@
 // API_RESTART_CMD (run in a shell) to restart the remote API before suites that need a fresh limiter.
 import { spawn, spawnSync } from 'child_process';
 import path from 'path';
+import fs from 'fs';
+import os from 'os';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
@@ -95,8 +97,19 @@ if (!localDocker && !serverDevTunnel) {
 }
 const remoteRestart = process.env.API_RESTART_CMD || '';
 if (ownApi && remoteRestart) { console.error('--own-api starts a LOCAL API; with API_RESTART_CMD the API is remote. Drop --own-api.'); process.exit(2); }
+// Remote commands (ssh) run with FILE handles for stdout/stderr, not pipes: on Windows, ssh.exe whose output is a pipe
+// never exits after the remote command ends (measured on the UniThrift server 2026-11-11: pipes hit the 30 s timeout,
+// file handles returned in 0.5 s with the same output). Returns a spawnSync-shaped result.
+function runRemote(cmd, timeout) {
+  const f = path.join(os.tmpdir(), `safewatch-remote-${process.pid}-${Date.now()}.out`);
+  const fd = fs.openSync(f, 'w');
+  const r = spawnSync(cmd, { shell: true, timeout, stdio: ['ignore', fd, fd] });
+  fs.closeSync(fd);
+  const out = fs.readFileSync(f, 'utf8'); fs.rmSync(f, { force: true });
+  return { status: r.status, signal: r.signal, stdout: out, stderr: r.error ? r.error.message : '' };
+}
 async function restartRemoteApi() {
-  const r = spawnSync(remoteRestart, { shell: true, encoding: 'utf8', timeout: 120_000 });
+  const r = runRemote(remoteRestart, 120_000);
   if (r.status !== 0) throw new Error('API_RESTART_CMD failed:\n' + (r.stderr || r.stdout));
   if (!(await waitUp(`${API}/health`, 60000))) throw new Error('remote APIserver did not come back on ' + API);
 }
@@ -127,7 +140,7 @@ try {
     // own machine: with E2E_REMOTE_RUN (a shell template, {file} = suite file) it runs there over SSH.
     const onApiHost = name === 'access-requests-api' && process.env.E2E_REMOTE_RUN;
     const r = onApiHost
-      ? spawnSync(process.env.E2E_REMOTE_RUN.replace('{file}', file), { shell: true, encoding: 'utf8', timeout: 15 * 60_000 })
+      ? runRemote(process.env.E2E_REMOTE_RUN.replace('{file}', file), 15 * 60_000)
       : spawnSync(process.execPath, [path.join(here, file), ...argv], { cwd: root, env, encoding: 'utf8', timeout: 15 * 60_000 });
     const lines = (r.stdout || '').split('\n');
     process.stdout.write((probesOnly ? lines.slice(0, 12) : lines.filter((l) => /^(PASS|FAIL|ALL PASS|\d+ FAILED)/.test(l) || /FAIL/.test(l))).join('\n') + '\n');

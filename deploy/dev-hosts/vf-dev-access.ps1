@@ -24,7 +24,7 @@ $fwNames = @($fwName, 'SafeWatch dev SMB: block tailnet except the kiosk PC')   
 # The NetSecurity cmdlets are broken on this PC (New-NetFirewallRule creates the rule, then errors reading it back;
 # Get-NetFirewallRule lists nothing), so the firewall part uses netsh only.
 function Fw-Count($n) { @(netsh advfirewall firewall show rule name="$n" dir=in | Select-String '^Rule Name:').Count }
-function Fw-Delete($n) { if ((Fw-Count $n) -gt 0) { netsh advfirewall firewall delete rule name="$n" dir=in | Out-Null } }
+function Fw-Delete($n) { if ((Fw-Count $n) -gt 0) { $o = netsh advfirewall firewall delete rule name="$n" dir=in; "firewall: delete '$n': $(($o | Where-Object { $_ }) -join ' ') (exit $LASTEXITCODE)" } }
 
 if ($Undo) {
   $kept = Get-Content $auth | Where-Object { $_ -notmatch 'sw-dev-(gk-tunnel|gk-ctl|kiosk-tunnel)$' }
@@ -96,10 +96,10 @@ else {
 $dev = @{}
 Get-Content 'D:\SafeWatch\server\APIserver\.env' | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $dev[$k] = $v }
 if ($dev.DB_NAME -ne 'safewatch_dev') { "REFUSED: dev API .env points at '$($dev.DB_NAME)', not safewatch_dev"; exit 6 }
-$ctl = 'ssh -o BatchMode=yes -o IdentitiesOnly=yes -i %USERPROFILE%\.ssh\id_sw_ctl unkno@100.73.32.85'
+$ctl = 'ssh -n -o BatchMode=yes -o IdentitiesOnly=yes -i %USERPROFILE%\.ssh\id_sw_ctl unkno@100.73.32.85'   # -n: stdin closed (an open stdin pipe stalled the remote suite)
 $gk = @('API=http://100.73.32.85:3001', 'ADMIN=http://127.0.0.1:32000', 'TEACHER=http://127.0.0.1:32002',
   'DB_HOST=127.0.0.1', 'DB_PORT=33063', "DB_USER=$($dev.DB_USER)", "DB_PASSWORD=$($dev.DB_PASSWORD)", "DB_NAME=$($dev.DB_NAME)",
-  "API_RESTART_CMD=$ctl restart-api", "E2E_REMOTE_RUN=$ctl `"suite {file}`"")
+  "API_RESTART_CMD=$ctl restart-api", "E2E_REMOTE_RUN=$ctl `"suite {file}`"", "MEDIA_FIXTURE_CMD=$ctl `"{op}`"")
 $kiosk = @("DB_USER=$($dev.DB_USER)", "DB_PASSWORD=$($dev.DB_PASSWORD)", "DB_NAME=$($dev.DB_NAME)",
   "INTERNAL_API_KEY=$($dev.INTERNAL_API_KEY)", "SMB_USER=$env:COMPUTERNAME\swworker",
   "SMB_PASSWORD=$(Get-Content "$secrets\swworker.txt" -Raw)")

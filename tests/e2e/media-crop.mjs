@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import { createRequire } from 'module';
 import fs from 'fs';
+import { spawnSync } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -29,14 +30,27 @@ const get = async (url, token) => fetch(`${API}${url}`, { headers: token ? { Aut
 const REL = 'events/media-fixture/2026-11-10/seg_0001000_x0500_face.png';
 const SRC = path.join(root, 'client/adminConsole/public/fixtures/face-1.png');
 const ABS = path.join(CLIPS_DIR, REL);
+// Dev hosts (R-30): the runner is not the API's machine, so the fixture is placed and removed ON the API host through a
+// whitelisted command (MEDIA_FIXTURE_CMD, a shell template with {op}; deploy/dev-hosts/vf-remote.ps1 "media-fixture").
+const REMOTE = process.env.MEDIA_FIXTURE_CMD || '';
+function remote(op) {
+  // file handles, not pipes: Windows ssh.exe with piped output never exits (see run-all.mjs runRemote)
+  const f = path.join(root, 'design/screenshots', `media-fixture-${process.pid}.out`);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const fd = fs.openSync(f, 'w');
+  const r = spawnSync(REMOTE.replace('{op}', op), { shell: true, timeout: 60_000, stdio: ['ignore', fd, fd] });
+  fs.closeSync(fd);
+  const out = fs.readFileSync(f, 'utf8'); fs.rmSync(f, { force: true });
+  if (r.status !== 0) throw new Error(`MEDIA_FIXTURE_CMD ${op} failed (${r.status ?? r.signal}): ${out.trim()}`);
+}
 const admin = await login('admin'), teacher = await login('teacher');
 // a pending Unknown in one of teacher@'s classes (so both apps list it)
 const [[u]] = await db.query(`SELECT ud.id, ud.face_crop_url FROM unknown_detections ud JOIN schedules sc ON sc.id = ud.schedule_id
   JOIN teachers t ON t.id = sc.teacher_id WHERE ud.status = 'pending' AND t.email = 'teacher@safewatch.local' ORDER BY ud.detected_at DESC LIMIT 1`);
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  fs.mkdirSync(path.dirname(ABS), { recursive: true });
-  fs.copyFileSync(SRC, ABS);
+  if (REMOTE) remote('media-fixture put');
+  else { fs.mkdirSync(path.dirname(ABS), { recursive: true }); fs.copyFileSync(SRC, ABS); }
   await db.query('UPDATE unknown_detections SET face_crop_url = ? WHERE id = ?', [REL, u.id]);
 
   const list = await (await get('/api/unknowns', admin.token)).json();
@@ -45,7 +59,7 @@ try {
   check('fixture /fixtures/... crops pass through unchanged', list.filter((r) => r.id !== u.id).every((r) => !r.face_crop_url || r.face_crop_url.startsWith('/fixtures/')));
   const img = await get(row.face_crop_url);
   const body = Buffer.from(await img.arrayBuffer());
-  check('crop URL → 200 image/png, private cache, byte-identical to the file', img.status === 200 && img.headers.get('content-type') === 'image/png' && /private/.test(img.headers.get('cache-control')) && body.equals(fs.readFileSync(ABS)), `${img.status} ${img.headers.get('content-type')} ${body.length} B`);
+  check('crop URL → 200 image/png, private cache, byte-identical to the file', img.status === 200 && img.headers.get('content-type') === 'image/png' && /private/.test(img.headers.get('cache-control')) && body.equals(fs.readFileSync(REMOTE ? SRC : ABS)), `${img.status} ${img.headers.get('content-type')} ${body.length} B`);
   const tok = row.face_crop_url.split('/').pop();
   check('tampered token → 401', (await get(`/api/media/crop/${tok.slice(0, -3)}abc`)).status === 401);
   check('a login token is not a media token → 401', (await get(`/api/media/crop/${admin.token}`)).status === 401);
@@ -81,7 +95,8 @@ try {
   }
 } finally {
   await db.query('UPDATE unknown_detections SET face_crop_url = ? WHERE id = ?', [u.face_crop_url, u.id]);
-  fs.rmSync(path.join(CLIPS_DIR, 'events/media-fixture'), { recursive: true, force: true });
+  if (REMOTE) remote('media-fixture clear');
+  else fs.rmSync(path.join(CLIPS_DIR, 'events/media-fixture'), { recursive: true, force: true });
   await browser.close();
   await db.end();
 }
