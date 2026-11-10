@@ -8,32 +8,44 @@ $auth = 'C:\ProgramData\ssh\administrators_authorized_keys'
 $secrets = 'D:\SafeWatchData\secrets'
 $rec = 'D:\SafeWatchData\media\dev\recordings'; $clips = 'D:\SafeWatchData\media\dev\clips'
 $fwName = 'SafeWatch dev SMB - block tailnet except kiosk PC'
+# `restrict` alone does NOT stop a key from running a command: on 2026-11-10 the tunnel key ran `hostname` here as
+# unkno (an admin). A forced command closes that: `ssh -N` opens no session so forwarding still works, and any command
+# runs the forced one instead. Lines whose options differ are REPLACED on re-run.
+$tunnelOpts = 'command="cmd /c echo SafeWatch dev: tunnel only",restrict,port-forwarding,permitopen="127.0.0.1:3306"'
 $keys = @(
   # UniThrift server e2e runner: may ONLY forward to MySQL on this PC's loopback.
-  'restrict,port-forwarding,permitopen="127.0.0.1:3306" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhHmT/jDhipaU39Do+nFeS10cDKEaKARUTjKot3wcur sw-dev-gk-tunnel',
+  "$tunnelOpts ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhHmT/jDhipaU39Do+nFeS10cDKEaKARUTjKot3wcur sw-dev-gk-tunnel",
   # UniThrift server e2e runner: may ONLY run D:\SafeWatchData\run\vf-remote.ps1 (whitelist: restart-api, one suite).
   'command="powershell -NoProfile -ExecutionPolicy Bypass -File D:\SafeWatchData\run\vf-remote.ps1",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDuFAw5rLd/fLEBHzrO7pRH2tqoTpAoKHLL1Ft7m+s0P sw-dev-gk-ctl',
   # Kiosk PC offline worker: may ONLY forward to MySQL on this PC's loopback.
-  'restrict,port-forwarding,permitopen="127.0.0.1:3306" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAq05EVAB+Sn6o58KybR8axONYbMVmnQjJGJX7TpEBjZ sw-dev-kiosk-tunnel'
+  "$tunnelOpts ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAq05EVAB+Sn6o58KybR8axONYbMVmnQjJGJX7TpEBjZ sw-dev-kiosk-tunnel"
 )
+$fwNames = @($fwName, 'SafeWatch dev SMB: block tailnet except the kiosk PC')   # the second: an earlier run's name
+# The NetSecurity cmdlets are broken on this PC (New-NetFirewallRule creates the rule, then errors reading it back;
+# Get-NetFirewallRule lists nothing), so the firewall part uses netsh only.
+function Fw-Count($n) { @(netsh advfirewall firewall show rule name="$n" dir=in | Select-String '^Rule Name:').Count }
+function Fw-Delete($n) { if ((Fw-Count $n) -gt 0) { netsh advfirewall firewall delete rule name="$n" dir=in | Out-Null } }
 
 if ($Undo) {
   $kept = Get-Content $auth | Where-Object { $_ -notmatch 'sw-dev-(gk-tunnel|gk-ctl|kiosk-tunnel)$' }
   Set-Content -Path $auth -Value $kept -Encoding ascii; 'keys: removed the three sw-dev-* lines'
   Remove-SmbShare -Name SafeWatchDevRec -Force -ErrorAction SilentlyContinue
   Remove-SmbShare -Name SafeWatchDevClips -Force -ErrorAction SilentlyContinue; 'shares: removed'
-  Remove-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue; 'firewall: rule removed'
+  foreach ($n in $fwNames) { Fw-Delete $n }; 'firewall: rules removed'
   Remove-LocalUser -Name swworker -ErrorAction SilentlyContinue; 'user swworker: removed'
   Remove-Item "$secrets\swworker.txt" -ErrorAction SilentlyContinue
   exit 0
 }
 
 # 1. Restricted SSH keys (the file's ACL stays Administrators + SYSTEM; Add-Content keeps it).
-$cur = Get-Content $auth
+$cur = @(Get-Content $auth)
 foreach ($l in $keys) {
-  $k = ($l -split ' ')[-2]
-  if ($cur -match [regex]::Escape($k)) { "key present: $(($l -split ' ')[-1])" }
-  else { Add-Content -Path $auth -Value $l -Encoding ascii; "key added:   $(($l -split ' ')[-1])" }
+  $k = ($l -split ' ')[-2]; $label = ($l -split ' ')[-1]
+  $old = @($cur | Where-Object { $_ -match [regex]::Escape($k) })
+  if ($old.Count -eq 1 -and $old[0] -eq $l) { "key present: $label"; continue }
+  $cur = @($cur | Where-Object { $_ -notmatch [regex]::Escape($k) }) + $l
+  Set-Content -Path $auth -Value $cur -Encoding ascii
+  "key $(if ($old.Count) { 'REPLACED (options corrected)' } else { 'added' }): $label"
 }
 
 # 2. swworker: a plain local user (not an administrator), only for the two SMB shares. Random password, kept in
@@ -70,18 +82,14 @@ $notKiosk = @('100.64.0.0/11', '100.96.0.0/12', '100.112.0.0/13', '100.120.0.0/1
   '100.127.0.0/18', '100.127.64.0/23', '100.127.66.0/24', '100.127.67.0/26', '100.127.67.65/32', '100.127.67.66/31',
   '100.127.67.68/30', '100.127.67.72/29', '100.127.67.80/28', '100.127.67.96/27', '100.127.67.128/25', '100.127.68.0/22',
   '100.127.72.0/21', '100.127.80.0/20', '100.127.96.0/19', '100.127.128.0/17')
-if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue)) {
-  try {
-    New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Action Block -Protocol TCP -LocalPort 445 `
-      -RemoteAddress $notKiosk -Profile Any -ErrorAction Stop | Out-Null
-    'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC) [New-NetFirewallRule]'
-  } catch {
-    "firewall: New-NetFirewallRule failed ($($_.Exception.Message.Trim())), trying netsh"
-    $out = netsh advfirewall firewall add rule name="$fwName" dir=in action=block protocol=TCP localport=445 profile=any remoteip=($notKiosk -join ',')
-    if ($LASTEXITCODE -ne 0) { "firewall: netsh failed too: $out"; exit 8 }
-    'firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC) [netsh]'
-  }
-} else { 'firewall: rule present' }
+if ((Fw-Count $fwName) -eq 1 -and (Fw-Count $fwNames[1]) -eq 0) { 'firewall: rule present (exactly one)' }
+else {
+  # Earlier runs left 3 copies (2 names); all were 445-only blocks excluding the kiosk. Normalise to exactly one.
+  foreach ($n in $fwNames) { Fw-Delete $n }
+  $out = netsh advfirewall firewall add rule name="$fwName" dir=in action=block protocol=TCP localport=445 profile=any remoteip=($notKiosk -join ',')
+  if ($LASTEXITCODE -ne 0) { "firewall: netsh failed: $out"; exit 8 }
+  "firewall: SMB blocked from the tailnet except 100.127.67.64 (kiosk PC); copies now: $(Fw-Count $fwName) + $(Fw-Count $fwNames[1])"
+}
 
 # 5. The two env files the guest PCs need, built from THIS PC's dev API settings (safewatch_dev only). They stay in
 #    D:\SafeWatchData\secrets (Administrators + SYSTEM) until the owner copies them with scp -3 (README).
