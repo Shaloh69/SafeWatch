@@ -37,8 +37,11 @@ ecordings` made; dev-stack default = api only |
 | laptop: editing, git, ssh only; `--own-api` and the local Docker DB (33062) refused; working-tree sync by git bundle | laptop | **done**: start.bat + run-all refuse (exit 2, seen); `node tools/dev-hosts.mjs` |
 
 ## NEXT CONCRETE STEP
-**2026-11-11 dev-hosts (R-30) DONE:** nothing runs on the laptop; continuation `docs/track/CONTINUE-S3-SESSION-5.md` (run it
-through `node tools/dev-hosts.mjs`). Open: R-28 production worker machine (kiosk i3 = 8.95 s/frame), SMB rule de-dup (harmless).
+**2026-11-11 S3 session 5 DONE** (continuation: `docs/track/CONTINUE-S3-SESSION-6.md`): R-28 production = gk nights
+(0.87 s/frame measured), watcher size hold (SMB skew), R-12 backfill, R-9 retired, steel-toe plan, D-18 cost. **First: ask
+the owner whether to keep gk's per-user Python at 3.12.10** (my installer run upgraded it in place; README incident note).
+Then D-18 accuracy on 0084 (where real footage may run = a yes), S2 storage cleanup, S1.2–S1.3 / S-1.
+**2026-11-11 dev-hosts (R-30) DONE:** nothing runs on the laptop (`node tools/dev-hosts.mjs`). SMB rule de-dup (harmless).
 
 S3 session 4 (2026-11-10; continuation: `docs/track/CONTINUE-S3-SESSION-5.md`). User answered: **R-27** coverall
 wearers wear steel-toe (→ steel-toe precision 0.44: the model calls almost any shoe improper), **R-28** worker on ANOTHER
@@ -271,6 +274,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-11 | S3 session 5 (R-28 gk, watcher, R-12, R-9, steel-toe plan, D-18 cost) | No symptoms in judgement. **One real mistake on a guest PC:** ran the python.org installer on gk without first checking for an existing Python 3.12; it upgraded UniThrift's per-user Python in place (verified working, reported, guarded, NuGet build used instead). Test bugs caught as test bugs (mysql2 returns JSON columns parsed, twice; a `process.exit` crash on gk); PowerShell 5.1 stripped inner quotes in two remote one-liners (re-run from files). Nothing claimed without seeing it: the skew fix was seen live over SMB, R-12/R-9 seen failing then passing on the live dev API |
 | 2026-11-10 | S3 session 4 (R-27/28/29, worker_status, Detection settings, R-28 runbook) | No symptoms in judgement. Slips caught: (1) a heredoc for TSX again (bash quote error, nothing applied; redone with Edit, as the rule says), and a Python patch that turned `
 ` in a JS regex into a real newline (node SyntaxError, fixed with Edit); (2) my SQL helper split on a `;` inside a comment; (3) `.env.server` is not bash-sourceable (2 lines with spaces). Found by running, not by tests: the non-ASCII host name broke `worker_regression`'s cp1252 reader (my change). Found by looking at screenshots: "1 frames", unit-less "2"/"30", a retention note repeating its title. `next dev` exits by itself after a few minutes here (servers now started inside the test command); first admin `next build` failed in `next/font` (Google Fonts fetch), retry passed |
 | 2026-11-10 | S3 session 3 (long autonomous run; user asleep; one restart mid-session) | No symptoms in judgement; slips caught: (1) a Python heredoc mangled TS regex escapes (tsc caught it; TSX now written only via Write/Edit), (2) a `str.replace` on "| D-18 " hit the phase-table row instead of the register row (seen in grep, repaired), (3) timing bugs in my own tests (sheet slide-in measured mid-animation; screenshot taken under toasts), (4) the first eval used system python (no insightface) and the second hung on a 16-min pre-pass of a sparse file (fixed: ranged pre-pass). Not trusted without looking: OpenVINO RSS (first number included 590 MB of held frames; re-measured streamed), laptop timing (0.8–2.7 s/frame for the same op: P/E-core scheduling) |
@@ -292,6 +296,17 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ### 2026-11-09 — S6 sessions 1–4 (redesign, Kaggle run 1, server PC dev + prod) → `progress-log/2026-11.md`
 
 ### 2026-11-10 — S6 sessions 5–6 (Analytics, Camera health, D-29, D-30, S4.2) → `progress-log/2026-11.md`
+
+### 2026-11-11 — S3 session 5: R-28 = gk nights, watcher size hold, R-12, R-9, steel-toe plan, D-18 cost
+User (AskUserQuestion): production worker on gk at night, measured first. **Built + verified (dev hosts only):** watcher
+newest-segment size hold (seen failing; live over vf's SMB share the old rule queued a growing file); gk worker venv
+(NuGet Python, models on E:) + engine smoke 0.87 s/frame @4 threads; R-12 naming backfills attendance (11/11 live,
+SQL); R-9 unsupervised alerts retired end to end (relay 400 live, `/api/alerts` admin-only: S-3 leak closed); D-18 SCRFD
+cost per det_size (crop @640 = 2× face px, 0 CPU). **Design calls (R-26, informed):** size hold on the worker's monotonic
+clock, `--drain` waits for held segments; backfill uses the worker's 300 s rule on both sides, one transaction, before the
+status change; backfilled attendance doesn't toast; `/api/alerts` kept as admin history; walkway crop @640 recommended.
+**Incident:** python.org installer upgraded gk's per-user Python 3.12.9 → 3.12.10 (owner's call pending). **Not run:**
+production, push, Pi, Kaggle, any server-PC change, real footage on a guest PC.
 
 ### 2026-11-10 — S3 session 1: open items under R-26, S3.0a recording window
 User: R-26 "on all that's open, do what you recommend and just inform me" (P2/G11 actions excluded); later chose the
