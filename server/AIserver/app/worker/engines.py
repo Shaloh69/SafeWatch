@@ -67,9 +67,42 @@ class RealEngines:
         dets = [{"cls": d["class"], "conf": d["confidence"], "box": _xyxy(d["bbox"])} for d in r["detections"]]
         faces = []
         if any(d["cls"] == "person" for d in dets):   # faces only matter inside a person box (D-16)
-            faces = [{"box": _xyxy(f["bbox"]), "det_score": f["confidence"], "pose": f["pose"],
-                      "embedding": f["embedding"]} for f in self.faces.extract_faces_array(frame)]
+            box = face_crop_box(dets, frame.shape) if FACE_CROP == "persons" else None
+            ox, oy = (box[0], box[1]) if box else (0, 0)
+            img = frame[box[1]:box[3], box[0]:box[2]] if box else frame
+            for f in _extract(self.faces, img, ox, oy):
+                b = f["bbox"]   # crop pixels -> frame pixels: the identity gate (MIN_FACE_PX) stays in frame pixels
+                faces.append({"box": [b["x"] + ox, b["y"] + oy, b["x"] + ox + b["width"], b["y"] + oy + b["height"]],
+                              "det_score": f["confidence"], "pose": f["pose"], "embedding": f["embedding"]})
+            faces = [{**f, "box": [float(v) for v in f["box"]]} for f in faces]
         return dets, faces
+
+
+# D-18 (open half, measured 2026-11-11 on the kiosk): SCRFD letterboxes its input to det_size 640, so a 38 px face in a
+# 1080p frame reaches it at ~13 px, under its ~16 px floor: walkers' faces (34-41 px in 0084) are never found.
+# FACE_CROP=persons: ONE face-detector pass on the union of the person boxes' upper halves (heads), padded, at native
+# resolution: same cost (det_size fixed), faces scaled up by 1920 / crop side, never smaller than today. Default off
+# until measured on real footage (eval_video on 0084).
+FACE_CROP = os.getenv("FACE_CROP", "off").strip().lower()
+if FACE_CROP not in ("off", "persons"):
+    raise ValueError(f"FACE_CROP={FACE_CROP!r}: expected 'off' or 'persons'")
+
+
+def face_crop_box(dets: list[dict], shape, pad: float = 0.1):
+    """(x1, y1, x2, y2) in frame pixels covering every person's upper half, padded and clipped; None without persons."""
+    persons = [d["box"] for d in dets if d["cls"] == "person"]
+    if not persons:
+        return None
+    h, w = shape[:2]
+    x1, x2 = min(b[0] for b in persons), max(b[2] for b in persons)
+    y1, y2 = min(b[1] for b in persons), max(b[1] + (b[3] - b[1]) * 0.5 for b in persons)
+    px, py = (x2 - x1) * pad, (y2 - y1) * pad
+    return int(max(0, x1 - px)), int(max(0, y1 - py)), int(min(w, x2 + px)), int(min(h, y2 + py))
+
+
+def _extract(faces, img, ox, oy):
+    """Faces in `img`'s own pixels (the caller adds the crop origin ox, oy). A seam for the tests."""
+    return faces.extract_faces_array(img)
 
 
 def identity_vector(identity: str) -> list[float]:

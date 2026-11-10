@@ -111,6 +111,9 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       frame at 640 / 960 / 1280; at 640 a 38 px face is 13 px at the detector, a walkway crop @640 makes it 25 px at no
       extra cost. Recommended: crop @640. Accuracy on 0084 not measured; `MIN_FACE_PX=50` would still reject these faces
       until calibrated on deployment footage)
+      (2026-11-11 PART 2: built as `FACE_CROP=persons` in `app/worker/engines.py`, default OFF: one face-detector pass on
+      the union of the person boxes' upper halves; `tests/test_face_crop.py` seen failing on a stub, pytest 58. Box stays
+      open until eval_video on real footage (0084, off vs persons) shows the gain; that copy was refused by auto mode)
 - [ ] D-20: blur scored on the face crop
 - [ ] (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
       below exist in `app/worker/walkby.py` with uncalibrated starting values 50 px / 0.5 / 40 / 45°; no dedicated
