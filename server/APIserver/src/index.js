@@ -67,7 +67,8 @@ app.use(errorHandler);
 //   unknown:enrolled   — routes/unknowns.js, when a teacher names an unknown face
 //   unknown:detected   — routes/internal.js, relayed from AIserver: { unknown_detection_id, camera_id, clip_url, detected_at }
 //   attendance:marked  — routes/internal.js, relayed from AIserver: { attendance_log_id, student_id, student_name, schedule_id, camera_id, ppe_status, violations }
-//   safety:unsupervised_alert — routes/internal.js, relayed from AIserver: { alert_id, camera_id, student_id, student_name, ppe_status, violations, detected_at }
+//   (safety:unsupervised_alert is retired, R-9: the relay refuses it; the table stays as admin-only history)
+//   attendance:marked is also emitted by routes/unknowns.js when naming backfills a class's attendance (R-12)
 io.on('connection', (socket) => {
   logger.info(`Socket connected: ${socket.id}`);
   socket.on('disconnect', () => logger.info(`Socket disconnected: ${socket.id}`));

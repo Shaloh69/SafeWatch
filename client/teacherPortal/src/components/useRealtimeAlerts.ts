@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 
 interface AttendancePayload { student_name?: string; ppe_status?: string }
-interface AlertPayload { student_name?: string }
 
 // Same real-time wiring as Admin Console's useRealtimeToasts (see that file's
 // fuller comment), plus a live pending-unknowns count — the "more prominent
@@ -33,7 +32,10 @@ export default function useRealtimeAlerts() {
       setPendingUnknowns(n => Math.max(0, n - 1));
     });
 
-    socket.on('attendance:marked', (payload: AttendancePayload) => {
+    socket.on('attendance:marked', (payload: AttendancePayload & { backfilled?: boolean }) => {
+      // R-12: naming an Unknown backfills PAST walk-bys as attendance; the person naming already knows, and a sticky
+      // red toast for an old walk-by would read as a new violation. The dashboards still reload on the event.
+      if (payload.backfilled) return;
       const name = payload.student_name ?? 'A student';
       if (payload.ppe_status === 'NON_COMPLIANT') {
         // PPE compliance warnings need explicit dismissal, not auto-dismiss
@@ -44,10 +46,7 @@ export default function useRealtimeAlerts() {
       }
     });
 
-    socket.on('safety:unsupervised_alert', (payload: AlertPayload) => {
-      const who = payload.student_name ?? 'Unidentified person';
-      toast.error(`Unsupervised PPE violation — ${who}`, { duration: Infinity });
-    });
+    // (R-9: 'safety:unsupervised_alert' is retired; the API refuses to relay it.)
 
     return () => { socket.disconnect(); };
   }, []);

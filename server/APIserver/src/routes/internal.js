@@ -2,7 +2,9 @@ const router = require('express').Router();
 const { query } = require('../db');
 
 // Events AIserver is allowed to push through this bridge — anything else is rejected.
-const ALLOWED_EVENTS = new Set(['unknown:detected', 'attendance:marked', 'safety:unsupervised_alert']);
+// R-9 (user, 2026-10-19): 'safety:unsupervised_alert' (outside-class violations) is retired: detection runs only
+// inside class windows, so the relay refuses it (400) and no dashboard can toast it again.
+const ALLOWED_EVENTS = new Set(['unknown:detected', 'attendance:marked']);
 
 // Shared-secret auth, not JWT: the caller is AIserver itself (a server), not a
 // logged-in dashboard user. Same INTERNAL_API_KEY used for fix 2.5's AIserver
@@ -28,7 +30,7 @@ router.post('/events', requireInternalKey, async (req, res, next) => {
     }
 
     let emitPayload = payload;
-    const enrichWithStudentName = event === 'attendance:marked' || event === 'safety:unsupervised_alert';
+    const enrichWithStudentName = event === 'attendance:marked';
     if (enrichWithStudentName && payload?.student_id) {
       const [student] = await query('SELECT name FROM students WHERE id = ?', [payload.student_id]);
       emitPayload = { ...payload, student_name: student?.name ?? null };
@@ -41,4 +43,5 @@ router.post('/events', requireInternalKey, async (req, res, next) => {
   }
 });
 
+router.ALLOWED_EVENTS = ALLOWED_EVENTS;   // read by test/retiredAlerts.test.js
 module.exports = router;

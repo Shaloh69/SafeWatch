@@ -86,9 +86,9 @@ _tracklet_manager = TrackletManager()
 
 # SAFEWATCH_DETECTION_RELIABILITY.md Fix 1, the same tracker mechanism
 # applied one level earlier than identity: tracks the PPE detector's own
-# "person" box so an unsupervised-violation alert with no face to attach an
-# identity to still requires the person to have persisted for multiple
-# consecutive frames before it's treated as real, not a single frame.
+# "person" box so a faceless person still requires multiple consecutive frames
+# before it's treated as real. (It fed the unsupervised-violation alert, retired
+# by R-9; the tracker stays untouched per TRACK-RULES §1, its output is unused here.)
 _person_tracker = PersonPresenceTracker()
 
 # A known face re-detected within this many seconds of their last attendance_logs
@@ -96,11 +96,6 @@ _person_tracker = PersonPresenceTracker()
 # continuously-posting camera would otherwise flood attendance_logs with one row
 # per frame. Past this gap, it's logged as a genuine 're-entry'.
 RE_ENTRY_GAP_SECONDS = 300
-
-# Same idea, scoped to unsupervised_alerts (fix 2.8) — an off-schedule
-# non-compliant sighting re-detected within this window is the same ongoing
-# incident, not a fresh alert.
-UNSUPERVISED_ALERT_GAP_SECONDS = 300
 
 
 # ── Lazy loaders ────────────────────────────────────────────────────────────
@@ -277,16 +272,14 @@ async def process_frame(
          anything fires off them (SAFEWATCH_DETECTION_RELIABILITY.md Fix 1).
       3. For each tracklet that just finished this call (someone's visit
          just concluded): identify once from that tracklet's best-scoring
-         frame, then log attendance / flag an unsupervised violation using
-         that tracklet's PPE status -- aggregated across every frame it held
-         (Fix 1: a violation must hold across multiple frames before it's
-         logged, not fire off whichever single frame won on quality).
+         frame, then log attendance using that tracklet's PPE status --
+         aggregated across every frame it held (Fix 1: a violation must hold
+         across multiple frames before it's logged, not fire off whichever
+         single frame won on quality).
            - Known  → attendance logged (if a schedule covers this camera)
            - Unknown → clip uploaded, unknown_detection saved, teacher flagged
-      4. For each faceless person just CONFIRMED by the presence tracker
-         (Fix 1, step 2 above): flag an unsupervised violation with no
-         identity attached, same as before but no longer reacting to a
-         single frame.
+      4. (Retired, R-9) outside every class window nothing is recorded: the
+         unsupervised-violation alerts (identified or faceless) are gone.
 
     Note this means the response's known_faces/unknown_faces reflect
     whichever tracklets resolved on THIS call, not every face currently
@@ -361,8 +354,8 @@ async def process_frame(
         unknowns = []
 
         # 3 — For each tracklet that just finished this call (a visit just
-        # concluded), identify once and log attendance / flag an
-        # unsupervised violation using THAT tracklet's best-quality frame
+        # concluded), identify once and log attendance
+        # using THAT tracklet's best-quality frame
         # (embedding, PPE status, and image all come from the same frame --
         # not the current call's frame, which may not even contain this
         # person anymore by the time their tracklet resolves).
@@ -488,72 +481,9 @@ async def process_frame(
                     "ppe_status": tracklet.best_ppe_status,
                     "violations": tracklet.best_violations,
                 })
-            elif not active_schedule and tracklet.best_ppe_status == "NON_COMPLIANT":
-                # Policy (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8): someone
-                # non-compliant with no supervising session running is a
-                # *more* important safety signal than one during a scheduled
-                # session, not a less important one — record and flag it
-                # rather than silently dropping it because there's no
-                # schedule to attach it to.
-                gap_seconds = await run_in_threadpool(
-                    db.get_last_unsupervised_alert_gap_seconds, camera_id, student_id,
-                )
-                if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
-                    continue  # same ongoing sighting, not a new alert
-
-                thumb_url = await run_in_threadpool(
-                    storage.upload_attendance_thumbnail,
-                    tracklet.best_image_bytes, student_id or 0, camera_id,
-                )
-                alert_id = await run_in_threadpool(
-                    db.create_unsupervised_alert,
-                    camera_id,
-                    student_id,
-                    tracklet.best_ppe_status,
-                    tracklet.best_violations,
-                    thumb_url,
-                )
-                await notify_apiserver("safety:unsupervised_alert", {
-                    "alert_id": alert_id,
-                    "camera_id": camera_id,
-                    "student_id": student_id,
-                    "ppe_status": tracklet.best_ppe_status,
-                    "violations": tracklet.best_violations,
-                    "detected_at": time.time(),
-                })
-
-        # A NON_COMPLIANT person with no face ever detected across their
-        # whole tracked presence (body visible, face never is) has no face
-        # tracklet to attach an identity to -- but per Fix 1, it still needs
-        # to have persisted for multiple consecutive frames (app.presence)
-        # before this fires, not react to a single frame the way this used
-        # to before the reliability pass.
-        if os.getenv("DB_HOST") and not active_schedule:
-            for presence in confirmed_presences:
-                if not (presence.all_frames_faceless and presence.ppe_status == "NON_COMPLIANT"):
-                    continue
-                gap_seconds = await run_in_threadpool(
-                    db.get_last_unsupervised_alert_gap_seconds, camera_id, None,
-                )
-                if gap_seconds is not None and gap_seconds < UNSUPERVISED_ALERT_GAP_SECONDS:
-                    continue  # same ongoing incident, not a new alert
-
-                thumb_url = await run_in_threadpool(
-                    storage.upload_attendance_thumbnail, presence.image_bytes, 0, camera_id,
-                )
-                alert_id = await run_in_threadpool(
-                    db.create_unsupervised_alert,
-                    camera_id, None,
-                    presence.ppe_status, presence.violations, thumb_url,
-                )
-                await notify_apiserver("safety:unsupervised_alert", {
-                    "alert_id": alert_id,
-                    "camera_id": camera_id,
-                    "student_id": None,
-                    "ppe_status": presence.ppe_status,
-                    "violations": presence.violations,
-                    "detected_at": time.time(),
-                })
+            # R-9 (user, 2026-10-19): a sighting outside every class window is NOT recorded or alerted any more
+            # (unsupervised alerts retired; the worker path drops such walk-bys too). The unsupervised_alerts
+            # table stays as admin-only history (GET /api/alerts).
 
         processing_ms = round((time.time() - start) * 1000, 2)
         logger.info(

@@ -19,7 +19,10 @@ export default function useRealtimeToasts() {
       });
     });
 
-    socket.on('attendance:marked', (payload: { student_name?: string; ppe_status?: string }) => {
+    socket.on('attendance:marked', (payload: { student_name?: string; ppe_status?: string; backfilled?: boolean }) => {
+      // R-12: naming an Unknown backfills PAST walk-bys as attendance; the person naming already knows, and a sticky
+      // red toast for an old walk-by would read as a new violation. The dashboards still reload on the event.
+      if (payload.backfilled) return;
       const name = payload.student_name ?? 'A student';
       if (payload.ppe_status === 'NON_COMPLIANT') {
         // PPE compliance warnings need explicit dismissal, not auto-dismiss
@@ -31,10 +34,7 @@ export default function useRealtimeToasts() {
       }
     });
 
-    socket.on('safety:unsupervised_alert', (payload: { student_name?: string }) => {
-      const who = payload.student_name ?? 'Unidentified person';
-      toast.error(`Unsupervised PPE violation — ${who}`, { duration: Infinity });
-    });
+    // (R-9: 'safety:unsupervised_alert' is retired; the API refuses to relay it.)
 
     return () => { socket.disconnect(); };
   }, []);

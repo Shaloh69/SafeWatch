@@ -45,7 +45,7 @@ export default function useDashboardData() {
     load();
     const t = setInterval(load, 60000);
     const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
-    for (const ev of ['attendance:marked', 'unknown:detected', 'unknown:enrolled', 'safety:unsupervised_alert']) socket.on(ev, load);
+    for (const ev of ['attendance:marked', 'unknown:detected', 'unknown:enrolled']) socket.on(ev, load);   // R-9: unsupervised alerts retired
     return () => { clearInterval(t); socket.disconnect(); };
   }, [load]);
 

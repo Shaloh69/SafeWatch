@@ -159,8 +159,14 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       `attendance_backfilled` / `attendance_linked`, `attendance:marked` emitted per new row. `tests/e2e/unknown-backfill-api.mjs`
       **seen failing** on the old route (no rows, events unlinked), then 11/11 on the live dev API (SQL-checked); events-api
       + unknown-clip-ui still PASS
-- [ ] R-9: unsupervised-alert path removed or disabled, and the dashboard alert views updated to
+- [x] R-9: unsupervised-alert path removed or disabled, and the dashboard alert views updated to
       match (the `unsupervised_alerts` table stays for history)
+      **Done 2026-11-11**: legacy frame path (`main.py`) no longer writes/relays them and `db.py` lost the writers; the
+      APIserver relay refuses `safety:unsupervised_alert` (400); `GET /api/alerts` = admin-only history (it returned every
+      camera's rows to any teacher: no S-3 scope); both apps dropped the toast + reload listeners (the Alerts inbox already
+      skipped them). Also (R-12 follow-up) backfilled `attendance:marked` no longer raises a sticky toast. Seen failing
+      first: `test/retiredAlerts.test.js`, `tests/test_r9_retired.py`, `alerts-retired-api.mjs` (teacher 200). After: node
+      20/20 on vf, pytest 49 on the kiosk, live relay on vf 400 vs `attendance:marked` 200, suite 3/3, both apps build
 
 ## S3.6 — D-8, D-10, D-11, D-13, D-14, D-15
 - [ ] Unknown enroll inside a DB transaction; a cache-refresh failure is surfaced, not swallowed;

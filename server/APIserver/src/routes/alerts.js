@@ -3,11 +3,11 @@ const { withCropUrls } = require('../services/media');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
-// GET /api/alerts — non-compliant PPE sightings with no active schedule
-// covering them (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.8). Previously these
-// were silently dropped; now recorded in unsupervised_alerts and reachable
-// here so an admin/teacher can actually see them, not just the DB.
-router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
+// GET /api/alerts — HISTORY of the retired unsupervised (outside-class) alerts. R-9 (user, 2026-10-19): detection
+// runs only inside class windows, so nothing writes this table any more (worker drops walk-bys outside every window;
+// the legacy frame path no longer creates them). Admin only: the rows have no class to scope a teacher by (S-3), and
+// no dashboard reads them (the Alerts inbox dropped them).
+router.get('/', requireAuth(['admin']), async (req, res, next) => {
   try {
     const rows = await query(
       `SELECT ua.*, c.name AS camera_name, s.name AS student_name
