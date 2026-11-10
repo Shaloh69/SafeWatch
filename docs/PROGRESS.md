@@ -50,6 +50,12 @@ ecordings` made; dev-stack default = api only |
 | laptop: editing, git, ssh only; `--own-api` and the local Docker DB (33062) refused; working-tree sync by git bundle | laptop | **done**: start.bat + run-all refuse (exit 2, seen); `node tools/dev-hosts.mjs` |
 
 ## NEXT CONCRETE STEP
+**2026-11-11 S3 session 6 DONE: development for the physical test is complete; what is left are the owner's yeses**
+(continuation: `docs/track/CONTINUE-S3-SESSION-7.md`; runbook: `deploy/PHYSICAL-TEST.md`). Built + verified: S-1 socket
+auth, worker night window + "off until", Pi relay-only install (real MediaMTX), d23 re-run, S3.8 closed (9/9).
+**Open G1 (2, over the limit, reported):** the production scripts (wait for their yeses) and D-18 `FACE_CROP=persons`
+(default off; real-footage measurement refused by auto mode). Next: run PHYSICAL-TEST §1–3 step by step, each with its
+yes; then the test itself; then calibrate on that footage (S5.3).
 **2026-11-11 S3 session 5 DONE** (continuation: `docs/track/CONTINUE-S3-SESSION-6.md`; full e2e on gk at the end: **all 20 asserting suites PASS**, replays-ui RAN, shots read: admin violation dark, teacher 390 light; everything stopped): R-28 production = gk nights
 (0.87 s/frame measured), watcher size hold (SMB skew), R-12 backfill, R-9 retired, steel-toe plan, D-18 cost. **First: ask
 the owner whether to keep gk's per-user Python at 3.12.10** (my installer run upgraded it in place; README incident note).
@@ -292,6 +298,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-11 | S3 session 6 (physical-test readiness: S-1, night window, Pi relay, prod scripts, D-18 crop) | No symptoms in judgement. Slips caught by running, not by reading: `$m`/`$M` are one PowerShell variable (prod-migrate's dev rehearsal), a `python -` that hung Git Bash (stopped), sed failed on doubled backslashes in JS (redone with Edit, as the rule says), `relay.sh` failing `bash -n` since the original (em-dash in `${:?}`), a `.env.local` overwrite that would have dropped the prod app name (caught by grep before any run), a wrong suite fixture (student not enrolled) and toast copy that said "tonight" for a daytime window (caught by reading the screenshot). Auto mode refused 3 actions (read-only prod DB query, gk prod status smoke, real footage to gk): respected, recorded as G1 items, no workaround. G1 went to 2 (over the limit) and is reported |
 | 2026-11-11 | S3 session 5 (R-28 gk, watcher, R-12, R-9, steel-toe plan, D-18 cost) | No symptoms in judgement. **One real mistake on a guest PC:** ran the python.org installer on gk without first checking for an existing Python 3.12; it upgraded UniThrift's per-user Python in place (verified working, reported, guarded, NuGet build used instead). Test bugs caught as test bugs (mysql2 returns JSON columns parsed, twice; a `process.exit` crash on gk); PowerShell 5.1 stripped inner quotes in two remote one-liners (re-run from files). Nothing claimed without seeing it: the skew fix was seen live over SMB, R-12/R-9 seen failing then passing on the live dev API |
 | 2026-11-10 | S3 session 4 (R-27/28/29, worker_status, Detection settings, R-28 runbook) | No symptoms in judgement. Slips caught: (1) a heredoc for TSX again (bash quote error, nothing applied; redone with Edit, as the rule says), and a Python patch that turned `
 ` in a JS regex into a real newline (node SyntaxError, fixed with Edit); (2) my SQL helper split on a `;` inside a comment; (3) `.env.server` is not bash-sourceable (2 lines with spaces). Found by running, not by tests: the non-ASCII host name broke `worker_regression`'s cp1252 reader (my change). Found by looking at screenshots: "1 frames", unit-less "2"/"30", a retention note repeating its title. `next dev` exits by itself after a few minutes here (servers now started inside the test command); first admin `next build` failed in `next/font` (Google Fonts fetch), retry passed |
@@ -314,6 +321,17 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ### 2026-11-09 — S6 sessions 1–4 (redesign, Kaggle run 1, server PC dev + prod) → `progress-log/2026-11.md`
 
 ### 2026-11-10 — S6 sessions 5–6 (Analytics, Camera health, D-29, D-30, S4.2) → `progress-log/2026-11.md`
+
+### 2026-11-11 — S3 session 6: everything left to develop before the physical test
+User: "go ahead on everything and do whats reccomended whats left for us to develop and implement before i can run a
+full physical test". Item 0 as recommended (gk Python stays 3.12.10). **Built + verified (dev hosts):** S-1 Socket.IO
+handshake JWT + scoped rooms (seen failing: anonymous sockets got a student's name; 7/7 + 6/6 in Chrome), worker
+`WORKER_WINDOW` + API `off_schedule` + Camera health copy (seen failing on stubs; real worker exits outside its window),
+Pi relay-only install + `relay.sh` timeout (real MediaMTX on the kiosk: 4 segments parsed, exit 0.8 s after the source
+died), d23 ALL PASS, S3.8 9/9 (legacy items ruled superseded by R-14), `prod-migrate.ps1` rehearsed on dev. **Built, not
+run (G1):** `release --yes-production`, `prod-update.ps1`, `deploy/prod-worker/*`, `deploy/PHYSICAL-TEST.md`; D-18
+`FACE_CROP=persons` (default off). **Correction:** production lacks 4 migrations (s30b too). **Not run:** production,
+push, Pi, Kaggle, any change on vf's shares/firewall/keys, real footage on a guest PC.
 
 ### 2026-11-11 — S3 session 5: R-28 = gk nights, watcher size hold, R-12, R-9, steel-toe plan, D-18 cost
 User (AskUserQuestion): production worker on gk at night, measured first. **Built + verified (dev hosts only):** watcher
