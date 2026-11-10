@@ -37,7 +37,7 @@ ecordings` made; dev-stack default = api only |
 | laptop: editing, git, ssh only; `--own-api` and the local Docker DB (33062) refused; working-tree sync by git bundle | laptop | **done**: start.bat + run-all refuse (exit 2, seen); `node tools/dev-hosts.mjs` |
 
 ## NEXT CONCRETE STEP
-**2026-11-11 S3 session 5 DONE** (continuation: `docs/track/CONTINUE-S3-SESSION-6.md`): R-28 production = gk nights
+**2026-11-11 S3 session 5 DONE** (continuation: `docs/track/CONTINUE-S3-SESSION-6.md`; full e2e on gk at the end: **all 20 asserting suites PASS**, replays-ui RAN, shots read: admin violation dark, teacher 390 light; everything stopped): R-28 production = gk nights
 (0.87 s/frame measured), watcher size hold (SMB skew), R-12 backfill, R-9 retired, steel-toe plan, D-18 cost. **First: ask
 the owner whether to keep gk's per-user Python at 3.12.10** (my installer run upgraded it in place; README incident note).
 Then D-18 accuracy on 0084 (where real footage may run = a yes), S2 storage cleanup, S1.2–S1.3 / S-1.
