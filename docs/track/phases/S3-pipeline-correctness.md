@@ -107,6 +107,10 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       RULED 2026-10-19: superseded by R-14. The frame-posting agent is retired and the Pi only
       relays RTSP
 - [ ] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
+      (2026-11-11 PART: cost measured on the kiosk, `deploy/dev-hosts/det_size_bench.py`: 0.24 / 0.51 / 0.90 s per 1080p
+      frame at 640 / 960 / 1280; at 640 a 38 px face is 13 px at the detector, a walkway crop @640 makes it 25 px at no
+      extra cost. Recommended: crop @640. Accuracy on 0084 not measured; `MIN_FACE_PX=50` would still reject these faces
+      until calibrated on deployment footage)
 - [ ] D-20: blur scored on the face crop
 - [ ] (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
       below exist in `app/worker/walkby.py` with uncalibrated starting values 50 px / 0.5 / 40 / 45°; no dedicated
