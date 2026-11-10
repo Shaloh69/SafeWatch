@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import { localDate } from '@/lib/format';
+import type { WorkerStatus } from '@/lib/workerStatus';
 
 export interface HealthDay { date: string; classes: number; walkbys: number; silent: number }
 export interface CameraHealth {
@@ -18,6 +19,8 @@ export interface CameraHealth {
 export interface HealthReport {
   range: { from: string; to: string; days: number };
   cameras: CameraHealth[]; recorder_reachable: boolean; backlog: Backlog;
+  /** R-28: the offline worker's heartbeat (no config here; Settings → Detection shows that). Older APIs omit it. */
+  worker?: WorkerStatus;
 }
 /** Processing backlog (S3.0, services/backlog.js). estimate_s null = no finished job to measure the speed from yet;
  *  keeps_up null = unknown (no estimate, or no class window coming). Untracked = processing_jobs missing. */

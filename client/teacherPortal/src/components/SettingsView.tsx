@@ -3,18 +3,21 @@
  * Settings. Layout after shadcn's "settings" form example (section nav + stacked form cards) per
  * TRACK-RULES §2c. Content from Figma "Admin Settings": add-subject submission (subject, EDP code)
  * that goes to admin approval (R-20, R-22). TWIN COMPONENT: identical in both apps.
- * Admin: subject catalogue + direct add. Teacher: proposes a subject (an admin request).
- * Data and actions: live APIserver (/api/subjects, /api/requests).
+ * Admin: subject catalogue + direct add, and Detection (spec §3.10): the values the offline AI worker actually runs
+ * with + retention, READ-ONLY (thresholds move only on measured calibration). Teacher: proposes a subject.
+ * Data and actions: live APIserver (/api/subjects, /api/requests, /api/system/detection).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, BookOpen, Building2, CheckCircle2, Hourglass, Monitor, Moon, Plus, Sun, XCircle } from 'lucide-react';
+import { AlertTriangle, Archive, BookOpen, Building2, CheckCircle2, Cpu, Hourglass, Lock, Monitor, Moon, Plus, RefreshCw, Sun, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import type { RequestRow } from '@/lib/useAlertsData';
 import { dbUtc, timeAgo } from '@/lib/format';
 import { THEME_KEY } from '@/components/ThemeToggle';
 import { Skeleton } from '@/components/Skeleton';
+import { duration } from '@/lib/format';
+import { workerSummary, type DetectionReport, type DetectionValue } from '@/lib/workerStatus';
 
 type Role = 'admin' | 'teacher';
 interface Subject { id: number; code: string; title: string; edp_code: string; department_id: number; department_name: string }
@@ -26,7 +29,7 @@ export default function SettingsView({ role }: { role: Role }) {
   const [proposals, setProposals] = useState<RequestRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [section, setSection] = useState<'subjects' | 'departments' | 'appearance'>('subjects');
+  const [section, setSection] = useState<'subjects' | 'departments' | 'detection' | 'appearance'>('subjects');
 
   const load = useCallback(async () => {
     try {
@@ -40,13 +43,14 @@ export default function SettingsView({ role }: { role: Role }) {
   const sections = [
     { id: 'subjects', label: 'Subjects', icon: BookOpen, hint: role === 'admin' ? 'Catalogue and EDP codes' : 'Propose a subject' },
     { id: 'departments', label: 'Departments', icon: Building2, hint: 'Where subjects belong' },
+    ...(role === 'admin' ? [{ id: 'detection', label: 'Detection', icon: Cpu, hint: 'What the AI runs with' } as const] : []),
     { id: 'appearance', label: 'Appearance', icon: Monitor, hint: 'Theme on this device' },
   ] as const;
 
   return (
     <div className="mx-auto max-w-[1100px]">
       <h1 className="text-[30px] font-extrabold tracking-tight">Settings</h1>
-      <p className="mt-1 text-[15px] text-foreground-muted">{role === 'admin' ? 'Manage the subject catalogue that schedules are built from.' : 'Propose new subjects for the admin to approve, and set your theme.'}</p>
+      <p className="mt-1 text-[15px] text-foreground-muted">{role === 'admin' ? 'Manage the subject catalogue, and see what the AI runs with.' : 'Propose new subjects for the admin to approve, and set your theme.'}</p>
       {state === 'error' && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="h-4 w-4 text-violation" />{error}</p>}
 
       <div className="mt-6 grid gap-6 md:grid-cols-[230px_minmax(0,1fr)]">
@@ -100,6 +104,7 @@ export default function SettingsView({ role }: { role: Role }) {
                 <li key={d.id} className="flex items-center justify-between px-5 py-3 text-sm"><span className="font-medium">{d.name}</span><span className="text-foreground-muted">{subjects.filter((s) => s.department_id === d.id).length} subjects</span></li>))}</ul>
             </Card>
           )}
+          {section === 'detection' && role === 'admin' && <Detection />}
           {section === 'appearance' && <Appearance />}
         </div>
       </div>
@@ -144,6 +149,83 @@ function SubjectForm({ role, departments, onDone }: { role: Role; departments: D
         <div className="sm:col-span-2"><button type="submit" disabled={!valid || busy} className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"><Plus className="h-4 w-4" />{busy ? 'Saving…' : role === 'admin' ? 'Add subject' : 'Send for approval'}</button></div>
       </form>
     </Card>
+  );
+}
+
+const TONE = { ok: ['text-compliant', CheckCircle2], bad: ['text-violation', XCircle], warn: ['text-pending', AlertTriangle], muted: ['text-foreground-muted', AlertTriangle] } as const;
+// A short unit sits next to the number ("50 px"); a descriptive one ("cosine distance") goes under the label.
+const shortUnit = (u: string) => !!u && !u.startsWith('score') && !u.includes(' ');
+const unitFor = (v: DetectionValue) => (v.value === 1 && v.unit.length > 2 && v.unit.endsWith('s') ? v.unit.slice(0, -1) : v.unit); // 1 frame, 3 frames
+const fmtValue = (v: DetectionValue) => (v.value == null || v.value === '' ? '—' : `${v.value}${shortUnit(v.unit) ? ` ${unitFor(v)}` : ''}`);
+const subLine = (v: DetectionValue) => [shortUnit(v.unit) ? '' : v.unit, v.note].filter(Boolean).join(' · ');
+
+/** Spec §3.10: read-only on purpose. Who may change a safety threshold is a calibration decision, not a form field. */
+function Detection() {
+  const [r, setR] = useState<DetectionReport | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(true);
+  const load = useCallback(async () => {
+    setBusy(true);
+    try { setR((await api.get<DetectionReport>('/api/system/detection')).data); setErr(''); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const w = r?.worker;
+  const s = w ? workerSummary(w) : null;
+  const values = w?.config?.values ?? [];
+  const groups = [...new Set(values.map((v) => v.group))];
+  const uncal = values.filter((v) => v.calibrated === false).length;
+  const rec = r?.retention.recordings;
+  const [toneClass, ToneIcon] = s ? TONE[s.tone] : TONE.muted;
+
+  return (
+    <>
+      <Card title="AI worker" sub="The offline worker turns recorded class footage into replays. It runs on its own machine and reports in every 30 seconds.">
+        <div className="px-5 pb-5">
+          {err && <p role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="h-4 w-4 shrink-0 text-violation" />{err}</p>}
+          {busy && !r ? <Skeleton className="h-16 w-full" /> : s && (
+            <div className="flex flex-wrap items-start gap-3 rounded-xl bg-canvas p-4" data-worker-state={w!.state}>
+              <ToneIcon className={`mt-0.5 h-5 w-5 shrink-0 ${toneClass}`} aria-hidden />
+              <div className="min-w-0 flex-1"><p className={`font-semibold ${toneClass}`}>{s.title}</p><p className="mt-0.5 text-sm text-foreground-muted">{s.sub}</p></div>
+              <button onClick={load} className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm hover:bg-surface-raised"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Check again</button>
+            </div>
+          )}
+          {w?.state === 'running' && w.uptime_s != null && <p className="mt-2 text-xs text-foreground-muted">Up {duration(w.uptime_s)}{w.activity === 'processing' && w.current_job_id ? ` · processing segment #${w.current_job_id}` : ''}</p>}
+        </div>
+      </Card>
+
+      <Card title="Detection values" sub={values.length ? `What the worker last started with. ${uncal} of ${values.length} are thresholds not yet calibrated on footage from the classroom camera.` : 'Shown once the worker has started at least once.'}>
+        <p className="mx-5 mb-4 flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-xs text-foreground-muted"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />Read-only. Thresholds change only after a calibration run on footage from the deployment camera, never from this page.</p>
+        {busy && !r ? <div className="px-5 pb-5"><Skeleton className="h-40 w-full" /></div> : values.length === 0 ? (
+          <p className="px-5 pb-6 text-sm text-foreground-muted">No values yet: the worker has not reported in{w?.state === 'untracked' ? ' (status not tracked on this server)' : ''}.</p>
+        ) : (
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="whitespace-nowrap border-y border-border bg-canvas/50 text-xs uppercase tracking-wider text-foreground-muted"><tr><th className="px-5 py-2.5 font-medium">Setting</th><th className="px-5 py-2.5 font-medium">Value</th><th className="px-5 py-2.5 font-medium">Status</th></tr></thead>
+            {groups.map((g) => (
+              <tbody key={g} className="divide-y divide-border border-b border-border">
+                <tr><th colSpan={3} scope="colgroup" className="bg-canvas/30 px-5 pb-1.5 pt-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted">{g}</th></tr>
+                {values.filter((v) => v.group === g).map((v) => (
+                  <tr key={v.key} data-key={v.key}>
+                    <td className="px-5 py-2.5"><span className="block font-medium">{v.label}</span>{subLine(v) && <span className="block text-xs text-foreground-muted">{subLine(v)}</span>}</td>
+                    <td className="whitespace-nowrap px-5 py-2.5 font-semibold tabular-nums">{fmtValue(v)}</td>
+                    <td className="whitespace-nowrap px-5 py-2.5">{v.calibrated === false ? <span className="inline-flex items-center gap-1 rounded-full bg-pending/15 px-2 py-0.5 text-xs font-semibold text-pending"><Hourglass className="h-3 w-3" aria-hidden />Not calibrated</span>
+                      : v.calibrated ? <span className="inline-flex items-center gap-1 rounded-full bg-compliant/15 px-2 py-0.5 text-xs font-semibold text-compliant"><CheckCircle2 className="h-3 w-3" aria-hidden />Calibrated</span>
+                      : <span className="text-xs text-foreground-muted">Setting</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table></div>
+        )}
+      </Card>
+
+      <Card title="Retention" sub="How long footage is kept (R-5).">
+        <ul className="divide-y divide-border border-t border-border text-sm">
+          <li className="flex flex-wrap items-start gap-3 px-5 py-3"><Archive className="mt-0.5 h-4 w-4 text-foreground-muted" aria-hidden /><span className="min-w-0 flex-1"><span className="block font-medium">Full class recordings</span><span className="block text-xs text-foreground-muted">{!rec ? '' : rec.recorder_reachable ? `The recorder deletes them after ${rec.enforced_delete_after ?? 'never (not set)'}` : 'Recorder unreachable from the API server, so the setting it enforces is unknown'}</span></span><span className="font-semibold">{rec ? `${rec.policy_days} days` : '—'}</span></li>
+          <li className="flex flex-wrap items-start gap-3 px-5 py-3"><Archive className="mt-0.5 h-4 w-4 text-foreground-muted" aria-hidden /><span className="min-w-0 flex-1"><span className="block font-medium">Replay clips and box data</span><span className="block text-xs text-foreground-muted">{r?.retention.clips.note ?? ''}</span></span><span className="font-semibold">School term</span></li>
+        </ul>
+      </Card>
+    </>
   );
 }
 

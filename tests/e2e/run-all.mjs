@@ -48,6 +48,7 @@ const SUITES = [
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
   ['camera-region-ui', 'camera-region-ui.mjs', ['@out'], true, false],
   ['backlog-ui', 'backlog-ui.mjs', ['@out'], true, false],
+  ['worker-status-ui', 'worker-status-ui.mjs', ['@out'], true, false],
   ['media-crop', 'media-crop.mjs', ['@out'], true, false],
   ['auth-ratelimit', 'auth-ratelimit.mjs', ['@out'], true, false],
   ['unknown-clip-ui', 'unknown-clip-ui.mjs', ['@out'], true, false],

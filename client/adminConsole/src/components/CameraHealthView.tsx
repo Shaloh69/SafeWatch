@@ -16,6 +16,7 @@ import {
 import useCameraHealth, { type Backlog, type CameraHealth, type HealthDay } from '@/lib/useCameraHealth';
 import { clock, dbUtc, dbWall, duration, timeAgo, timeRange } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import { workerSummary, type WorkerStatus } from '@/lib/workerStatus';
 
 const tok = (v: string, a = 1) => `rgb(var(${v}) / ${a})`;
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
@@ -113,7 +114,7 @@ function Monitor({ c, recorderKnown }: { c: CameraHealth; recorderKnown: boolean
 
 /** S3.0 backlog tile: how much recorded video waits for the offline worker and whether it finishes before the next
  *  class window. Unknown is said as unknown (no measured speed yet), never as fine. */
-function backlogTile(b: Backlog): { value: string; foot: string; bad?: boolean } {
+function backlogTile(b: Backlog, w?: WorkerStatus): { value: string; foot: string; bad?: boolean } {
   if (!b.tracked) return { value: 'Not tracked', foot: b.reason };
   const failedNote = b.gave_up ? `${b.gave_up} segment${b.gave_up > 1 ? 's' : ''} failed to process` : '';
   if (b.pending_video_s === 0) {
@@ -121,11 +122,29 @@ function backlogTile(b: Backlog): { value: string; foot: string; bad?: boolean }
       : { value: 'Up to date', foot: b.last_done_at ? `last segment processed ${timeAgo(dbWall(b.last_done_at))}` : 'nothing recorded yet' };
   }
   const video = `${duration(b.pending_video_s)} of video`;
+  // R-28: an estimate assumes a worker is running; with none (or an older API that doesn't say), no time is promised
+  if (w && w.state !== 'running' && w.state !== 'untracked') return { value: `${duration(b.pending_video_s)} queued`, foot: `${video} waiting · AI worker not running`, bad: true };
   const next = b.next_window_at ? clock(dbWall(b.next_window_at)) : null;
   if (b.estimate_s == null) return { value: `${duration(b.pending_video_s)} queued`, foot: failedNote || `${video} · speed not measured yet`, bad: !!b.gave_up };
   const value = `~${duration(b.estimate_s)}`;
   if (b.keeps_up === false) return { value, foot: failedNote || `${video} · falls behind: next class opens ${next}`, bad: true };
   return { value, foot: failedNote || `${video} · ${b.keeps_up ? `done before the next class${next ? ` (${next})` : ''}` : 'no class window coming'}`, bad: !!b.gave_up };
+}
+
+/** R-28: the worker runs on another machine. A camera can record perfectly while nothing gets processed, so the worker's
+ *  heartbeat gets its own line: red when it went quiet, amber when stopped / never run, a quiet line when it is fine. */
+function WorkerNotice({ w }: { w: WorkerStatus }) {
+  const s = workerSummary(w);
+  const box = { ok: 'border-border bg-surface', bad: 'border-violation/40 bg-violation/10', warn: 'border-pending/40 bg-pending/10', muted: 'border-border bg-surface' }[s.tone];
+  const icon = { ok: 'text-compliant', bad: 'text-violation', warn: 'text-pending', muted: 'text-foreground-muted' }[s.tone];
+  const Icon = s.tone === 'ok' ? Cpu : s.tone === 'bad' ? XCircle : s.tone === 'warn' ? AlertTriangle : Info;
+  return (
+    <div className={`flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm ${box}`} data-worker-state={w.state} role={s.tone === 'bad' ? 'alert' : undefined}>
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${icon}`} aria-hidden />
+      <span className="min-w-0 flex-1"><span className={`font-semibold ${s.tone === 'ok' || s.tone === 'muted' ? '' : icon}`}>{s.title}</span><span className="text-foreground-muted"> · {s.sub}</span></span>
+      <Link href="/settings" className="text-xs font-medium text-link hover:underline">Detection settings</Link>
+    </div>
+  );
 }
 
 export default function CameraHealthView() {
@@ -150,7 +169,7 @@ export default function CameraHealthView() {
     { label: 'Cameras online', Icon: Video, value: d ? `${online}/${cams.length}` : '—', foot: d ? (cams.length - online ? `${cams.length - online} offline` : 'all online') : '' },
     { label: 'Class windows covered', Icon: Clapperboard, value: d ? (windows ? `${Math.round(((windows - silent) / windows) * 100)}%` : '—') : '—', foot: d ? (windows ? `${windows - silent} of ${windows} produced walk-bys` : 'no class windows yet') : '' },
     { label: 'Last processed', Icon: Cpu, value: d ? (processed ? timeAgo(processed) : 'never') : '—', foot: d ? 'newest walk-by written' : '' },
-    { label: 'Processing backlog', Icon: ListTodo, ...(d ? backlogTile(d.backlog) : { value: '—', foot: '' }) },
+    { label: 'Processing backlog', Icon: ListTodo, ...(d ? backlogTile(d.backlog, d.worker) : { value: '—', foot: '' }) },
   ];
 
   return (
@@ -177,6 +196,7 @@ export default function CameraHealthView() {
           <banner.Icon className={`h-5 w-5 ${banner.icon}`} aria-hidden />{banner.text}
         </div>
       )}
+      {d?.worker && <WorkerNotice w={d.worker} />}
       {d && !d.recorder_reachable && cams.length > 0 && (
         <p className="flex items-start gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-muted">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

@@ -15,7 +15,7 @@ router.get('/detection', requireAuth(['admin']), async (_req, res, next) => {
       worker,
       retention: {
         recordings: { policy_days: R5_RECORDING_DAYS, enforced_delete_after: rec.delete_after, recorder_reachable: rec.reachable },
-        clips: { policy: 'term', note: 'Replay clips and their box data are kept for the school term (R-5)' },
+        clips: { policy: 'term', note: 'Kept so every class can be reviewed for the whole term' },
       },
     });
   } catch (e) { next(e); }

@@ -35,8 +35,18 @@ const NAMES = { pending: 'Backlog Fixture Pending', failed: 'Backlog Fixture Fai
 const sched = {};
 const jobIds = [];
 const browser = await chromium.launch({ channel: 'chrome' });
+// R-28: the health tile only promises a time while an AI worker is running, so the tile checks run with a fresh
+// fixture worker heartbeat (refreshed before each Camera health load); the rows that were there are put back after.
+const workerSaved = await db.query('SELECT * FROM worker_status').then(([r]) => r).catch(() => null);   // null: table absent
+const freshWorker = async () => {
+  if (!workerSaved) return;
+  await db.query('DELETE FROM worker_status');
+  await db.query(`INSERT INTO worker_status (worker_id, pid, state, engines, config, started_at, heartbeat_at)
+    VALUES ('e2e-backlog-worker', 4242, 'idle', 'real', '{"values":[]}', NOW(), NOW())`);
+};
 
 async function open(app, auth, route, theme, vp = { width: 1440, height: 900 }) {
+  if (route === '/camera-health') await freshWorker();
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
   await ctx.addCookies([{ name: 'token', value: auth.token, url: app }, { name: 'user', value: encodeURIComponent(JSON.stringify(auth.user)), url: app }]);
   await ctx.addInitScript((th) => { try { localStorage.setItem('sw-theme', th); } catch {} }, theme);
@@ -135,6 +145,13 @@ try {
     }
   }
 } finally {
+  if (workerSaved) {
+    await db.query('DELETE FROM worker_status');
+    for (const r of workerSaved) {
+      await db.query('INSERT INTO worker_status (worker_id, pid, state, current_job_id, engines, config, started_at, heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [r.worker_id, r.pid, r.state, r.current_job_id, r.engines, typeof r.config === 'string' ? r.config : JSON.stringify(r.config), r.started_at, r.heartbeat_at]);
+    }
+  }
   if (jobIds.length) await db.query(`DELETE FROM processing_jobs WHERE id IN (${jobIds.map(() => '?').join(',')})`, jobIds);
   const ids = Object.values(sched);
   if (ids.length) await db.query(`DELETE FROM schedules WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
