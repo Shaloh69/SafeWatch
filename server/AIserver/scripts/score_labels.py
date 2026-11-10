@@ -15,6 +15,8 @@ only this script is committed.
     #    states: proper | improper (missing or worn wrong) | not_visible (occluded, cut off, too small to tell)
     # 3. score
     python scripts/score_labels.py score --run D:/SafeWatchData/eval/<run>
+    # 4. a user ruling on items the frames could not show (e.g. R-27: coverall wearers wear steel-toe) goes into a
+    #    COPY (labels_r27.json), never into the blind labels.json; score it with --labels labels_r27.json
 
 Scoring unit = one visible item on one labelled person in one sampled frame (the model's per-person state from
 D-16 assignment, persons.frame_items_by_person). A VIOLATION (improper) is the positive class, because that is
@@ -50,9 +52,9 @@ def sheet(run: Path):
     print(f"{len(samples)} label sheets -> {run / 'label'} ({sum(len(s['persons']) for s in samples)} person boxes)")
 
 
-def score(run: Path):
+def score(run: Path, labels_name: str = "labels.json"):
     samples = {s["frame"]: s for s in json.loads((run / "samples.json").read_text(encoding="utf-8"))}
-    labels = json.loads((run / "labels.json").read_text(encoding="utf-8"))
+    labels = json.loads((run / labels_name).read_text(encoding="utf-8"))
     m = {c: {"tp": 0, "fp": 0, "fn": 0, "fn_nocall": 0, "tn": 0, "proper_seen": 0, "visible": 0, "called": 0,
              "nv_called": 0} for c in CATS}
     persons_labelled = not_person = missed = 0
@@ -101,7 +103,8 @@ def score(run: Path):
             "coverage": ratio(r["called"], r["visible"]),
             "n_true_violations": r["tp"] + r["fn"] + r["fn_nocall"], "n_true_proper": r["proper_seen"],
             "calls_on_not_visible": r["nv_called"], **{k: r[k] for k in ("tp", "fp", "fn", "fn_nocall", "tn")}}
-    (run / "scores.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    out["labels"] = labels_name
+    (run / labels_name.replace("labels", "scores", 1)).write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(json.dumps(out, indent=1))
 
 
@@ -109,8 +112,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["sheet", "score"])
     ap.add_argument("--run", type=Path, required=True)
+    ap.add_argument("--labels", default="labels.json",
+                    help="label file in --run (e.g. labels_r27.json = blind labels + a user ruling); "
+                         "scores go to the matching scores*.json")
     a = ap.parse_args()
-    (sheet if a.cmd == "sheet" else score)(a.run)
+    if a.cmd == "sheet":
+        sheet(a.run)
+    else:
+        score(a.run, a.labels)
 
 
 if __name__ == "__main__":

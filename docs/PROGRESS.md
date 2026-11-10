@@ -40,6 +40,17 @@ server RAM (0.67 GB free vs ~1.1 GB worker) before any AIserver on the server; (
    while the chart now counts an Unknown seen lacking PPE (fixtures have none today, so they agree); decide with D-7.
    (b) the other UI suites only listen for `console` errors; add `pageerror` (prod React #418 shows there, D-30).
 
+## G2 PHASE TABLE — S3 session 4 (2026-11-10, derived from `CONTINUE-S3-SESSION-4.md` and the S3 phase file)
+User answers this session (asked first): **R-27** the 0081 coverall wearers DO wear steel-toe shoes; **R-28** the
+worker runs on ANOTHER machine, not the server PC ("use the server pc for engirent"); **R-29** PPE_BACKEND=openvino
+becomes the default. Stack: laptop only; dev API/dashboards started per task and stopped after; production, Pi, server untouched.
+| Item | State | Evidence |
+|---|---|---|
+| R-27 rescore of 0081 footwear (labels kept blind in `labels.json`; ruling applied in a separate file) | **done (measured)** | `score_labels.py --labels` (new): `labels_r27.json` = blind labels + R-27 on the 6 coverall-wearer person-frames whose shoes were in view (feet labelled not_visible, model made a call). **Steel-toe: violation precision 1.0 → 0.444** (tp 4, fp 5), recall 1.0, **proper recall 1/6**. Other items unchanged. ⇒ the model calls almost any shoe improper; matches run-1 val (boots weakest). Fix = more steel-toe-worn examples in training (S4/Kaggle, upload needs a yes), not a threshold (not deployment-camera footage) |
+| R-29 OpenVINO as the worker default (PyTorch kept as `PPE_BACKEND=pytorch`) | todo | — |
+| `worker_status` row (heartbeat, host, backend, effective thresholds) → Settings read-only detection values (spec §3.10) + Camera health "worker not running" | todo | — |
+| R-28 remote worker: what the worker needs from the server PC (recordings, CLIPS_DIR, MySQL over Tailscale), written as a runbook; server changes each a yes | todo | — |
+
 ## G2 PHASE TABLE — S3 session 3 (2026-11-10, derived from `CONTINUE-S3-SESSION-3.md` and the S3 phase file)
 User (this session): ALL other Drive videos show students in PPE (0075/0076/0077/0079/0081 trims/0082). Stack: laptop
 only (worker, eval, tests); dev API/dashboards on the laptop or the server dev stack only when a task needs them, stopped
