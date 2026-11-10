@@ -1,7 +1,7 @@
 'use client';
 // Replays data (S3.0 events API), live APIserver only (TRACK-RULES §2c). TWIN FILE: identical in both apps.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 
@@ -70,7 +70,7 @@ export default function useEvents(scheduleId: number | null, eventId: number | n
   useEffect(() => { loadDetail(); }, [eventId, loadDetail]);
 
   useEffect(() => {
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
     const relabel = () => { loadSummary(); loadList(true); loadDetail(true); };
     socket.on('unknown:enrolled', relabel);
     socket.on('events:processed', () => { loadSummary(); loadList(true); });

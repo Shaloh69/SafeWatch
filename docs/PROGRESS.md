@@ -5,8 +5,21 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 3/11 fixed (S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 21 suites · pytest 49 · node 20 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
+[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 4/11 fixed (S-1, S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 23 suites · pytest 49 · node 20 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: prod STOPPED (Manual) · G1 debt 0]
 ```
+
+## G2 PHASE TABLE — S3 session 6: ready for the physical test (2026-11-11, user: "go ahead on everything and do whats reccomended whats left for us to develop and implement before i can run a full physical test")
+Item 0 decided as recommended: gk's per-user Python stays 3.12.10. P2/G11 actions are prepared and asked together at the end
+(each its own yes). Physical test = Pi relays the camera → vf MediaMTX records the class window → gk worker at night →
+replays + naming on the dashboards.
+| Item | State | Evidence |
+|---|---|---|
+| S-1 Socket.IO: authenticate the handshake (JWT) and scope events (admin all; teacher own classes) | **FIXED** | `services/realtime.js` (handshake JWT, rooms, scoped emit for every event; `req.io` removed) + twin `lib/socket.ts` in all 10 client hooks. `socket-auth.mjs` **seen failing** (anonymous + garbage-token sockets connected; teacher B and the anonymous socket received teacher A's student's name), then **7/7**; `socket-live-ui.mjs` **6/6** in Chrome (live toast on admin + owning teacher only; shot read); both apps build. Security finding fixed before any real data flows over the public teacher tunnel |
+| Worker night window (`WORKER_WINDOW`): no claiming outside it, clean exit; Camera health says "off until HH:MM", not an alarm | todo | — |
+| Pi: relay-only install (R-14) + setup doc; relay command proven against a real MediaMTX | todo | — |
+| Production scripts: gk night worker, vf prod access for it (owner-run, -Undo); physical-test runbook | todo | — |
+| D-18 walkway crop (switch) + accuracy on 0084 | todo | — |
+| d23_regression re-run; S3.8 legacy leftovers ruled | todo | — |
 
 ## G2 PHASE TABLE — S3 session 5 (2026-11-11, derived from `CONTINUE-S3-SESSION-5.md` and the S3 phase file)
 User (AskUserQuestion, this session): **R-28 production worker = gk (UniThrift server), NIGHTS only, measured first**
@@ -141,7 +154,7 @@ own per-action yes (CLAUDE.md: earlier approval doesn't carry over).
 ## REGISTER 1 — Security (source: `track/SYSTEM-ANALYSIS.md` §3)
 | ID | Short | Status | Reproduced | Attack test | Fixed | Verified live |
 |---|---|---|---|---|---|---|
-| S-1 | Socket.IO unauthenticated, global broadcast | CONFIRMED (code) | – | – | – | – |
+| S-1 | Socket.IO unauthenticated, global broadcast | **FIXED 2026-11-11** | yes (anonymous socket received a student's name, live) | `socket-auth.mjs` 5 FAIL before | handshake JWT + rooms + scoped emits (`services/realtime.js`), clients send the token | refused without/with a bad token; teacher B gets nothing of A's class; live toasts in Chrome for the right people only |
 | S-2 | MediaMTX read/publish without auth | **PROD CONFIG FIXED 2026-11-09** (dev `media-server/` config unchanged) | config read: HLS/WebRTC open, `allowOrigins *`, no auth | – | `deploy/server-pc/mediamtx.yml`: publish from 100.64.0.0/10 only, read/playback/API from localhost only; HLS/WebRTC/RTMP/SRT/MoQ off | config loaded, only :8554 + 127.0.0.1:9997 listen; :8892 refused after. Publish restriction not exercised yet (no camera/Pi) |
 | S-3 | Teacher routes not scoped to own schedules | **PART-FIXED 2026-11-09** | yes (teacher saw all 17 rows) | – | GET attendance/unknowns scoped; requests, instructor, export, manual ownership-checked (GET /schedules/:id, enroll still open); 2026-11-11: GET /api/alerts admin-only (R-9 history, was unscoped) | 403 on other-teacher row, live; teacher /api/alerts 403 (live) |
 | S-4 | Unknown-enroll can relabel any student | CONFIRMED (code) | – | – | – | – |

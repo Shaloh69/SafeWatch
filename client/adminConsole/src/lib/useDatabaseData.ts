@@ -1,7 +1,7 @@
 'use client';
 // Database page data + actions, live APIserver only (TRACK-RULES §2c). TWIN FILE: identical in both apps.
 import { useCallback, useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import api from '@/lib/api';
 import type { Attendance, Schedule, Unknown } from '@/lib/format';
 
@@ -45,7 +45,7 @@ export default function useDatabaseData() {
 
   useEffect(() => {
     load();
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
     for (const ev of ['attendance:marked', 'unknown:detected', 'unknown:enrolled', 'request:created', 'request:reviewed']) socket.on(ev, load);
     return () => { socket.disconnect(); };
   }, [load]);

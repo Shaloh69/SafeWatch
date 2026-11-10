@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import { toast } from 'sonner';
 import api from '@/lib/api';
 
@@ -21,7 +21,7 @@ export default function useRealtimeAlerts() {
       .then(r => setPendingUnknowns(r.data.length))
       .catch(() => {});
 
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
 
     socket.on('unknown:detected', () => {
       setPendingUnknowns(n => n + 1);

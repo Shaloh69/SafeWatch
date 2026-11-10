@@ -35,7 +35,8 @@ harness. It doesn't fix defects, but the S2/S3 regression tests are written here
 - [ ] D-1 regression test: the CSV export works through the dashboard's real call path (seen failing)
 
 ## S1.3 — Socket and bridge tests
-- [ ] A `socket.io-client` test: an unauthenticated connect is **rejected** (S-1, seen failing)
+- [x] A `socket.io-client` test: an unauthenticated connect is **rejected** (S-1, seen failing)
+      **Done 2026-11-11**: `tests/e2e/socket-auth.mjs` (seen failing on both refused-connect checks), in run-all
 - [ ] `/api/internal/events`: rejects a wrong key, rejects an unknown event, emits with the
       student name added
 

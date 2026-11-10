@@ -4,6 +4,7 @@ const { backfillAttendance } = require('../services/backfill');
 const axios  = require('axios');
 const { body, param } = require('express-validator');
 const { query } = require('../db');
+const realtime = require('../services/realtime');   // S-1 scoped emits
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
@@ -136,8 +137,8 @@ router.post(
       if (backfill.created) {
         const [st] = await query('SELECT name FROM students WHERE id = ?', [studentId]);
         for (const r of backfill.rows) {
-          req.io.emit('attendance:marked', { attendance_log_id: r.id, student_id: studentId, student_name: st?.name,
-            schedule_id: r.schedule_id, source: 'camera', ppe_status: r.ppe_status, backfilled: true });
+          realtime.emit('attendance:marked', { attendance_log_id: r.id, student_id: studentId, student_name: st?.name,
+            schedule_id: r.schedule_id, source: 'camera', ppe_status: r.ppe_status, backfilled: true }, { scheduleId: r.schedule_id });
         }
       }
 
@@ -152,7 +153,7 @@ router.post(
       );
 
       // Notify connected clients via Socket.IO
-      req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), student_id: studentId, name });
+      realtime.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), student_id: studentId, name }, { unknownId: Number(req.params.id) });
 
       res.json({ success: true, student_id: studentId, attendance_backfilled: backfill.created, attendance_linked: backfill.linked });
     } catch (e) {
@@ -176,7 +177,7 @@ router.post(
         [req.user.id, req.params.id]
       );
       if (!r.affectedRows) return res.status(404).json({ error: 'No pending unknown with that id' });
-      req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'dismissed' });
+      realtime.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'dismissed' }, { unknownId: Number(req.params.id) });
       res.json({ success: true });
     } catch (e) {
       next(e);
@@ -207,7 +208,7 @@ router.post(
         [isAdmin ? null : req.user.id, isAdmin ? req.user.id : null, req.params.id]
       );
       if (!r.affectedRows) return res.status(404).json({ error: 'No pending unknown with that id' });
-      req.io.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'instructor' });
+      realtime.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'instructor' }, { unknownId: Number(req.params.id) });
       res.json({ success: true });
     } catch (e) {
       next(e);

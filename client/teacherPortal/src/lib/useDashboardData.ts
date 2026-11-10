@@ -2,7 +2,7 @@
 // Dashboard data, from the live APIserver only (TRACK-RULES §2c). TWIN FILE: identical in both apps.
 // APIserver scopes schedules to the caller (a teacher only gets their own).
 import { useCallback, useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import api from '@/lib/api';
 import type { Attendance, Camera, Schedule, Unknown } from '@/lib/format';
 
@@ -44,7 +44,7 @@ export default function useDashboardData() {
   useEffect(() => {
     load();
     const t = setInterval(load, 60000);
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
     for (const ev of ['attendance:marked', 'unknown:detected', 'unknown:enrolled']) socket.on(ev, load);   // R-9: unsupervised alerts retired
     return () => { clearInterval(t); socket.disconnect(); };
   }, [load]);

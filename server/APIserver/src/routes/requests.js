@@ -6,6 +6,7 @@ const router = require('express').Router();
 const { withCropUrls } = require('../services/media');
 const { body, param, query: queryValidator } = require('express-validator');
 const { query } = require('../db');
+const realtime = require('../services/realtime');   // S-1 scoped emits
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
@@ -81,7 +82,7 @@ router.post('/', requireAuth(['teacher']),
       const r = await query(
         'INSERT INTO admin_requests (type, target_id, payload, reason, requested_by) VALUES (?, ?, ?, ?, ?)',
         [type, targetId, payload, reason || null, req.user.id]);
-      req.io.emit('request:created', { id: r.insertId, type });
+      realtime.emit('request:created', { id: r.insertId, type }, { teacherId: req.user.id });
       res.status(201).json({ id: r.insertId, status: 'pending' });
     } catch (e) { next(e); }
   });
@@ -113,7 +114,7 @@ router.post('/:id/approve', requireAuth(['admin']),
       }
       await query(`UPDATE admin_requests SET status = 'approved', reviewed_by = ?, review_note = ?, reviewed_at = NOW() WHERE id = ?`,
         [req.user.id, req.body.note || null, r.id]);
-      req.io.emit('request:reviewed', { id: r.id, status: 'approved', type: r.type });
+      realtime.emit('request:reviewed', { id: r.id, status: 'approved', type: r.type }, { teacherId: r.requested_by });
       res.json({ success: true, status: 'approved' });
     } catch (e) { next(e); }
   });
@@ -127,7 +128,7 @@ router.post('/:id/reject', requireAuth(['admin']),
       if (Array.isArray(r)) return res.status(r[0]).json({ error: r[1] });
       await query(`UPDATE admin_requests SET status = 'rejected', reviewed_by = ?, review_note = ?, reviewed_at = NOW() WHERE id = ?`,
         [req.user.id, req.body.note || null, r.id]);
-      req.io.emit('request:reviewed', { id: r.id, status: 'rejected', type: r.type });
+      realtime.emit('request:reviewed', { id: r.id, status: 'rejected', type: r.type }, { teacherId: r.requested_by });
       res.json({ success: true, status: 'rejected' });
     } catch (e) { next(e); }
   });

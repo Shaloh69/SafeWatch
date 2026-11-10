@@ -2,7 +2,7 @@
 // Alerts inbox data + approval actions, live APIserver only (TRACK-RULES §2c). TWIN FILE: identical in both apps.
 // Unsupervised (outside-class) alerts are retired (R-9) and deliberately not loaded.
 import { useCallback, useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import api from '@/lib/api';
 import type { Attendance, Camera, Schedule } from '@/lib/format';
 import { errMsg, type UnknownRow } from '@/lib/useDatabaseData';
@@ -42,7 +42,7 @@ export default function useAlertsData(role: 'admin' | 'teacher') {
 
   useEffect(() => {
     load();
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
     for (const ev of ['attendance:marked', 'unknown:detected', 'unknown:enrolled', 'request:created', 'request:reviewed']) socket.on(ev, load);
     return () => { socket.disconnect(); };
   }, [load]);

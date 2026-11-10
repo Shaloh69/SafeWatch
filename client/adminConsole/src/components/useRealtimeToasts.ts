@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { io } from 'socket.io-client';
+import { connectSocket } from '@/lib/socket';   // S-1: authenticated handshake
 import { toast } from 'sonner';
 
 // Wires the Socket.IO events fix 1 (SAFEWATCH_FUNCTIONALITY_REVAMP.md §1) and
@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 // a teacher will notice." One connection per shell mount, not per page.
 export default function useRealtimeToasts() {
   useEffect(() => {
-    const socket = io(process.env.NEXT_PUBLIC_API_URL, { transports: ['websocket'] });
+    const socket = connectSocket();
 
     socket.on('unknown:detected', () => {
       toast.info('New unrecognized face detected', {

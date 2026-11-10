@@ -50,6 +50,8 @@ const SUITES = [
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
   ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],
+  ['socket-auth', 'socket-auth.mjs', [], false, false],
+  ['socket-live-ui', 'socket-live-ui.mjs', ['@out'], true, false],
   ['camera-region-ui', 'camera-region-ui.mjs', ['@out'], true, false],
   ['backlog-ui', 'backlog-ui.mjs', ['@out'], true, false],
   ['worker-status-ui', 'worker-status-ui.mjs', ['@out'], true, false],

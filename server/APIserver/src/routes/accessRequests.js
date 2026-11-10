@@ -21,6 +21,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { body, param, query: queryValidator } = require('express-validator');
 const { query, getPool } = require('../db');
+const realtime = require('../services/realtime');   // S-1 scoped emits
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { ipLimiter } = require('../middleware/rateLimit');
@@ -65,7 +66,7 @@ router.post('/',
 
       const r = await query('INSERT INTO access_requests (name, email, department_id, password_hash) VALUES (?, ?, ?, ?)',
         [name, email, deptId, hash]);
-      req.io.emit('request:created', { id: r.insertId, type: 'access' });
+      realtime.emit('request:created', { id: r.insertId, type: 'access' });   // admins only
       res.status(202).json(RECEIVED);
     } catch (e) { next(e); }
   });
@@ -101,7 +102,7 @@ router.post('/:id/approve', requireAuth(['admin']),
       await conn.execute(`UPDATE access_requests SET status = 'approved', teacher_id = ?, reviewed_by = ?, review_note = ?,
                           reviewed_at = NOW(), password_hash = NULL WHERE id = ?`, [ins.insertId, req.user.id, req.body.note || null, r.id]);
       await conn.commit();
-      req.io.emit('request:reviewed', { id: r.id, status: 'approved', type: 'access' });
+      realtime.emit('request:reviewed', { id: r.id, status: 'approved', type: 'access' });   // admins only
       res.json({ success: true, status: 'approved', teacher_id: ins.insertId });
     } catch (e) { await conn.rollback().catch(() => {}); next(e); } finally { conn.release(); }
   });
@@ -116,7 +117,7 @@ router.post('/:id/reject', requireAuth(['admin']),
         const [x] = await query('SELECT status FROM access_requests WHERE id = ?', [req.params.id]);
         return x ? res.status(409).json({ error: `Request already ${x.status}` }) : res.status(404).json({ error: 'Request not found' });
       }
-      req.io.emit('request:reviewed', { id: Number(req.params.id), status: 'rejected', type: 'access' });
+      realtime.emit('request:reviewed', { id: Number(req.params.id), status: 'rejected', type: 'access' });   // admins only
       res.json({ success: true, status: 'rejected' });
     } catch (e) { next(e); }
   });

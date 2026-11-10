@@ -34,7 +34,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Attach io to every request so routes can emit events
-app.use((req, _res, next) => { req.io = io; next(); });
+// (S-1: no req.io any more: a raw io.emit reached every socket. Routes use services/realtime.js emit(event, payload, scope).)
 
 // ── Routes ────────────────────────────────────────────────────────────────
 app.use('/api/auth',       authRoutes);
@@ -69,10 +69,8 @@ app.use(errorHandler);
 //   attendance:marked  — routes/internal.js, relayed from AIserver: { attendance_log_id, student_id, student_name, schedule_id, camera_id, ppe_status, violations }
 //   (safety:unsupervised_alert is retired, R-9: the relay refuses it; the table stays as admin-only history)
 //   attendance:marked is also emitted by routes/unknowns.js when naming backfills a class's attendance (R-12)
-io.on('connection', (socket) => {
-  logger.info(`Socket connected: ${socket.id}`);
-  socket.on('disconnect', () => logger.info(`Socket disconnected: ${socket.id}`));
-});
+// S-1: authenticated handshake + per-role/per-teacher rooms; routes emit through services/realtime.js, never io.emit.
+require('./services/realtime').attach(io);
 
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001;

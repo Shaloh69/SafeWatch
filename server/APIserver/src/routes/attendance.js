@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { withCropUrls } = require('../services/media');
 const { Parser } = require('json2csv');
 const { query } = require('../db');
+const realtime = require('../services/realtime');   // S-1 scoped emits
 const { body, param, query: queryValidator } = require('express-validator');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
@@ -189,7 +190,7 @@ router.post(
         ppe_status: 'UNKNOWN',
         violations: [],
       };
-      req.io.emit('attendance:marked', payload);
+      realtime.emit('attendance:marked', payload, { scheduleId: schedule_id });
 
       res.status(201).json({ success: true, ...payload });
     } catch (e) {

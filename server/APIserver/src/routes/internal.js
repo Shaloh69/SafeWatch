@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { query } = require('../db');
+const realtime = require('../services/realtime');   // S-1 scoped emits
 
 // Events AIserver is allowed to push through this bridge — anything else is rejected.
 // R-9 (user, 2026-10-19): 'safety:unsupervised_alert' (outside-class violations) is retired: detection runs only
@@ -21,7 +22,7 @@ function requireInternalKey(req, res, next) {
 // POST /api/internal/events — the only bridge between AIserver's DB writes and
 // APIserver's Socket.IO. AIserver has no Socket.IO of its own (Documentation.md
 // §4.2); after it commits an unknown-detection or attendance row, it calls this
-// route so req.io.emit(...) reaches connected dashboards in real time.
+// route so realtime.emit(...) reaches the dashboards allowed to see it (S-1) in real time.
 router.post('/events', requireInternalKey, async (req, res, next) => {
   try {
     const { event, payload } = req.body || {};
@@ -36,7 +37,8 @@ router.post('/events', requireInternalKey, async (req, res, next) => {
       emitPayload = { ...payload, student_name: student?.name ?? null };
     }
 
-    req.io.emit(event, emitPayload);
+    realtime.emit(event, emitPayload, payload?.schedule_id ? { scheduleId: payload.schedule_id }
+      : payload?.unknown_detection_id ? { unknownId: payload.unknown_detection_id } : {});
     res.json({ success: true });
   } catch (e) {
     next(e);

@@ -4,12 +4,19 @@
 failing.
 
 ## S2.1 — S-1 Socket auth and rooms
-- [ ] `io.use()` verifies the dashboard JWT in the handshake (`auth.token`) and rejects anything else
-- [ ] Rooms: `admin`, and `teacher:<id>`. Events go only to admins and the teacher who owns the
+- [x] `io.use()` verifies the dashboard JWT in the handshake (`auth.token`) and rejects anything else
+- [x] Rooms: `admin`, and `teacher:<id>`. Events go only to admins and the teacher who owns the
       schedule or camera, never through a global `io.emit`
-- [ ] Both apps' realtime hooks (`useRealtimeToasts.ts`, `useRealtimeAlerts.ts`) send the token
-- [ ] G8: an unauthenticated client fails to connect, and teacher B does **not** receive teacher A's
+- [x] Both apps' realtime hooks (`useRealtimeToasts.ts`, `useRealtimeAlerts.ts`) send the token
+- [x] G8: an unauthenticated client fails to connect, and teacher B does **not** receive teacher A's
       `attendance:marked`
+      **Done 2026-11-11** (`services/realtime.js`: JWT in `handshake.auth.token` else `unauthorized`; rooms `admin`,
+      `teacher:<id>`, `teachers`; every route emits with a scope: class → its teacher, Unknown → its class or all teachers
+      when class-less, request → the requesting teacher, access request → admins; `req.io` removed; twin `lib/socket.ts`
+      sends the cookie token on every (re)connect, all 10 hooks). `tests/e2e/socket-auth.mjs` **seen failing** (no-token
+      and garbage-token sockets connected; teacher B and the anonymous socket received teacher A's student name), then
+      7/7; `socket-live-ui.mjs` 6/6 in Chrome (live toast on admin + the owning teacher, none for the other teacher; written
+      after the client change, so not seen failing)
 
 ## S2.2 — S-3 Teacher scoping
 - [ ] One helper, e.g. `assertScheduleAccess(req, scheduleId)`, used by every route that takes a
