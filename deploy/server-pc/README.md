@@ -55,8 +55,14 @@ then `start`.
 
 ## Offline worker on ANOTHER machine (R-28, user 2026-11-10)
 The server PC also hosts EngiRent and had 0.67 GB RAM free; the worker needs ~1.1 GB (OpenVINO default, R-29), so it
-runs on a separate machine (which one: still to confirm; the laptop until then). Nothing below is set up yet. **Every
-server-side step is a production change and needs its own yes (P2).**
+runs on a separate machine. **Which one (user, 2026-11-11): gk, the UniThrift server (Ryzen 5 5600GT), at NIGHT only**
+(results may arrive late, R-14), as a guest: below-normal, `OV_THREADS=4` (a third of its 12 threads), yields RAM to
+UniThrift. Measured there 2026-11-11 02:2x (`deploy/dev-hosts/gk-engine-smoke.ps1`, real engines, synthetic 1080p frame):
+1.47 / **0.87** / 0.67 s/frame at 2 / 4 / 6 threads, RSS 0.88 GB (the kiosk i3: 8.95 s at 2). ≈ 45 min–1 h per class with
+10 min of walk-by motion at 5 fps → ~10–14 class-cameras per 11-hour night. Its Python is the relocatable NuGet build in
+`E:\SafeWatch\py312` (`kiosk-setup.ps1 nuget -Root E:\SafeWatch`, never the python.org installer there: see
+`deploy/dev-hosts/README.md`). Nothing below is set up for production yet. **Every server-side step is a production change
+and needs its own yes (P2); so does a production worker on gk (a night-window start/stop, the shares, the tunnel).**
 
 What the worker needs from the server PC, and the recommended way to give it:
 

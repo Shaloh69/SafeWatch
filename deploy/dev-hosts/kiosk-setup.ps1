@@ -5,13 +5,20 @@
 #                            does NOT touch PATH, the py launcher or file associations
 #   kiosk-setup.ps1 venv     C:\SafeWatch\venv + server/AIserver/requirements-cpu.txt + pytest (long: run in background)
 #   kiosk-setup.ps1 status
-param([string]$what = 'status')
-$root = 'C:\SafeWatch'; $repo = "$root\dev"; $py = "$root\py312\python.exe"; $venvPy = "$root\venv\Scripts\python.exe"
+# Also sets up the worker's Python on gk (R-28: production worker there, nights): -Root E:\SafeWatch (gk's C: is full).
+param([string]$what = 'status', [string]$Root = 'C:\SafeWatch')
+$root = $Root; $repo = "$root\dev"; $py = "$root\py312\python.exe"; $venvPy = "$root\venv\Scripts\python.exe"
 $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"; $env:PIP_CACHE_DIR = "$root\pip-cache"
 New-Item -ItemType Directory -Force $env:TEMP, "$root\logs" | Out-Null
 switch ($what) {
   'python' {
     if (Test-Path $py) { "present: " + (& $py --version); break }
+    # 2026-11-11 on gk: the python.org installer found the user's OWN Python 3.12.9 (UniThrift's bridge runs on it) and
+    # did a MajorUpgrade of THAT install in place, ignoring TargetDir and every option. Never run it where any 3.12 is
+    # registered: use the relocatable NuGet package instead (`nuget` step: no installer, no registry).
+    foreach ($k in 'HKCU:\Software\Python\PythonCore\3.12', 'HKLM:\Software\Python\PythonCore\3.12') {
+      if (Test-Path $k) { "REFUSED: a Python 3.12 is already registered ($k); the installer would upgrade it in place. Use: kiosk-setup.ps1 nuget"; exit 6 }
+    }
     $ver = '3.12.10'; $exe = "$env:TEMP\python-$ver-amd64.exe"
     Invoke-WebRequest "https://www.python.org/ftp/python/$ver/python-$ver-amd64.exe" -OutFile $exe -UseBasicParsing
     $sig = Get-AuthenticodeSignature $exe
@@ -23,6 +30,25 @@ switch ($what) {
       'PrependPath=0', 'Include_launcher=0', 'InstallLauncherAllUsers=0', 'AssociateFiles=0', 'Shortcuts=0',
       'Include_test=0', 'Include_doc=0', 'Include_tcltk=0')
     "installer exit $($p.ExitCode): " + (& $py --version)
+  }
+  'nuget' {
+    # python.org's relocatable NuGet build: a zip, extracted into $root\py312. No installer, no registry, no PATH,
+    # launcher or file associations, so it cannot touch another project's Python (see 'python' above).
+    if (Test-Path $py) { "present: " + (& $py --version); break }
+    $ver = '3.12.10'; $pkg = "$env:TEMP\python.$ver.zip"; $x = "$env:TEMP\python-nuget-$ver"
+    Invoke-WebRequest "https://www.nuget.org/api/v2/package/python/$ver" -OutFile $pkg -UseBasicParsing
+    Remove-Item -Recurse -Force $x -ErrorAction SilentlyContinue
+    Expand-Archive $pkg -DestinationPath $x
+    foreach ($f in 'python.exe', 'python312.dll') {
+      $sig = Get-AuthenticodeSignature "$x\tools\$f"
+      if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
+        "REFUSED: $f signature $($sig.Status) / $($sig.SignerCertificate.Subject)"; exit 5
+      }
+    }
+    "signatures OK (python.exe, python312.dll): Python Software Foundation"
+    Move-Item "$x\tools" "$root\py312"
+    Remove-Item -Recurse -Force $x, $pkg
+    & $py --version
   }
   'venv' {
     $log = "$root\logs\venv-setup.log"

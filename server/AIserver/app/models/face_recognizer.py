@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import cv2
 from typing import Optional
@@ -34,7 +36,9 @@ class FaceRecognizer:
         try:
             from insightface.app import FaceAnalysis
             providers = ["CUDAExecutionProvider"] if device == "cuda" else ["CPUExecutionProvider"]
-            self.app = FaceAnalysis(name=model_name, providers=providers, allowed_modules=allowed_modules)
+            # INSIGHTFACE_ROOT: where models/<model_name> lives (default ~/.insightface); a guest PC keeps it off C:
+            root = os.getenv("INSIGHTFACE_ROOT", "~/.insightface")
+            self.app = FaceAnalysis(name=model_name, root=root, providers=providers, allowed_modules=allowed_modules)
             self.app.prepare(ctx_id=0 if device == "cuda" else -1, det_size=(640, 640))
             logger.info(f"InsightFace loaded ({model_name}) on {device}")
         except Exception as e:

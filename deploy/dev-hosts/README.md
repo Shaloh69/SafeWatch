@@ -83,6 +83,20 @@ which PC runs the PRODUCTION worker is still R-28.
   `kiosk-plnv8vd` idle with a 17 s-old heartbeat, both SMB shares connected; `kiosk-regression.ps1`
   (`worker_regression.py`) ALL PASS there. Keys attack-tested from gk and the kiosk (`gk-keytest.ps1`).
 
+## gk as the worker host (R-28 production = gk, nights; measured 2026-11-11)
+- **Python on gk = the relocatable NuGet build** (`kiosk-setup.ps1 nuget -Root E:\SafeWatch`: zip, Authenticode-checked
+  `python.exe` + `python312.dll`, no registry/PATH/launcher), venv `kiosk-setup.ps1 venv -Root E:\SafeWatch`, models in
+  `E:\SafeWatch\models\ppe_openvino_model` and `E:\SafeWatch\insightface\models\buffalo_l` (`INSIGHTFACE_ROOT`: gk's C: is
+  nearly full). Pushed with `push gk` (sha256-checked).
+- **INCIDENT 2026-11-11 (reported to the user):** the python.org installer, run with `TargetDir=E:\SafeWatch\py312`, found
+  gk's existing per-user Python 3.12.9 (`C:\Users\transfer\AppData\Local\Programs\Python\Python312`, base of
+  `E:\UniThrift\venv-bridge` and PlatformIO; a live python, pid 46664, runs from it) and did a **MajorUpgrade in place to
+  3.12.10**, ignoring TargetDir and every option. Checked after: 3.12.10 runs, its 34 packages still listed, the bridge venv
+  starts (ssl/sqlite3/ctypes import), the running process untouched (it picks up 3.12.10 on its next restart). Left at
+  3.12.10 pending the owner's call. The `python` step now refuses wherever a 3.12 is registered.
+- `gk-engine-smoke.ps1`: 1.47 / 0.87 / 0.67 s/frame at OV_THREADS 2 / 4 / 6, RSS 0.88 GB, load 2–7 s (kiosk: 8.95 s at 2).
+  gk's venv resolved newer packages than the kiosk's (openvino 2026.4.1, insightface 2.1, numpy 2.5; requirements use `>=`).
+
 ## Windows ssh traps found getting the e2e runner to work (2026-11-11)
 - **ssh.exe whose stdout is a PIPE never exits** after the remote command ends. Measured on gk: same command, pipes =
   killed at 30 s, file handles = 0.5 s. `run-all.mjs runRemote()` and `media-crop.mjs` give ssh FILE handles.
