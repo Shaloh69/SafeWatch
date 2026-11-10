@@ -43,7 +43,7 @@ if (-not (Get-LocalUser -Name swworker -ErrorAction SilentlyContinue)) {
   $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $b = New-Object byte[] 28; $rng.GetBytes($b)
   $pw = -join ($b | ForEach-Object { $chars[$_ % $chars.Length] })
   New-LocalUser -Name swworker -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires `
-    -UserMayNotChangePassword -Description 'SafeWatch dev worker SMB access (deploy/dev-hosts)' | Out-Null
+    -UserMayNotChangePassword -Description 'SafeWatch dev worker SMB (deploy/dev-hosts)' | Out-Null
   New-Item -ItemType Directory -Force $secrets | Out-Null
   Set-Content -Path "$secrets\swworker.txt" -Value $pw -Encoding ascii -NoNewline
   icacls "$secrets\swworker.txt" /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
