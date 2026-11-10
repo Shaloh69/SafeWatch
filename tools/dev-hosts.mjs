@@ -23,8 +23,8 @@ import { fileURLToPath } from 'url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const HOSTS = {
-  vf: { ssh: 'unkno@100.73.32.85', repo: 'D:\\SafeWatch', bundle: 'D:/SafeWatchData/safewatch.bundle', cmdShell: false },
-  gk: { ssh: 'transfer@100.122.239.125', repo: 'E:\\SafeWatch\\dev', bundle: 'E:/SafeWatch/safewatch.bundle', cmdShell: false },
+  vf: { ssh: 'unkno@100.73.32.85', repo: 'D:\\SafeWatch', prodRepo: 'D:\\SafeWatchProd', bundle: 'D:/SafeWatchData/safewatch.bundle', cmdShell: false },
+  gk: { ssh: 'transfer@100.122.239.125', repo: 'E:\\SafeWatch\\dev', prodRepo: 'E:\\SafeWatch\\prod', bundle: 'E:/SafeWatch/safewatch.bundle', cmdShell: false },
   // The kiosk PC's OpenSSH login shell is cmd.exe (left alone: the live kiosk's maintenance scripts use it).
   kiosk: { ssh: 'unithrift-kiosk', repo: 'C:\\SafeWatch\\dev', bundle: 'C:/SafeWatch/safewatch.bundle', cmdShell: true },
 };
@@ -97,6 +97,39 @@ export function sync(hosts) {
     const got = r.stdout.trim().split(/\r?\n/).pop();
     if (got !== sha) throw new Error(`[${host}] checkout is ${got}, expected ${sha}`);
     console.log(`synced ${host} -> ${sha.slice(0, 10)}`);
+  }
+  return sha;
+}
+
+// PRODUCTION release (P2: every run is its own yes, so it refuses without --yes-production). Ships COMMITTED HEAD only
+// (a dirty working tree is refused: production never runs uncommitted code) into the host's production checkout
+// (vf D:\SafeWatchProd, gk E:\SafeWatch\prod), detached at that commit, sha checked. No GitHub push (the repo is public).
+// vf still needs deploy/server-pc/prod-update.ps1 afterwards (npm ci, builds, service restart).
+export function release(hosts, yes) {
+  if (!yes) throw new Error('production release: pass --yes-production (P2: only with the owner\'s yes for THIS release)');
+  const dirty = git('status', '--porcelain', '--', '.', ':(exclude).claude');
+  if (dirty) throw new Error(`refused: uncommitted changes (production runs committed code only):\n${dirty}`);
+  const sha = git('rev-parse', 'HEAD');
+  git('update-ref', 'refs/release/main', sha);
+  const tmp = path.join(os.tmpdir(), 'safewatch-devhosts');
+  mkdirSync(tmp, { recursive: true });
+  const b = path.join(tmp, 'safewatch-release.bundle');
+  run('git', ['bundle', 'create', b, 'refs/release/main']);
+  for (const host of hosts) {
+    const h = HOSTS[host];
+    if (!h.prodRepo) throw new Error(`${host} has no production checkout`);
+    const rb = h.bundle.replace(/[^/]+$/, 'safewatch-release.bundle');
+    scpWithRetry(b, `${h.ssh}:${rb}`);
+    const r = ps(host, `
+      $repo = '${h.prodRepo}'; $b = '${rb}'
+      function G { $out = & git @args 2>&1; if ($LASTEXITCODE -ne 0) { "git $args failed: $out"; exit 1 } }
+      if (-not (Test-Path "$repo\\.git")) { New-Item -ItemType Directory -Force $repo | Out-Null; G init --quiet $repo }
+      G -C $repo fetch --quiet $b '+refs/release/main:refs/release/main'
+      G -C $repo -c advice.detachedHead=false checkout --quiet -f --detach refs/release/main
+      git -C $repo rev-parse HEAD`);
+    const got = r.stdout.trim().split(/\r?\n/).pop();
+    if (got !== sha) throw new Error(`[${host}] production checkout is ${got}, expected ${sha}`);
+    console.log(`released ${host} (${h.prodRepo}) -> ${sha.slice(0, 10)}`);
   }
   return sha;
 }
@@ -194,6 +227,9 @@ try {
     }
     case 'worker':
       ps('kiosk', `& '${HOSTS.kiosk.repo}\\deploy\\dev-hosts\\kiosk-worker.ps1' ${rest[0] || 'status'}`, { inherit: true });
+      break;
+    case 'release':   // PRODUCTION (P2): node tools/dev-hosts.mjs release <vf|gk|vf,gk> --yes-production
+      release(pick(rest[0]), rest.includes('--yes-production'));
       break;
     case 'push': {
       const [host, local, remoteDir] = rest;

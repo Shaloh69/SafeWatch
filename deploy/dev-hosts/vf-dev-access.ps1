@@ -82,7 +82,11 @@ $notKiosk = @('100.64.0.0/11', '100.96.0.0/12', '100.112.0.0/13', '100.120.0.0/1
   '100.127.0.0/18', '100.127.64.0/23', '100.127.66.0/24', '100.127.67.0/26', '100.127.67.65/32', '100.127.67.66/31',
   '100.127.67.68/30', '100.127.67.72/29', '100.127.67.80/28', '100.127.67.96/27', '100.127.67.128/25', '100.127.68.0/22',
   '100.127.72.0/21', '100.127.80.0/20', '100.127.96.0/19', '100.127.128.0/17')
-if ((Fw-Count $fwName) -eq 1 -and (Fw-Count $fwNames[1]) -eq 0) { 'firewall: rule present (exactly one)' }
+if ((Fw-Count 'SafeWatch SMB - block tailnet except worker PCs') -ge 1) {
+  # deploy/prod-worker/vf-prod-access.ps1 replaced this rule with one that also admits gk (R-28 production worker)
+  foreach ($n in $fwNames) { Fw-Delete $n }; 'firewall: combined worker-PCs rule present (prod-worker); no dev rule needed'
+}
+elseif ((Fw-Count $fwName) -eq 1 -and (Fw-Count $fwNames[1]) -eq 0) { 'firewall: rule present (exactly one)' }
 else {
   # Earlier runs left 3 copies (2 names); all were 445-only blocks excluding the kiosk. Normalise to exactly one.
   foreach ($n in $fwNames) { Fw-Delete $n }
