@@ -134,16 +134,26 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       the dev DB). pytest `test_region.py` seen failing (outside walker counted). Cropping for face resolution stays a separate cost/accuracy lever)
 
 ## S3.8 — Detection window and the Unknown flow (D-21, D-22, D-23, D-7; SYSTEM-ANALYSIS §4b)
-- [ ] D-22: `get_active_schedule` matches `start − DETECTION_LEAD_MINUTES ≤ now ≤ end` (per R-10).
+- [x] D-22: `get_active_schedule` matches `start − DETECTION_LEAD_MINUTES ≤ now ≤ end` (per R-10).
       Regression test: 7:00 for a 7:30–9:00 class → active; 6:59 → inactive; 9:01 → inactive
-- [ ] D-22: outside a window, `/api/frame/process` returns `{active:false, next_window_at}` with
+      **RULED 2026-11-11 (R-26): superseded by R-14** like D-17/D-19: `get_active_schedule` lives on the legacy frame path
+      (debug only). The production path has the rule: `windows.py` / `classWindows.js` on the shared
+      `class-window-cases.json` (7:00 active, 6:59 not, R-11 clipping; pytest + node), recorder G8 on a real MediaMTX
+- [x] D-22: outside a window, `/api/frame/process` returns `{active:false, next_window_at}` with
       **no model run**; the Pi agent sleeps until `next_window_at`. RULED 2026-10-19: superseded by
       R-14. The window now gates recording and processing (S3.0), not frame posting
-- [ ] D-22 / R-11: back-to-back classes on one camera attribute arrivals correctly
-- [ ] D-21: unknowns saved with the **active** schedule's id. Regression test (seen failing):
+- [x] D-22 / R-11: back-to-back classes on one camera attribute arrivals correctly
+      **RULED 2026-11-11: done on the production path** (`segments.attribute` max-overlap + walk-bys attributed by their
+      own time, `test_segments.py` R-11 cases, the shared case file); the legacy path is superseded by R-14
+- [x] D-21: unknowns saved with the **active** schedule's id. Regression test (seen failing):
       `unknown_detections.schedule_id` is not NULL for an in-window unknown
-- [ ] D-7: `ppe_status` and `violations` stored on unknowns (per person, D-16) and shown on the
+      **RULED 2026-11-11: done on the production path** (worker writes the walk-by's class; `worker_regression.py` checks
+      both Unknowns carry the class id, ALL PASS on the kiosk 2026-11-11); legacy path superseded by R-14
+- [x] D-7: `ppe_status` and `violations` stored on unknowns (per person, D-16) and shown on the
       Teacher Portal preview card
+      **RULED 2026-11-11: done on the production path** (every walk-by is an event with its own per-person verdict, D-16;
+      `GET /api/unknowns` returns the worst walk-by's PPE (D-27), shown on the Unknown cards + sheet in both apps,
+      `unknown-clip-ui.mjs` PASS); legacy path superseded by R-14
 - [x] D-23: a repeat sighting of a pending unknown upgrades the preview when the crop scores higher,
       and keeps the top-K embeddings; naming enrolls all K
       **Done 2026-11-10 (worker path)**: `unknown_detections.samples` (migration `2026-11-10_s38_unknown_samples.sql`,
