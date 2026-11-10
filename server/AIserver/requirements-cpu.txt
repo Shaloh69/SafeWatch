@@ -6,8 +6,9 @@ pydantic>=2.6.1
 # PPE detection — YOLO26 (CPU)
 ultralytics>=8.3.0
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch>=2.2.0+cpu
-torchvision>=0.17.0+cpu
+# no '+cpu' local tag: pip >= 24 rejects it in a >= spec; Windows PyPI wheels are CPU-only, Linux uses the index above
+torch>=2.2.0
+torchvision>=0.17.0
 
 opencv-python-headless>=4.9.0.80
 numpy>=1.26.4
