@@ -16,7 +16,9 @@ release gk --yes-production` (committed HEAD only; never the dev checkout, which
 Status 2026-11-11 (S3 session 7): `vf-prod-access.ps1` run (owner), env copied, `release gk` at 624f262,
 `schedule-install` done (task `SafeWatchProdWorker` Ready, next run 19:00). Seen from gk as swprod: `SafeWatchRec` mounts
 read-only (write refused), `SafeWatchClips` mounts and accepts write + delete; vf:445 reachable from gk and the kiosk.
-First real run = 19:00 that night. Logs: `E:\SafeWatch\logs\prod-worker*.log`.
+**First scheduled run 2026-11-11 19:00: seen working** (task result 0; tunnel + both shares under S4U with explicit
+`net use` credentials; engines 4.2 s, RSS ~1 GB; production DB; heartbeat `gk-gklhcri`). Logs: `E:\SafeWatch\logs\prod-worker*.log`
+(`prod-worker.log` = the run script; the worker's own lines are in `prod-worker.err.log`: Python logging writes to stderr).
 
 ## Gotchas found on the first run
 - **Ghost firewall rules on vf.** The old dev rules (2 made by `New-NetFirewallRule`, 1 by netsh) were in the firewall's
