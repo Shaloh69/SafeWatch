@@ -8,6 +8,13 @@
 [S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 7/11 fixed (S-1, S-3, S-4, S-5, S-8, S-10, S-11; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 25 suites · pytest 60 · node 24 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: PROD RUNNING since 2026-11-11 (owner yes; code 0f607f3 = S-3/S-4 fix deployed 17:4x, s30b-s39 applied) · gk prod worker RUNNING nightly (first 19:00 run seen: tunnel, shares under S4U, engines, heartbeat) · G1 debt 0]
 ```
 
+## G2 PHASE TABLE — S3 session 9 (2026-11-11 22:4x, from `CONTINUE-S3-SESSION-9.md`)
+Started 22:42, so the 06:00 window close (step 1) has not happened yet: read what can be read now, the close moves on.
+| Item | State | Evidence |
+|---|---|---|
+| gk night worker mid-window (read-only) | **alive 22:42** | `status`: run 160392 / worker 111872 / tunnel 127800 / watchdog 117040 all alive, inside 19:00-06:00, next run 11/12 19:00, checkout 624f262, 8.1 GB free; err log ends at the 19:00:15 heartbeat line (no errors since). The 06:00 exit + teardown: next session |
+| S-8 to PRODUCTION (owner's yes, AskUserQuestion 22:4x) | in progress | G8 named first: before the deploy an anonymous `OPTIONS` with `Origin: https://evil.example` to prod 127.0.0.1:4001 returns ACAO `*`; after: no ACAO, `/health` 200, `:4080` 200, new tunnel `/login` 200, checkout = released sha. Same-origin claim checked in code first (`proxy.js`, empty `NEXT_PUBLIC_API_URL`); the worker never calls the API (grep), so the restart can't touch tonight's run |
+
 ## G2 PHASE TABLE — S3 session 8 (2026-11-11, from `CONTINUE-S3-SESSION-8.md`)
 13:46 start: G1's first scheduled run is 19:00, so the daytime goes to the open S-3/S-4 holes (the teacher tunnel is
 public and production is live). Design (R-26): one helper `services/access.js`; teacher may act on own schedules,
