@@ -66,10 +66,13 @@ switch ($cmd) {
     if ([TimeZoneInfo]::Local.BaseUtcOffset.TotalHours -ne 8) { "refused: gk's time zone is not UTC+8; convert $($Matches[1]) first"; exit 7 }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File $repo\deploy\prod-worker\gk-prod-worker.ps1 start" -WorkingDirectory $root
     $trigger = New-ScheduledTaskTrigger -Daily -At $Matches[1]
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
+    # The token's own name: over OpenSSH gk reports USERDOMAIN=WORKGROUP, and 'WORKGROUP\transfer' maps to no SID (0x80070534).
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -Priority 7
-    Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-    "installed '$task': daily at $($Matches[1]) as $env:USERNAME (S4U), runs 'start'; remove with schedule-remove"
+    try { Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null }
+    catch { "schedule-install FAILED: $($_.Exception.Message)"; exit 8 }
+    "installed '$task': daily at $($Matches[1]) as $me (S4U), runs 'start'; remove with schedule-remove"
   }
   'schedule-remove' {
     if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $task -Confirm:$false; "removed '$task'" } else { 'not installed' }
