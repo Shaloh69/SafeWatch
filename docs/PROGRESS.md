@@ -12,7 +12,7 @@
 Started 22:42, so the 06:00 window close (step 1) has not happened yet: read what can be read now, the close moves on.
 | Item | State | Evidence |
 |---|---|---|
-| gk night worker mid-window (read-only) | **alive 22:42** | `status`: run 160392 / worker 111872 / tunnel 127800 / watchdog 117040 all alive, inside 19:00-06:00, next run 11/12 19:00, checkout 624f262, 8.1 GB free; err log ends at the 19:00:15 heartbeat line (no errors since). The 06:00 exit + teardown: next session |
+| gk night worker mid-window (read-only) | **alive 22:42** | `status`: run 160392 / worker 111872 / tunnel 127800 / watchdog 117040 all alive, inside 19:00-06:00, next run 11/12 19:00, checkout 624f262, 8.1 GB free; err log ends at the 19:00:15 heartbeat line (no errors since). The 06:00 exit + teardown: next session. **23:33, after the production restart:** same pids alive (the restart never touched it: DB via vf's sshd, files via SMB) |
 | S-8 to PRODUCTION (owner's yes, AskUserQuestion 22:4x) | **DONE** | **G8 named first, all seen.** Before (0f607f3): anonymous `OPTIONS /api/students` with `Origin: https://evil.example` on prod 127.0.0.1:4001 -> 204 + ACAO `*` (and `*` on /health). `release vf` -> `8af7f06`; `prod-update -Restart`: npm ci x3 + both builds, 6 services started, "update done". After: same preflight 204 with **no ACAO** (locally and through the public tunnel), `/health` 200 no ACAO, checkout 8af7f06, all 6 `SafeWatch*` Running, admin `:4080/login` 200 over Tailscale, new teacher Quick Tunnel `/login` 200 (URL from prod-url.ps1, changed again), anonymous `/api/students/1/embeddings` 401 via the tunnel. No migrations. Undo: release 0f607f3 + the same update. Same-origin claim checked in code first (`proxy.js`, empty `NEXT_PUBLIC_API_URL`); the worker never calls the API (grep) |
 | S2.3 undo path in the UI: admin "Saved faces" list + Remove in the student sheet (step 5) | **PASS** | `saved-faces-ui.mjs` (new, 13 checks, 3 synthetic embeddings + the fixture silhouette, removed after) **seen failing** on gk's old build (API 3/3, UI: no list), then 13/13 on the rebuilt dashboards: list = SQL in both themes, thumbnail only for an image source (clip -> placeholder, server-side), cancel deletes nothing, remove deletes exactly that row (SQL) and the list drops by one, teacher sheet has no list and makes no 403 call. **Shots read:** first build said "From A Named Sighting" (CSS capitalize) and cut off the confirm line: both fixed, rebuilt, re-read. teacher-scope-api + student-profile-ui still PASS. Design (R-26): admin only (twin component gets `role`; the API stays the gate), own fetch from the DB-backed `GET /embeddings` so it works with AIserver offline, `source_url` signed like every crop (thumbnail), Remove behind a confirm, toast with the server's message. **G8 named first:** in Chrome on the dev admin the sheet lists the fixture student's saved faces (count = SQL), Remove + confirm drops the row on screen AND in `face_embeddings` (SQL), cancel deletes nothing, the teacher sheet shows no list (and its API call would 403); shots in both themes read |
 
@@ -71,7 +71,10 @@ auth, worker night window + "off until", Pi relay-only install (real MediaMTX), 
 **2026-11-11 S3 session 7:** vf access done (owner) + ghost firewall rules cleared; gk worker INSTALLED (task Ready 19:00, `624f262`).
 **2026-11-11 S3 session 8:** G1 CLOSED (first 19:00 run seen: S4U shares, engines, heartbeat). Security S-3 + S-4 fixed and
 DEPLOYED to production (owner yes, `0f607f3`; teacher URL changed); S-8 fixed in dev (`5ddb7b0`, not deployed).
-(continuation: `docs/track/CONTINUE-S3-SESSION-9.md`.) Next: (1) read the 06:00 window close on gk (`worker exited (0)`,
+**2026-11-11 S3 session 9 (22:42–23:4x):** S-8 DEPLOYED to production (owner yes, `8af7f06`; evil.example preflight ACAO
+`*` → none, local + tunnel; teacher URL changed again). Admin "Saved faces" + Remove (S2.3 undo UI) PASS in dev (`87715da`,
+NOT in production: its own yes). The 06:00 window close was still ahead (session started 22:42): read it next.
+(continuation: `docs/track/CONTINUE-S3-SESSION-10.md`.) Earlier next list: (1) read the 06:00 window close on gk (`worker exited (0)`,
 `tunnel closed, shares disconnected`) + production Camera health; (2) a yes to deploy S-8 (release vf + prod-update -Restart);
 (3) the physical test (PHYSICAL-TEST §3–4, owner); then calibrate on that footage only (S5.3).
 Older NEXT-STEP history (S3 sessions 4–5, pre-production server notes) → `progress-log/2026-11.md`.
@@ -219,6 +222,7 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-11 | S3 session 9 (S-8 prod deploy, Saved faces UI; short session) | No symptoms in judgement. Slips: my build-wait loop's quoted remote `Select-String` matched nothing, so it waited 20 min to "time out" on a build that had long finished (rewritten as a file script through `dev-hosts on`); a test bug (removed the image face, then expected its thumbnail in the light pass). Found only by reading the shots: CSS `capitalize` gave "From A Named Sighting", and a truncated confirm line |
 | 2026-11-11 | S3 session 7 (gk worker install, vf firewall) | No symptoms in judgement. Slips: G2 (script fixes before the dated table; table added right after), a Bash heredoc collapsed `\\` in a remote test script (caught by reading the file, not the output). Two scripts reported success on failure paths before this session (`schedule-install`'s "installed"; netsh 0x2 not treated as fatal) |
 | 2026-11-11 | S3 session 6 (physical-test readiness: S-1, night window, Pi relay, prod scripts, D-18 crop) | No symptoms in judgement. Slips caught by running, not by reading: `$m`/`$M` are one PowerShell variable (prod-migrate's dev rehearsal), a `python -` that hung Git Bash (stopped), sed failed on doubled backslashes in JS (redone with Edit, as the rule says), `relay.sh` failing `bash -n` since the original (em-dash in `${:?}`), a `.env.local` overwrite that would have dropped the prod app name (caught by grep before any run), a wrong suite fixture (student not enrolled) and toast copy that said "tonight" for a daytime window (caught by reading the screenshot). Auto mode refused 3 actions (read-only prod DB query, gk prod status smoke, real footage to gk): respected, recorded as G1 items, no workaround. G1 went to 2 (over the limit) and is reported |
 | 2026-11-11 | S3 session 5 (R-28 gk, watcher, R-12, R-9, steel-toe plan, D-18 cost) | No symptoms in judgement. **One real mistake on a guest PC:** ran the python.org installer on gk without first checking for an existing Python 3.12; it upgraded UniThrift's per-user Python in place (verified working, reported, guarded, NuGet build used instead). Test bugs caught as test bugs (mysql2 returns JSON columns parsed, twice; a `process.exit` crash on gk); PowerShell 5.1 stripped inner quotes in two remote one-liners (re-run from files). Nothing claimed without seeing it: the skew fix was seen live over SMB, R-12/R-9 seen failing then passing on the live dev API |
@@ -243,6 +247,13 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 ### 2026-11-09 — S6 sessions 1–4 (redesign, Kaggle run 1, server PC dev + prod) → `progress-log/2026-11.md`
 
 ### 2026-11-10 — S6 sessions 5–6 (Analytics, Camera health, D-29, D-30, S4.2) → `progress-log/2026-11.md`
+
+### 2026-11-11 — S3 session 9: S-8 in production, Saved faces UI
+Started 22:42, so the 06:00 close could not be read yet; the worker was seen alive mid-window instead. One yes
+(AskUserQuestion): S-8 to production. Same-origin claim and "the worker never calls the API" checked in code BEFORE asking;
+G8 seen before (ACAO `*`) and after (none, local + public tunnel; 6 services Running; :4080 + tunnel /login 200; worker pids
+unchanged). Then step 5's admin "remove this face" button (R-26 design, dev only). **Not run:** push, Pi, production DB writes,
+the Saved-faces deploy, anything on the kiosk.
 
 ### 2026-11-11 — S3 session 7: gk production worker installed (vf access, ghost firewall rules, schedule)
 PROGRESS rotated 388 → 234 lines (S3 sessions 1–4 tables + logs, the dev-hosts table and the old NEXT-STEP history went to
