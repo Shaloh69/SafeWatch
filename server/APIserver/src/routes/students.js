@@ -6,6 +6,7 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { withCropUrls } = require('../services/media');
+const { isAdmin, canStudent } = require('../services/access');   // S-4
 
 const upload = multer({ storage: multer.memoryStorage() });
 const ENROLLMENT_ANGLES = ['front', 'down', 'left', 'right', 'no_glasses'];
@@ -75,12 +76,21 @@ router.patch(
   async (req, res, next) => {
     try {
       const { name, student_number } = req.body;
-      await query(
+      // S-4: a teacher renames only their own students (services/access.js); an admin anyone.
+      if (!(await canStudent(req.user, req.params.id))) {
+        const [st] = await query('SELECT id FROM students WHERE id = ?', [req.params.id]);
+        return st ? res.status(403).json({ error: 'Only an admin can rename a student who is not yours' })
+                  : res.status(404).json({ error: 'Student not found' });
+      }
+      // enrolled_by = the FIRST enroller (a later rename or link never takes it over); a TEACHERS foreign key (D-24):
+      // an admin's id never goes there (it credited teacher id 1).
+      const r = await query(
         `UPDATE students
-         SET name = ?, student_number = ?, enrolled_by = ?, is_enrolled = 1, updated_at = NOW()
+         SET name = ?, student_number = ?, enrolled_by = COALESCE(enrolled_by, ?), is_enrolled = 1, updated_at = NOW()
          WHERE id = ?`,
-        [name, student_number || null, req.user.id, req.params.id]
+        [name, student_number || null, isAdmin(req.user) ? null : req.user.id, req.params.id]
       );
+      if (!r.affectedRows) return res.status(404).json({ error: 'Student not found' });
       res.json({ success: true });
     } catch (e) {
       next(e);
@@ -102,6 +112,12 @@ router.post(
   validate,
   async (req, res, next) => {
     try {
+      // S-4: a face added to someone else's student would make the camera recognise the wrong person as them.
+      if (!(await canStudent(req.user, req.params.id))) {
+        const [st] = await query('SELECT id FROM students WHERE id = ?', [req.params.id]);
+        return st ? res.status(403).json({ error: 'That student is not one of yours' })
+                  : res.status(404).json({ error: 'Student not found' });
+      }
       if (!req.file) return res.status(400).json({ error: 'No image uploaded' });
 
       const form = new FormData();
@@ -151,6 +167,44 @@ router.get(
       if (e.request) {
         return res.status(503).json({ error: 'Face recognition service offline' });
       }
+      next(e);
+    }
+  }
+);
+
+// S2.3 undo path (admin only): the faces a student is recognised by, without the vectors (S-10), and deleting one
+// (e.g. a wrong Unknown naming). The AIserver/worker embedding caches are refreshed after a delete.
+router.get(
+  '/:id/embeddings',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const rows = await query(
+        'SELECT id, student_id, source_url, angle, created_at FROM face_embeddings WHERE student_id = ? ORDER BY id', [req.params.id]);
+      res.json(rows);
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+router.delete(
+  '/:id/embeddings/:embeddingId',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  param('embeddingId').isInt({ min: 1 }).withMessage('embeddingId must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const r = await query('DELETE FROM face_embeddings WHERE id = ? AND student_id = ?', [req.params.embeddingId, req.params.id]);
+      if (!r.affectedRows) return res.status(404).json({ error: 'No such face for that student' });
+      await axios.post(`${process.env.AI_SERVER_URL}/api/faces/refresh-cache`, null, {
+        headers: { 'x-internal-key': process.env.INTERNAL_API_KEY },
+      }).catch(() => {});
+      res.json({ success: true, deleted: Number(req.params.embeddingId) });
+    } catch (e) {
       next(e);
     }
   }

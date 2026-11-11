@@ -19,18 +19,37 @@ failing.
       after the client change, so not seen failing)
 
 ## S2.2 — S-3 Teacher scoping
-- [ ] One helper, e.g. `assertScheduleAccess(req, scheduleId)`, used by every route that takes a
+- [x] One helper, e.g. `assertScheduleAccess(req, scheduleId)`, used by every route that takes a
       `schedule_id`
-- [ ] `/unknowns` and `/alerts` scoped to the teacher's cameras or schedules (exact rule decided
+      **Done 2026-11-11** (`services/access.js`: `canSchedule` / `canUnknown` / `canStudent`; used by GET /schedules/:id,
+      attendance summary + export + manual, unknown enroll + instructor; list routes keep their `teacher_id = ?` filter).
+      Found unscoped and fixed: GET /schedules/:id and GET /attendance/summary/:id (any class's roll + face crops)
+- [x] `/unknowns` and `/alerts` scoped to the teacher's cameras or schedules (exact rule decided
       with R-1)
+      (GET /unknowns: own classes + class-less, 2026-11-09; /alerts admin-only since R-9, 2026-11-11; 2026-11-11 the
+      unknown ACTIONS too: enroll/instructor on another teacher's Unknown -> 403. R-1's `schedule_students` was never
+      built: "a teacher's student" = enrolled by them or seen by the camera in their class, see S2.3)
 - [ ] The S1.2 matrix goes green
 
 ## S2.3 — S-4 Enrollment integrity
-- [ ] Linking an unknown to an existing student doesn't overwrite name or number unless the user is
+- [x] Linking an unknown to an existing student doesn't overwrite name or number unless the user is
       an admin (or per ruling)
-- [ ] Run the face-quality check (`app/quality.py`) on unknown-derived embeddings before saving, or
+      **Done 2026-11-11** (R-26 rule: a teacher renames, re-faces or links only their own students = enrolled by them or
+      a CAMERA attendance row in their class, never a manual mark; linking without a rename also allowed for the
+      system's own possible match; admin anything). Same hole closed in PATCH /students/:id/name and
+      POST /students/:id/enroll-face; re-naming a non-pending Unknown -> 409 (it enrolled the faces twice);
+      `enrolled_by` keeps the FIRST enroller and never takes an admin id (an admin rename credited teacher id 1).
+      `tests/e2e/teacher-scope-api.mjs` **seen failing** (19 FAIL: B's Unknown named, a student's name + number
+      hijacked, 4 duplicate faces; later the attendance summary 200), then 31/31 on the live dev API, every refusal
+      checked in SQL
+- [x] Run the face-quality check (`app/quality.py`) on unknown-derived embeddings before saving, or
       flag them `source='cctv'`
-- [ ] An undo path: delete a specific `face_embeddings` row, then refresh the cache
+      (production path: the worker stores an Unknown's embedding only from a gated face: `walkby.py` size
+      `MIN_FACE_PX`, detector score, blur, yaw, ranked by `quality.frame_quality_score`; code read 2026-11-11)
+- [x] An undo path: delete a specific `face_embeddings` row, then refresh the cache
+      (2026-11-11, API only: admin `GET /api/students/:id/embeddings` (no vectors) + `DELETE .../embeddings/:eid`
+      (404 through another student's URL) + refresh-cache; teacher 403, anonymous 401, in teacher-scope-api. No
+      dashboard button yet)
 
 ## S2.4 — S-2 Video access (changed by R-14: no live feed)
 - [ ] Remove the public `media.<domain>` tunnel hostname. MediaMTX is reachable only on the tailnet

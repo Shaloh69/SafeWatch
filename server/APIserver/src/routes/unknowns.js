@@ -7,6 +7,7 @@ const { query } = require('../db');
 const realtime = require('../services/realtime');   // S-1 scoped emits
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { isAdmin, canUnknown, canStudent } = require('../services/access');   // S-3 / S-4
 
 // GET /api/unknowns?status=pending — teacher sees pending unknowns
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -78,8 +79,25 @@ router.post(
       // Get the unknown detection
       const [unknown] = await query('SELECT * FROM unknown_detections WHERE id = ?', [req.params.id]);
       if (!unknown) return res.status(404).json({ error: 'Unknown detection not found' });
+      // S-3: only an Unknown from the teacher's own class (or with no class yet, as listed).
+      if (!(await canUnknown(req.user, unknown))) return res.status(403).json({ error: 'That unknown is not from one of your classes' });
+      // Naming it twice would enroll its faces twice (and re-run the backfill).
+      if (unknown.status !== 'pending') return res.status(409).json({ error: `That unknown is already ${unknown.status}` });
 
       let studentId = existing_student_id;
+      if (studentId) {
+        const [st] = await query('SELECT id FROM students WHERE id = ?', [studentId]);
+        if (!st) return res.status(404).json({ error: 'Student not found' });
+        // S-4: linking adds this face to that student, a name overwrites theirs. A teacher may do either only to their
+        // own students (services/access.js); confirming the system's own possible match (no rename) is also allowed.
+        if (!isAdmin(req.user)) {
+          const own = await canStudent(req.user, studentId);
+          const suggested = Number(unknown.possible_match_student_id) === Number(studentId);
+          if (name ? !own : !(own || suggested)) {
+            return res.status(403).json({ error: name ? 'Only an admin can rename a student who is not yours' : 'That student is not one of yours' });
+          }
+        }
+      }
 
       if (!studentId) {
         // Create new student record
@@ -92,7 +110,7 @@ router.post(
         // Re-linking to an existing student WITH a new name/number supplied
         // -- overwrite them.
         await query(
-          'UPDATE students SET name = ?, student_number = ?, enrolled_by = COALESCE(?, enrolled_by), is_enrolled = 1 WHERE id = ?',
+          'UPDATE students SET name = ?, student_number = ?, enrolled_by = COALESCE(enrolled_by, ?), is_enrolled = 1 WHERE id = ?',
           [name, student_number || null, req.user.role === 'teacher' ? req.user.id : null, studentId]
         );
       } else {
@@ -103,7 +121,7 @@ router.post(
         // outright, and even if it didn't, blanking out an already-correct
         // name would be wrong here regardless).
         await query(
-          'UPDATE students SET enrolled_by = COALESCE(?, enrolled_by), is_enrolled = 1 WHERE id = ?',
+          'UPDATE students SET enrolled_by = COALESCE(enrolled_by, ?), is_enrolled = 1 WHERE id = ?',
           [req.user.role === 'teacher' ? req.user.id : null, studentId]
         );
       }
@@ -144,12 +162,12 @@ router.post(
 
       // Mark unknown as enrolled
       // D-24: reviewed_by is a TEACHERS foreign key; an admin's id goes in reviewed_by_admin.
-      const isAdmin = req.user.role === 'admin';
+      const admin = isAdmin(req.user);
       await query(
         `UPDATE unknown_detections
          SET status = 'enrolled', student_id = ?, reviewed_by = ?, reviewed_by_admin = ?, reviewed_at = NOW()
          WHERE id = ?`,
-        [studentId, isAdmin ? null : req.user.id, isAdmin ? req.user.id : null, req.params.id]
+        [studentId, admin ? null : req.user.id, admin ? req.user.id : null, req.params.id]
       );
 
       // Notify connected clients via Socket.IO
@@ -194,18 +212,15 @@ router.post(
   validate,
   async (req, res, next) => {
     try {
-      const isAdmin = req.user.role === 'admin';
-      if (!isAdmin) {
-        const [row] = await query(
-          'SELECT sc.teacher_id FROM unknown_detections ud LEFT JOIN schedules sc ON sc.id = ud.schedule_id WHERE ud.id = ?', [req.params.id]);
-        if (row && row.teacher_id !== null && row.teacher_id !== req.user.id) {
-          return res.status(403).json({ error: 'That unknown is not from one of your classes' });
-        }
+      const admin = isAdmin(req.user);
+      const [row] = await query('SELECT schedule_id FROM unknown_detections WHERE id = ?', [req.params.id]);
+      if (row && !(await canUnknown(req.user, row))) {
+        return res.status(403).json({ error: 'That unknown is not from one of your classes' });
       }
       const r = await query(
         `UPDATE unknown_detections SET status = 'instructor', reviewed_by = ?, reviewed_by_admin = ?, reviewed_at = NOW()
          WHERE id = ? AND status = 'pending'`,
-        [isAdmin ? null : req.user.id, isAdmin ? req.user.id : null, req.params.id]
+        [admin ? null : req.user.id, admin ? req.user.id : null, req.params.id]
       );
       if (!r.affectedRows) return res.status(404).json({ error: 'No pending unknown with that id' });
       realtime.emit('unknown:enrolled', { unknown_id: parseInt(req.params.id), status: 'instructor' }, { unknownId: Number(req.params.id) });

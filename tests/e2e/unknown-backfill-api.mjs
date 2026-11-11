@@ -98,9 +98,10 @@ try {
   const [[c3]] = await db.query('SELECT COUNT(*) n FROM attendance_logs WHERE student_id = ?', [n3.b?.student_id || 0]);
   check('no class → 200, 0 rows backfilled, none in the DB', n3.s === 200 && n3.b?.attendance_backfilled === 0 && c3.n === 0, JSON.stringify(n3.b));
 
-  // 4. Naming the same Unknown again adds nothing (idempotent backfill)
+  // 4. Naming the same Unknown again adds nothing. Since S-4 (2026-11-11) the route refuses it (409: it used to enroll
+  // the faces twice); backfill.js stays idempotent for its retry case (the Unknown is still pending after a failure).
   const again = await call('POST', `/api/unknowns/${u1}/enroll`, admin, { existing_student_id: s1 });
-  check('re-naming → 0 backfilled, still 2 rows', again.b?.attendance_backfilled === 0 && (await rows(s1)).length === 2, JSON.stringify(again.b));
+  check('re-naming an enrolled Unknown → 409, still 2 rows', again.s === 409 && (await rows(s1)).length === 2, `${again.s} ${JSON.stringify(again.b)}`);
 } finally {
   await db.query("DELETE FROM events WHERE event_key LIKE 'fx-r12-%'");
   for (const s of made.students) {

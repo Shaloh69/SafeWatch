@@ -6,6 +6,7 @@ const realtime = require('../services/realtime');   // S-1 scoped emits
 const { body, param, query: queryValidator } = require('express-validator');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { canSchedule } = require('../services/access');   // S-3
 
 // GET /api/attendance?schedule_id=&camera_id=&student_id=
 router.get(
@@ -65,10 +66,7 @@ router.get(
     try {
       const { schedule_id } = req.query;
       // S-3: a teacher may only export their own class.
-      if (req.user.role === 'teacher') {
-        const [own] = await query('SELECT id FROM schedules WHERE id = ? AND teacher_id = ?', [schedule_id, req.user.id]);
-        if (!own) return res.status(403).json({ error: 'That class is not yours' });
-      }
+      if (!(await canSchedule(req.user, schedule_id))) return res.status(403).json({ error: 'That class is not yours' });
 
       const rows = await query(
         `SELECT s.student_number,
@@ -109,6 +107,8 @@ router.get(
   validate,
   async (req, res, next) => {
     try {
+      // S-3: a teacher reads only their own classes' roll (names + face crops).
+      if (!(await canSchedule(req.user, req.params.schedule_id))) return res.status(403).json({ error: 'Not one of your classes' });
       const rows = await query(
         `SELECT s.id, s.name, s.student_number,
               COUNT(al.id)        AS total_entries,
@@ -159,9 +159,7 @@ router.post(
       const [schedule] = await query('SELECT id, teacher_id FROM schedules WHERE id = ?', [schedule_id]);
       if (!schedule) return res.status(404).json({ error: 'Schedule not found' });
       // S-3: a teacher may only mark attendance in their own class.
-      if (req.user.role === 'teacher' && schedule.teacher_id !== req.user.id) {
-        return res.status(403).json({ error: 'That class is not yours' });
-      }
+      if (!(await canSchedule(req.user, schedule_id))) return res.status(403).json({ error: 'That class is not yours' });
 
       // The manual path exists specifically for a student with NO clean
       // frame at all this session -- if any row already exists for this

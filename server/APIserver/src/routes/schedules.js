@@ -3,6 +3,7 @@ const { body, param } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { isAdmin } = require('../services/access');   // S-3
 
 // GET /api/schedules — admin sees all, teacher sees only their own
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -40,6 +41,8 @@ router.get(
     try {
       const [row] = await query('SELECT * FROM schedules WHERE id = ?', [req.params.id]);
       if (!row) return res.status(404).json({ error: 'Schedule not found' });
+      // S-3: a teacher reads only the classes they teach (the list is scoped the same way).
+      if (!isAdmin(req.user) && row.teacher_id !== req.user.id) return res.status(403).json({ error: 'Not one of your classes' });
       res.json(row);
     } catch (e) {
       next(e);

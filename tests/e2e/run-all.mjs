@@ -49,6 +49,7 @@ const SUITES = [
   ['camera-health-ui', 'camera-health-ui.mjs', ['@out'], true, false],
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
   ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
+  ['teacher-scope-api', 'teacher-scope-api.mjs', [], false, false],
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],
   ['socket-auth', 'socket-auth.mjs', [], false, false],
   ['socket-live-ui', 'socket-live-ui.mjs', ['@out'], true, false],
