@@ -1,9 +1,9 @@
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 import uvicorn
 import asyncio
+import hmac
 import os
 import time
 import logging
@@ -37,13 +37,8 @@ app = FastAPI(
     version="2.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# S-8: no CORS middleware. Only servers call this app (APIserver, scripts), never a browser; it used to allow every
+# origin with credentials.
 
 
 # ── Shared-secret auth ────────────────────────────────────────────────────────
@@ -65,7 +60,7 @@ async def require_internal_key(request: Request, call_next):
         logger.error("INTERNAL_API_KEY is not set — refusing all non-/health requests")
         return JSONResponse(status_code=503, content={"error": "Server auth not configured"})
 
-    if request.headers.get("x-internal-key") != expected:
+    if not hmac.compare_digest(request.headers.get("x-internal-key", "").encode(), expected.encode()):   # S-8
         return JSONResponse(status_code=401, content={"error": "Invalid or missing internal key"})
 
     return await call_next(request)

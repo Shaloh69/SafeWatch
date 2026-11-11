@@ -27,9 +27,15 @@ const logger = winston.createLogger({
 // ── App ───────────────────────────────────────────────────────────────────
 const app    = express();
 const server = http.createServer(app);
-const io     = new Server(server, { cors: { origin: '*' } });
+// S-8: a browser may read API responses only on the dashboards' origins. Production serves the dashboards and the API
+// from ONE origin (the proxy; the changing Quick Tunnel URL needs nothing), so CORS never applies there; the dev
+// dashboards on gk are cross-origin. CORS_ORIGINS (comma list) overrides the dev default.
+const CORS_ORIGINS = (process.env.CORS_ORIGINS
+  || 'http://127.0.0.1:32000,http://127.0.0.1:32002,http://localhost:3000,http://localhost:3002,http://localhost:3100,http://localhost:3102')
+  .split(',').map((o) => o.trim()).filter(Boolean);
+const io     = new Server(server, { cors: { origin: CORS_ORIGINS } });
 
-app.use(cors());
+app.use(cors({ origin: CORS_ORIGINS }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

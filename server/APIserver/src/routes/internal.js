@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const router = require('express').Router();
 const { query } = require('../db');
 const realtime = require('../services/realtime');   // S-1 scoped emits
@@ -11,9 +12,12 @@ const ALLOWED_EVENTS = new Set(['unknown:detected', 'attendance:marked']);
 // logged-in dashboard user. Same INTERNAL_API_KEY used for fix 2.5's AIserver
 // endpoint auth — one shared secret for all internal machine-to-machine calls,
 // not a second mechanism invented for this route specifically.
+// S-8: constant-time compare on fixed-length digests (timingSafeEqual needs equal lengths; any key length is a 401).
+const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
 function requireInternalKey(req, res, next) {
   const key = req.headers['x-internal-key'];
-  if (!key || key !== process.env.INTERNAL_API_KEY) {
+  const expected = process.env.INTERNAL_API_KEY;
+  if (!key || !expected || !crypto.timingSafeEqual(digest(key), digest(expected))) {
     return res.status(401).json({ error: 'Invalid or missing internal key' });
   }
   next();

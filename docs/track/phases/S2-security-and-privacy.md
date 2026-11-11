@@ -72,8 +72,17 @@ failing.
       image, tampered/login token 401, missing 404, both dashboards render it (`CropImage`, unoptimised for signed
       URLs). Left: the legacy frame-posting path (`storage.py` → Supabase public URLs) is not the production path;
       remove it with the rest of the Supabase leftovers. CLIPS_DIR must be the same folder for API and worker)
-- [ ] CORS limited to the two dashboard origins; timing-safe key compare; plan separate per-Pi keys
+- [x] CORS limited to the two dashboard origins; timing-safe key compare; plan separate per-Pi keys
       (at least documented)
+      **Done 2026-11-11** (APIserver: `CORS_ORIGINS` allowlist on Express + Socket.IO, default = the dev dashboard origins;
+      production is same-origin behind the proxy, so CORS never applies there and the changing tunnel URL needs nothing.
+      AIserver: CORS middleware removed (it allowed `*` with credentials; only servers call it). Key compare:
+      `crypto.timingSafeEqual` on SHA-256 digests (any length → 401, never a 500) and `hmac.compare_digest`. Per-Pi
+      keys: moot since R-14, the relay-only Pi holds no key at all (`raspi-camera-agent/.env.example`), publishing is
+      limited to tailnet addresses by MediaMTX. `tests/e2e/cors-key-api.mjs` **seen failing** (ACAO `*` for
+      evil.example on Express and Socket.IO), then 12/12; `dashboard-ui` + `socket-live-ui` PASS in Chrome (real
+      cross-origin); `deploy/dev-hosts/vf-internal-key-check.ps1` on vf: right key 200, key+1 char 401;
+      `tests/test_s8_internal_key.py` seen failing 2/2, pytest 60 on the kiosk)
 
 ## S2.6 — S-7 Repo
 - [ ] Act on R-3 (make the repo private, or scrub and accept it as public). Run G6 again. Keep

@@ -118,7 +118,7 @@ All offline on the host PC. No cloud AI and no LLM. `DEVICE=cpu` by default
 | **S-5** | No rate limiting on `/api/auth/*/login` | `routes/auth.js`. Carried from `AUDIT_LOG.md` 2026-08-02 | CONFIRMED (carried) |
 | **S-6** | Face and person crops are served from **public** Supabase URLs (`get_public_url`), and S-1 broadcasts those URLs | `server/AIserver/app/storage.py` | CONFIRMED (code). Bucket visibility still to check |
 | **S-7** | **The repo is public, but the README says "closed, all rights reserved"** for a system that holds minors' biometrics. Secret sweep of tracked files: **clean**. The untracked `.claude/settings.json` contains local Docker test passwords (`testpass123`, `local-test-mediamtx-password`), so don't commit it as is | `git -c credential.helper= ls-remote` succeeded anonymously | CONFIRMED. **Ruling needed:** make the repo private, or accept public |
-| **S-8** | CORS `*` on both servers. One shared `INTERNAL_API_KEY` is held by every Pi, AIserver and APIserver, so a stolen Pi lets someone post frames, enroll faces and push socket events | `app/main.py:40`, `index.js:31` | CONFIRMED. Lower priority |
+| **S-8** | CORS `*` on both servers. One shared `INTERNAL_API_KEY` is held by every Pi, AIserver and APIserver, so a stolen Pi lets someone post frames, enroll faces and push socket events | `app/main.py:40`, `index.js:31` | CONFIRMED; **FIXED 2026-11-11** (CORS allowlist / none on AIserver; constant-time key compare). The stolen-Pi case is gone with R-14: the Pi only relays video and holds no key |
 
 ## 4. Defect register (D-n)
 
