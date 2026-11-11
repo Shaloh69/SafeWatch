@@ -24,7 +24,17 @@ $rec = 'D:\SafeWatchData\media\recordings'; $clips = 'D:\SafeWatchData\media\pro
 $fwName = 'SafeWatch SMB - block tailnet except worker PCs'
 $devNames = @('SafeWatch dev SMB - block tailnet except kiosk PC', 'SafeWatch dev SMB: block tailnet except the kiosk PC')
 function Fw-Count($n) { @(netsh advfirewall firewall show rule name="$n" dir=in | Select-String '^Rule Name:').Count }
-function Fw-Delete($n) { while ((Fw-Count $n) -gt 0) { $o = netsh advfirewall firewall delete rule name="$n" dir=in; "firewall: delete '$n': $(($o | Where-Object { $_ }) -join ' ')"; if ($LASTEXITCODE -ne 0) { break } } }
+# netsh's delete fails on vf with "unrecoverable Windows Defender Firewall error (0x2)" for rules netsh itself shows
+# (seen 2026-11-11 on the owner's run); the firewall COM API removes them. At most 10 passes, then report what is left.
+function Fw-Delete($n) {
+  $fw = New-Object -ComObject HNetCfg.FwPolicy2
+  for ($i = 0; $i -lt 10 -and (Fw-Count $n) -gt 0; $i++) {
+    $o = netsh advfirewall firewall delete rule name="$n" dir=in
+    if ($LASTEXITCODE -eq 0) { "firewall: deleted '$n' (netsh)"; continue }
+    try { $fw.Rules.Remove($n); "firewall: deleted one '$n' (COM; netsh: $(($o | Where-Object { $_ }) -join ' '))" }
+    catch { "firewall: could not delete '$n': $($_.Exception.Message)"; break }
+  }
+}
 
 if ($Undo) {
   Remove-SmbShare -Name SafeWatchRec -Force -ErrorAction SilentlyContinue

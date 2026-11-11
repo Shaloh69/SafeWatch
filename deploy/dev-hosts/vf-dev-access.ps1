@@ -24,7 +24,16 @@ $fwNames = @($fwName, 'SafeWatch dev SMB: block tailnet except the kiosk PC')   
 # The NetSecurity cmdlets are broken on this PC (New-NetFirewallRule creates the rule, then errors reading it back;
 # Get-NetFirewallRule lists nothing), so the firewall part uses netsh only.
 function Fw-Count($n) { @(netsh advfirewall firewall show rule name="$n" dir=in | Select-String '^Rule Name:').Count }
-function Fw-Delete($n) { if ((Fw-Count $n) -gt 0) { $o = netsh advfirewall firewall delete rule name="$n" dir=in; "firewall: delete '$n': $(($o | Where-Object { $_ }) -join ' ') (exit $LASTEXITCODE)" } }
+# netsh's delete fails on vf with "(0x2)" for rules it shows (2026-11-11); fall back to the firewall COM API.
+function Fw-Delete($n) {
+  $fw = New-Object -ComObject HNetCfg.FwPolicy2
+  for ($i = 0; $i -lt 10 -and (Fw-Count $n) -gt 0; $i++) {
+    $o = netsh advfirewall firewall delete rule name="$n" dir=in
+    if ($LASTEXITCODE -eq 0) { "firewall: deleted '$n' (netsh)"; continue }
+    try { $fw.Rules.Remove($n); "firewall: deleted one '$n' (COM; netsh: $(($o | Where-Object { $_ }) -join ' '))" }
+    catch { "firewall: could not delete '$n': $($_.Exception.Message)"; break }
+  }
+}
 
 if ($Undo) {
   $kept = Get-Content $auth | Where-Object { $_ -notmatch 'sw-dev-(gk-tunnel|gk-ctl|kiosk-tunnel)$' }
