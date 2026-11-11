@@ -61,11 +61,11 @@ free RAM vf 10.5 / gk 5.9 / kiosk 5.7 GB. Stack: dev hosts only (R-30); producti
 (continuation: `docs/track/CONTINUE-S3-SESSION-8.md`; runbook: `deploy/PHYSICAL-TEST.md`). Built + verified: S-1 socket
 auth, worker night window + "off until", Pi relay-only install (real MediaMTX), d23 re-run, S3.8 closed (9/9).
 **2026-11-11 S3 session 7:** vf access done (owner) + ghost firewall rules cleared; gk worker INSTALLED (task Ready 19:00, `624f262`).
-**Open G1 (1):** the first scheduled run is unseen. Check after 19:00 (read-only): `gk-prod-worker.ps1 status` + the tail of
-`E:\SafeWatch\logs\prod-worker.log` (tunnel up, both shares mounted, worker started, idle: no recordings yet) and production
-Camera health (:4080) showing the worker running, then "off until 19:00" after 06:00. Risk to watch: `net use` under an S4U
-task (no stored password) — explicit credentials should work; the log says.
-Then the physical test (PHYSICAL-TEST §3–4); then calibrate on that footage only (S5.3).
+**2026-11-11 S3 session 8:** G1 CLOSED (first 19:00 run seen: S4U shares, engines, heartbeat). Security S-3 + S-4 fixed and
+DEPLOYED to production (owner yes, `0f607f3`; teacher URL changed); S-8 fixed in dev (`5ddb7b0`, not deployed).
+(continuation: `docs/track/CONTINUE-S3-SESSION-9.md`.) Next: (1) read the 06:00 window close on gk (`worker exited (0)`,
+`tunnel closed, shares disconnected`) + production Camera health; (2) a yes to deploy S-8 (release vf + prod-update -Restart);
+(3) the physical test (PHYSICAL-TEST §3–4, owner); then calibrate on that footage only (S5.3).
 Older NEXT-STEP history (S3 sessions 4–5, pre-production server notes) → `progress-log/2026-11.md`.
 
 ## G2 PHASE TABLES — S3 sessions 1–4 + 2b, DEV-HOSTS (R-30), S6 sessions 1–6, S3.0 slice, S4, S0 → `progress-log/2026-11.md` (rotated 2026-11-10 / 2026-11-11)
