@@ -34,7 +34,8 @@ against a real MediaMTX, migration script rehearsed on the dev DB. 23 e2e suites
 
 **Status 2026-11-11:** steps 1–8 DONE (owner's yeses). Step 6 needed a fix for ghost firewall rules on vf (see
 `deploy/prod-worker/README.md` "Gotchas"); step 8's task ran its first night on 2026-11-11 (19:00: tunnel, shares, engines, heartbeat seen). The S-3/S-4
-teacher-scope fix is in production since 17:4x that day (`0f607f3`; the teacher Quick Tunnel URL changed then).
+teacher-scope fix is in production since 17:4x that day (`0f607f3`), the S-8 CORS/key fix since 22:5x (`8af7f06`); the teacher
+Quick Tunnel URL changes on every such restart (`prod-url.ps1`).
 
 ## 3. Camera + Pi
 9. Admin Console → Cameras: add the camera (its RTSP URL; the id is used by the Pi). Draw the **entrance region** on
