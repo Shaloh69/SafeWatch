@@ -13,4 +13,20 @@ Setup on gk already done for the R-28 measurement: `E:\SafeWatch\py312` (NuGet P
 `E:\SafeWatch\models\ppe_openvino_model`, `E:\SafeWatch\insightface\models\buffalo_l`. Code: `node tools/dev-hosts.mjs
 release gk --yes-production` (committed HEAD only; never the dev checkout, which every test run re-syncs).
 
-Status 2026-11-11: written and parse-checked; NOT run (each step waits for its yes). Logs: `E:\SafeWatch\logs\prod-worker*.log`.
+Status 2026-11-11 (S3 session 7): `vf-prod-access.ps1` run (owner), env copied, `release gk` at 624f262,
+`schedule-install` done (task `SafeWatchProdWorker` Ready, next run 19:00). Seen from gk as swprod: `SafeWatchRec` mounts
+read-only (write refused), `SafeWatchClips` mounts and accepts write + delete; vf:445 reachable from gk and the kiosk.
+First real run = 19:00 that night. Logs: `E:\SafeWatch\logs\prod-worker*.log`.
+
+## Gotchas found on the first run
+- **Ghost firewall rules on vf.** The old dev rules (2 made by `New-NetFirewallRule`, 1 by netsh) were in the firewall's
+  ACTIVE store but not its persistent store, so `netsh delete` and the COM `Rules.Remove` both fail with 0x2 ("file not
+  found") while netsh still lists them, and they kept blocking gk (block beats allow). MpsSvc can't be restarted by
+  admins (its SDDL has no stop right); a reboot would drop them. Fix used (owner's yes): per ghost ID,
+  `New-NetFirewallRule -Name '{id}' -Enabled False -PolicyStore PersistentStore` (it says "already exists" but writes the
+  stored copy), then `Remove-NetFirewallRule -Name '{id}' -PolicyStore PersistentStore` removes it from both stores.
+  List ghosts: `Get-NetFirewallRule -PolicyStore ActiveStore` vs `-PolicyStore PersistentStore`.
+- **USERDOMAIN over OpenSSH on gk is `WORKGROUP`**: `WORKGROUP\transfer` maps to no SID. Use
+  `[Security.Principal.WindowsIdentity]::GetCurrent().Name` (DESKTOP-GKLHCRI\transfer).
+- **Bash heredocs on the laptop collapse `\\` to `\`** in scripts written for remote PowerShell (a UNC became
+  `\100.73.32.85\...` → `net use` error 67). Write such scripts with the Write tool.

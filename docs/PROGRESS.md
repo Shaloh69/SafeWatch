@@ -5,8 +5,16 @@
 
 ## STATUS LINE (paste at the top of every response)
 ```
-[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 4/11 fixed (S-1, S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 23 suites · pytest 58 · node 24 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: PROD RUNNING since 2026-11-11 (owner yes; code 0bcdc71, s30b-s39 applied) · G1 debt 1 (gk worker scripts wait for the owner's vf-prod-access run)]
+[S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 4/11 fixed (S-1, S-5, S-10, S-11; S-3 part; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 23 suites · pytest 58 · node 24 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: PROD RUNNING since 2026-11-11 (owner yes; code 0bcdc71, s30b-s39 applied) · gk prod worker INSTALLED 2026-11-11 (task Ready 19:00, shares seen from gk) · G1 debt 1 (first 19:00 run unseen)]
 ```
+
+## G2 PHASE TABLE — S3 session 7: gk production worker install (2026-11-11, from `CONTINUE-S3-SESSION-7.md` step 1)
+**G2 slip, reported:** I made the three deploy-script fixes below before writing this table (it was written right after).
+| Item | State | Evidence |
+|---|---|---|
+| Owner: `vf-prod-access.ps1` + env copy to gk | **done (owner)** | swprod, both shares, the combined rule x1, env file; scp to gk 185 B. Its netsh delete of the 3 old dev kiosk-only rules failed (0x2) |
+| Old dev SMB block rules still blocking gk (gk→vf:445 **False**, kiosk True) | **FIXED (owner's yes ×2)** | Script fix `0b0d19f` (COM fallback) re-run: COM failed too (0x80070002). Cause: **ghost rules** in the ACTIVE store only (`{F256874C}` netsh, `{c69c0228}`/`{d3201660}` New-NetFirewallRule; persistent store + registry hold only the combined rule; MpsSvc not stoppable by admins). Fix per ID: add a disabled stored copy with the same ID, then `Remove-NetFirewallRule -PolicyStore PersistentStore` → active + stored both gone. **G8 named first, seen:** only `SafeWatch SMB - block tailnet except worker PCs` active; gk→vf:445 **True**, kiosk still True; from gk as swprod: `SafeWatchRec` mounted, write **refused**; `SafeWatchClips` mounted, write+delete ok. Runbook: `deploy/prod-worker/README.md` "Gotchas" |
+| `release gk` + `schedule-install` + `status` | **installed; first run unseen (G1)** | First install FAILED (0x80070534: over OpenSSH `USERDOMAIN=WORKGROUP` → no SID) while printing "installed" → fix `624f262` (token name, exit 8 on failure), re-released. `status`: task **Ready, next run 2026-11-11 19:00**, checkout `624f262`, window 19:00-06:00, free RAM 6.7 GB. Auto mode refused a manual `Start-ScheduledTask` (outside the window it would only have logged its refusal) |
 
 ## G2 PHASE TABLE — S3 session 6: ready for the physical test (2026-11-11, user: "go ahead on everything and do whats reccomended whats left for us to develop and implement before i can run a full physical test")
 Item 0 decided as recommended: gk's per-user Python stays 3.12.10. P2/G11 actions are prepared and asked together at the end
@@ -36,11 +44,14 @@ free RAM vf 10.5 / gk 5.9 / kiosk 5.7 GB. Stack: dev hosts only (R-30); producti
 
 ## NEXT CONCRETE STEP
 **2026-11-11 S3 session 6 DONE: development complete; PRODUCTION RUNNING (owner yes: code 0bcdc71, 4 migrations, 6 services; full e2e 22/22 asserting PASS + replays-ui shots read)**
-(continuation: `docs/track/CONTINUE-S3-SESSION-7.md`; runbook: `deploy/PHYSICAL-TEST.md`). Built + verified: S-1 socket
+(continuation: `docs/track/CONTINUE-S3-SESSION-8.md`; runbook: `deploy/PHYSICAL-TEST.md`). Built + verified: S-1 socket
 auth, worker night window + "off until", Pi relay-only install (real MediaMTX), d23 re-run, S3.8 closed (9/9).
-**Open G1 (1):** the gk production worker scripts wait for the owner's `vf-prod-access.ps1` run (D-18 closed: crop is the default).
-Next: the owner runs vf-prod-access.ps1 + the env copy; then `release gk` + `schedule-install` (already approved);
-then the physical test (PHYSICAL-TEST §3–4); then calibrate on that footage only (S5.3).
+**2026-11-11 S3 session 7:** vf access done (owner) + ghost firewall rules cleared; gk worker INSTALLED (task Ready 19:00, `624f262`).
+**Open G1 (1):** the first scheduled run is unseen. Check after 19:00 (read-only): `gk-prod-worker.ps1 status` + the tail of
+`E:\SafeWatch\logs\prod-worker.log` (tunnel up, both shares mounted, worker started, idle: no recordings yet) and production
+Camera health (:4080) showing the worker running, then "off until 19:00" after 06:00. Risk to watch: `net use` under an S4U
+task (no stored password) — explicit credentials should work; the log says.
+Then the physical test (PHYSICAL-TEST §3–4); then calibrate on that footage only (S5.3).
 Older NEXT-STEP history (S3 sessions 4–5, pre-production server notes) → `progress-log/2026-11.md`.
 
 ## G2 PHASE TABLES — S3 sessions 1–4 + 2b, DEV-HOSTS (R-30), S6 sessions 1–6, S3.0 slice, S4, S0 → `progress-log/2026-11.md` (rotated 2026-11-10 / 2026-11-11)
@@ -177,14 +188,16 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 
 ## G1 — UNVERIFIED CHUNKS (max 1)
 - **2026-11-11 production worker + access scripts**: `release`, `prod-update.ps1`, `prod-migrate.ps1`, `prod-services start`
-  now PROVEN LIVE (owner's yes, see PHYSICAL-TEST log below). Still unrun: `vf-prod-access.ps1` (owner runs it, elevated)
-  and `deploy/prod-worker/gk-prod-worker*.ps1` (schedule-install after the env file arrives). Closes when
-  `gk-prod-worker.ps1 status` shows the schedule and Camera health shows the worker (or "off until 19:00").
+  now PROVEN LIVE (owner's yes, see PHYSICAL-TEST log below). **2026-11-11 S3 session 7:** `vf-prod-access.ps1` run (owner),
+  shares seen from gk as swprod, `schedule-install` + `status` seen (Ready, next run 19:00). Still unseen: the scheduled
+  `start` → `gk-prod-worker-run.ps1` under S4U (tunnel, net use, worker, heartbeat). Closes when the prod-worker log shows
+  the worker up and Camera health shows it running (or "off until 19:00" after the window).
 *(D-18 `FACE_CROP=persons` CLOSED 2026-11-11: measured on 0084 with the owner's yes, now the default. G1 back to 1.)*
 
 ## CONTEXT DEGRADATION LOG (G5, including "no symptoms")
 | Date | Boundary | Result |
 |---|---|---|
+| 2026-11-11 | S3 session 7 (gk worker install, vf firewall) | No symptoms in judgement. Slips: G2 (script fixes before the dated table; table added right after), a Bash heredoc collapsed `\\` in a remote test script (caught by reading the file, not the output). Two scripts reported success on failure paths before this session (`schedule-install`'s "installed"; netsh 0x2 not treated as fatal) |
 | 2026-11-11 | S3 session 6 (physical-test readiness: S-1, night window, Pi relay, prod scripts, D-18 crop) | No symptoms in judgement. Slips caught by running, not by reading: `$m`/`$M` are one PowerShell variable (prod-migrate's dev rehearsal), a `python -` that hung Git Bash (stopped), sed failed on doubled backslashes in JS (redone with Edit, as the rule says), `relay.sh` failing `bash -n` since the original (em-dash in `${:?}`), a `.env.local` overwrite that would have dropped the prod app name (caught by grep before any run), a wrong suite fixture (student not enrolled) and toast copy that said "tonight" for a daytime window (caught by reading the screenshot). Auto mode refused 3 actions (read-only prod DB query, gk prod status smoke, real footage to gk): respected, recorded as G1 items, no workaround. G1 went to 2 (over the limit) and is reported |
 | 2026-11-11 | S3 session 5 (R-28 gk, watcher, R-12, R-9, steel-toe plan, D-18 cost) | No symptoms in judgement. **One real mistake on a guest PC:** ran the python.org installer on gk without first checking for an existing Python 3.12; it upgraded UniThrift's per-user Python in place (verified working, reported, guarded, NuGet build used instead). Test bugs caught as test bugs (mysql2 returns JSON columns parsed, twice; a `process.exit` crash on gk); PowerShell 5.1 stripped inner quotes in two remote one-liners (re-run from files). Nothing claimed without seeing it: the skew fix was seen live over SMB, R-12/R-9 seen failing then passing on the live dev API |
 | 2026-11-10 | S3 session 4 (R-27/28/29, worker_status, Detection settings, R-28 runbook) | No symptoms in judgement. Slips caught: (1) a heredoc for TSX again (bash quote error, nothing applied; redone with Edit, as the rule says), and a Python patch that turned `
@@ -209,11 +222,15 @@ AIserver (7 + health): `GET /` · `GET /api/stats` · `POST /api/detect` · `POS
 
 ### 2026-11-10 — S6 sessions 5–6 (Analytics, Camera health, D-29, D-30, S4.2) → `progress-log/2026-11.md`
 
-### 2026-11-11 — S3 session 7: waiting on the owner's vf-prod-access run
+### 2026-11-11 — S3 session 7: gk production worker installed (vf access, ghost firewall rules, schedule)
 PROGRESS rotated 388 → 234 lines (S3 sessions 1–4 tables + logs, the dev-hosts table and the old NEXT-STEP history went to
-`progress-log/2026-11.md`). Checked read-only over ssh: on vf, no `swprod` user, no `SafeWatchRec`/`SafeWatchClips` shares
-and no `secrets\gk-prod-worker.env`; on gk, no `E:\SafeWatch\secrets\prod-worker.env`. So `vf-prod-access.ps1` has not
-run yet, and step 1 (`release gk` + `schedule-install`) waits. I built nothing new: G1 stays at 1.
+`progress-log/2026-11.md`). First check: vf-prod-access not yet run. The owner then ran it + the env copy; its delete of the
+old dev SMB rules failed (0x2) and gk stayed blocked. Two yeses (AskUserQuestion): re-run the fixed script (COM fallback:
+also failed), then the surgical fix of the ghost rules (active store only; see the S3 session 7 table). gk's
+`schedule-install` failed on `WORKGROUP\transfer` and printed "installed" anyway: fixed + re-released. Shares proven from
+gk; the task waits for 19:00. My own slip: a heredoc ate a backslash in a test script (`net use` error 67 looked like a
+system fault for one step). **Doc vs repo:** CLAUDE.md says to read a root `memory.md`; the repo has none (durable notes
+live in PROGRESS, the runbooks and the progress log). Not changed: production DB, services, Pi, push.
 
 ### 2026-11-11 — S3 session 6: everything left to develop before the physical test
 User: "go ahead on everything and do whats reccomended whats left for us to develop and implement before i can run a
