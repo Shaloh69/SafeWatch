@@ -38,7 +38,11 @@ try {
   check('CAM 1: walk-bys per day equal SQL', c1.days.every((d) => d.walkbys === (want[d.date] ?? 0)), c1.days.map((d) => d.walkbys).join(','));
   const [[l]] = await db.query("SELECT DATE_FORMAT(MAX(started_at), '%Y-%m-%d %H:%i:%s') w FROM events WHERE camera_id = ?", [cam1.id]);
   check('CAM 1: last walk-by = newest event', String(c1.last_walkby_at).replace('T', ' ').slice(0, 19) === l.w, `${c1.last_walkby_at} vs ${l.w}`);
-  check('CAM 1: online, verdict ok, no silent classes', c1.status === 'online' && c1.verdict === 'ok' && c1.silent_sessions.length === 0, `${c1.verdict} ${c1.reasons.join('; ')}`);
+  // Time of day: a fixture class on CAM 1 may be in session while the suite runs, and no Pi publishes in dev → the API
+  // rightly says 'attention' with exactly that reason (seen 2026-11-11 14:xx). Anything else is still a failure.
+  const liveOnly = c1.verdict === 'attention' && c1.reasons.length === 1 && /in session but the Pi is not publishing/.test(c1.reasons[0]);
+  check('CAM 1: online, verdict ok (or only "class in session, Pi not publishing"), no silent classes',
+    c1.status === 'online' && (c1.verdict === 'ok' || liveOnly) && c1.silent_sessions.length === 0, `${c1.verdict} ${c1.reasons.join('; ')}`);
   const [silentSql] = await db.query(`SELECT sc.id FROM schedules sc WHERE JSON_CONTAINS(sc.camera_ids, CAST(? AS JSON)) AND sc.session_date BETWEEN ? AND ? AND sc.session_date < ?
     AND NOT EXISTS (SELECT 1 FROM events e WHERE e.schedule_id = sc.id AND e.camera_id = ?)`, [String(cam2.id), day(13), day(0), day(0), cam2.id]);
   check('CAM 2: offline → verdict down, silent class windows = SQL', c2.verdict === 'down' && c2.silent_sessions.length === silentSql.length && silentSql.length >= 1 && c2.reasons[0] === 'Camera is offline',

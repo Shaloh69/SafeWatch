@@ -30,11 +30,13 @@ async function open(theme, { vp = { width: 1440, height: 900 }, block } = {}) {
   const page = await ctx.newPage();
   const errors = []; page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text().slice(0, 160)} @ ${m.location()?.url ?? ''}`); }); page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 120)}`));   // prod React reports hydration errors here (D-30)
   if (block) await page.route(block, (r) => r.abort());
+  const seen = { health: null };   // the page's own /api/cameras/health answer (expected counts come from the live API)
+  page.on('response', async (r) => { if (r.url().includes('/api/cameras/health') && r.ok()) seen.health = await r.json().catch(() => null); });
   await page.goto(`${ADMIN}/camera-health`, { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
   await page.getByText(/All cameras healthy|camera.? down|need.? attention|can.t be checked|No cameras yet/).first().waitFor({ timeout: 20000 });
   await page.waitForTimeout(300);
-  return { page, ctx, errors };
+  return { page, ctx, errors, seen };
 }
 const main = (page) => page.locator('main').innerText();
 const [[cam2]] = await db.query("SELECT id, status FROM cameras WHERE name = 'CAM 2 - Welding Bay'");
@@ -63,10 +65,17 @@ try {
   // live action: CAM 2 back online → page shows "needs attention" (it still has a silent window)
   await setStatus(cam2.id, 'online');
   {
-    const { page, ctx } = await open('dark');
+    const { page, ctx, seen } = await open('dark');
     const t = await main(page);
     await page.screenshot({ path: `${out}/camera-health-admin-attention-dark.png`, fullPage: true });
-    check('CAM 2 put online (real PUT) → "1 camera needs attention", no "down"', t.includes('1 camera needs attention') && !/camera.? down/.test(t) && t.includes('Needs attention'));
+    // Count from the API the page itself loaded: a fixture class on CAM 1 can be in session while the suite runs (no Pi
+    // in dev → CAM 1 'attention' too; seen 2026-11-11 14:xx), so the number is not always 1.
+    const cams = seen.health?.cameras ?? [];
+    const n = cams.filter((c) => c.verdict === 'attention').length;
+    const c2v = cams.find((c) => c.id === cam2.id)?.verdict;
+    const want = `${n} camera${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} attention`;
+    check(`CAM 2 put online (real PUT) → CAM 2 'attention', "${want}" (API count), no "down"`,
+      c2v === 'attention' && n >= 1 && t.includes(want) && !/camera.? down/.test(t) && t.includes('Needs attention'), `cam2=${c2v} n=${n}`);
     await ctx.close();
   }
   await setStatus(cam2.id, cam2.status);
