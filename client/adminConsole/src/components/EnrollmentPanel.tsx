@@ -5,11 +5,16 @@
  * Embedded in the Students profile sheet. TWIN COMPONENT: identical in both apps.
  * Goes through APIserver → AIserver; when AIserver is unreachable it says so instead of showing
  * an empty checklist (an empty list would read as "no photos yet").
+ * Admins also get "Saved faces" (S2.3 undo path): every face the student is recognised by, from the DB (works with
+ * AIserver offline), with Remove (e.g. a wrong Unknown naming). The API is the gate (admin only); hiding it for
+ * teachers is UX, not access control.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Camera, CheckCircle2, CloudOff, Loader2, Upload } from 'lucide-react';
+import { Camera, CheckCircle2, CloudOff, Loader2, ScanFace, Trash2, Upload } from 'lucide-react';
 import api from '@/lib/api';
+import CropImage from '@/components/CropImage';
+import { dbUtc } from '@/lib/format';
 
 const ANGLES = [
   { key: 'front', label: 'Front', hint: 'Looking at the camera' },
@@ -19,7 +24,14 @@ const ANGLES = [
   { key: 'no_glasses', label: 'No glasses', hint: 'Without eye shield or glasses' },
 ] as const;
 
-export default function EnrollmentPanel({ studentId }: { studentId: number; studentName?: string }) {
+export default function EnrollmentPanel({ studentId, studentName, role = 'teacher' }: { studentId: number; studentName?: string; role?: 'admin' | 'teacher' }) {
+  const [facesKey, setFacesKey] = useState(0);
+  const panel = <AnglesPanel studentId={studentId} onSaved={() => setFacesKey((k) => k + 1)} />;
+  if (role !== 'admin') return panel;
+  return (<div className="space-y-5">{panel}<SavedFaces key={facesKey} studentId={studentId} studentName={studentName} /></div>);
+}
+
+function AnglesPanel({ studentId, onSaved }: { studentId: number; onSaved: () => void }) {
   const [covered, setCovered] = useState<Set<string>>(new Set());
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [uploading, setUploading] = useState<string | null>(null);
@@ -37,7 +49,7 @@ export default function EnrollmentPanel({ studentId }: { studentId: number; stud
     const form = new FormData(); form.append('image', file); form.append('angle', angle);
     try {
       await api.post(`/api/students/${studentId}/enroll-face`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      toast.success(`${angle.replace('_', ' ')} photo saved`); void load();
+      toast.success(`${angle.replace('_', ' ')} photo saved`); void load(); onSaved();
     } catch (err) {
       // AIserver rejects blurry / no-face / low-confidence photos with a specific message (app/quality.py).
       const r = (err as { response?: { status?: number; data?: { error?: string; detail?: string } } }).response;
@@ -77,5 +89,70 @@ export default function EnrollmentPanel({ studentId }: { studentId: number; stud
         })}
       </ul>
     </div>
+  );
+}
+
+type Face = { id: number; source_url: string | null; angle: string | null; created_at: string };
+
+function SavedFaces({ studentId, studentName }: { studentId: number; studentName?: string }) {
+  const [faces, setFaces] = useState<Face[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try { const { data } = await api.get<Face[]>(`/api/students/${studentId}/embeddings`); setFaces(data); setFailed(false); }
+    catch { setFailed(true); }
+  }, [studentId]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function remove(id: number) {
+    setBusy(true);
+    try { await api.delete(`/api/students/${studentId}/embeddings/${id}`); toast.success('Face removed. It is no longer used to recognise this student.'); setAsking(null); await load(); }
+    catch (err) {
+      const r = (err as { response?: { status?: number; data?: { error?: string } } }).response;
+      toast.error(r?.data?.error ?? (r ? `Could not remove the face (${r.status})` : 'Server unreachable. Nothing was removed.'));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <section aria-label="Saved faces">
+      <h4 className="flex items-center gap-2 text-sm font-semibold"><ScanFace className="h-4 w-4 text-foreground-muted" />Saved faces{faces ? <span className="font-normal text-foreground-muted">· {faces.length}</span> : null}</h4>
+      <p className="mt-1 text-xs text-foreground-muted">Every face the system recognises this student by: uploaded photos and Unknown sightings a teacher named. Remove one that belongs to someone else.</p>
+      {failed ? (
+        <p className="mt-2 text-sm text-foreground-muted">Couldn&apos;t load the saved faces. <button onClick={() => void load()} className="text-link underline">Try again</button></p>
+      ) : faces === null ? (
+        <p className="mt-2 text-xs text-foreground-muted">Loading…</p>
+      ) : faces.length === 0 ? (
+        <p className="mt-2 rounded-xl border border-dashed border-border px-4 py-4 text-center text-sm text-foreground-muted">No saved faces: this student can&apos;t be recognised yet.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border">
+          {faces.map((f, i) => {
+            const label = f.angle ? `${f.angle[0].toUpperCase()}${f.angle.slice(1).replace('_', ' ')} photo` : 'From a named sighting';
+            const when = dbUtc(f.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            return (
+              <li key={f.id} className={`flex items-center gap-3 px-3 py-2.5 ${asking === f.id ? 'bg-violation/5' : ''}`}>
+                <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border bg-canvas">
+                  {f.source_url
+                    ? <CropImage src={f.source_url} alt={`Face ${i + 1}`} fill sizes="40px" className="object-cover" />
+                    : <ScanFace className="absolute inset-0 m-auto h-5 w-5 text-foreground-muted" aria-hidden />}
+                </span>
+                {asking === f.id ? (
+                  <>
+                    <span className="min-w-0 flex-1 text-sm"><span className="block font-medium">Remove this face?</span><span className="block text-xs text-foreground-muted">{studentName ?? 'This student'} stops being recognised by it.</span></span>
+                    <button onClick={() => setAsking(null)} className="h-8 rounded-lg border border-border px-3 text-xs font-medium hover:bg-surface-raised">Cancel</button>
+                    <button onClick={() => void remove(f.id)} disabled={busy} className="h-8 rounded-lg bg-violation px-3 text-xs font-semibold text-on-accent hover:opacity-90 disabled:opacity-60">{busy ? 'Removing…' : 'Remove'}</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 text-sm"><span className="block truncate font-medium">{label}</span><span className="block text-xs text-foreground-muted">Face {i + 1} · saved {when}</span></span>
+                    <button onClick={() => setAsking(f.id)} disabled={busy} aria-label={`Remove face ${i + 1}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground-muted hover:border-violation/50 hover:text-violation"><Trash2 className="h-3.5 w-3.5" />Remove</button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

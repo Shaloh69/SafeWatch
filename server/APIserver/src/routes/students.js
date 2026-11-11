@@ -5,7 +5,7 @@ const { body, param } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
-const { withCropUrls } = require('../services/media');
+const { cropUrl, withCropUrls } = require('../services/media');
 const { isAdmin, canStudent } = require('../services/access');   // S-4
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -183,6 +183,9 @@ router.get(
     try {
       const rows = await query(
         'SELECT id, student_id, source_url, angle, created_at FROM face_embeddings WHERE student_id = ? ORDER BY id', [req.params.id]);
+      // source_url = the crop the face came from (a relative media path): signed like every crop (R-4) so the admin can
+      // see which face they are removing. Anything that is not an image (a clip, an old frame URL) -> null (placeholder).
+      for (const r of rows) r.source_url = /\.(jpe?g|png)$/i.test(r.source_url || '') ? cropUrl(r.source_url) : null;
       res.json(rows);
     } catch (e) {
       next(e);

@@ -48,8 +48,10 @@ failing.
       `MIN_FACE_PX`, detector score, blur, yaw, ranked by `quality.frame_quality_score`; code read 2026-11-11)
 - [x] An undo path: delete a specific `face_embeddings` row, then refresh the cache
       (2026-11-11, API only: admin `GET /api/students/:id/embeddings` (no vectors) + `DELETE .../embeddings/:eid`
-      (404 through another student's URL) + refresh-cache; teacher 403, anonymous 401, in teacher-scope-api. No
-      dashboard button yet)
+      (404 through another student's URL) + refresh-cache; teacher 403, anonymous 401, in teacher-scope-api.
+      2026-11-11 S3 session 9, dashboard: admin "Saved faces" in the student sheet (thumbnail = the signed source crop,
+      Remove behind an inline confirm; teachers get no list). `saved-faces-ui.mjs` seen failing on the old build, then
+      13/13 on gk with SQL checks (cancel deletes nothing, remove deletes exactly that row); shots read, both themes)
 
 ## S2.4 — S-2 Video access (changed by R-14: no live feed)
 - [ ] Remove the public `media.<domain>` tunnel hostname. MediaMTX is reachable only on the tailnet

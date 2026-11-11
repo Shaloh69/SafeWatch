@@ -129,7 +129,7 @@ export default function StudentsView({ role }: { role: Role }) {
         {!loading && state !== 'error' && shown.length === 0 && <p className="px-5 py-12 text-center text-sm text-foreground-muted">{q || filter !== 'all' ? 'No student matches.' : 'No students yet. Faces appear here after a teacher names them.'}</p>}
       </div>
 
-      {open && <Profile s={open} rows={attendance.filter((a) => a.student_id === open.id)} onClose={() => setOpenId(null)} onSaved={load} />}
+      {open && <Profile s={open} role={role} rows={attendance.filter((a) => a.student_id === open.id)} onClose={() => setOpenId(null)} onSaved={load} />}
       {adding && <AddStudent onClose={() => setAdding(false)} onAdded={() => { setAdding(false); load(); }} />}
     </div>
   );
@@ -151,7 +151,7 @@ function Sheet({ kicker, title, onClose, children }: { kicker: string; title: st
   );
 }
 
-function Profile({ s, rows, onClose, onSaved }: { s: Student; rows: Attendance[]; onClose: () => void; onSaved: () => void }) {
+function Profile({ s, role, rows, onClose, onSaved }: { s: Student; role: Role; rows: Attendance[]; onClose: () => void; onSaved: () => void }) {
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState(s.name === 'Unknown' ? '' : s.name);
   const [num, setNum] = useState(s.student_number ?? '');
@@ -197,7 +197,7 @@ function Profile({ s, rows, onClose, onSaved }: { s: Student; rows: Attendance[]
       </section>
       <section>
         <h3 className="mb-2 text-sm font-semibold">Face photos for recognition</h3>
-        <EnrollmentPanel studentId={s.id} studentName={s.name} />
+        <EnrollmentPanel studentId={s.id} studentName={s.name} role={role} />
       </section>
     </Sheet>
   );
