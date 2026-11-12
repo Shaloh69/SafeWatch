@@ -6,21 +6,33 @@ const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { cropUrl, withCropUrls } = require('../services/media');
-const { isAdmin, canStudent } = require('../services/access');   // S-4
+const { isAdmin, canStudent, MINE_SQL, mineParams } = require('../services/access');   // S-4, S-12
 
 const upload = multer({ storage: multer.memoryStorage() });
 const ENROLLMENT_ANGLES = ['front', 'down', 'left', 'right', 'no_glasses'];
 
-// GET /api/students — all students
+// S-12: a teacher gets the full record (face thumbnail = a crop of a minor's face, enroller, first camera) only for
+// THEIR students (services/access.js: enrolled by them, or seen by the camera in their class). Other NAMED students
+// stay a name-only directory, because Mark present has to find a student the camera missed (no R-1 class rosters);
+// other classes' unnamed placeholders carry nothing a teacher can use and are left out. Admins see everything.
+const SELECT_STUDENT = `SELECT s.*, t.name AS enrolled_by_name FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by`;
+const directoryRow = (r) => ({ id: r.id, name: r.name, student_number: r.student_number, is_enrolled: r.is_enrolled,
+  thumbnail_url: null, mine: false });
+const shapeFor = (user, r) => {
+  if (isAdmin(user) || r.mine) { const { mine, ...rest } = r; return { ...withCropUrls([rest], ['thumbnail_url'])[0], mine: true }; }
+  return directoryRow(r);
+};
+
+// GET /api/students — admin: all students; teacher: own students in full + a name-only directory (S-12)
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
   try {
-    const rows = await query(
-      `SELECT s.*, t.name AS enrolled_by_name
-       FROM students s
-       LEFT JOIN teachers t ON t.id = s.enrolled_by
-       ORDER BY s.name`
-    );
-    res.json(withCropUrls(rows, ['thumbnail_url']));
+    const rows = isAdmin(req.user)
+      ? await query(`${SELECT_STUDENT} ORDER BY s.name`)
+      : await query(
+        `SELECT s.*, t.name AS enrolled_by_name, ${MINE_SQL} AS mine
+           FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by
+          WHERE s.is_enrolled = 1 OR ${MINE_SQL} ORDER BY s.name`, [...mineParams(req.user), ...mineParams(req.user)]);
+    res.json(rows.map((r) => shapeFor(req.user, r)));
   } catch (e) {
     next(e);
   }
@@ -34,10 +46,13 @@ router.get(
   validate,
   async (req, res, next) => {
     try {
-      const [student] = await query(
-        'SELECT s.*, t.name AS enrolled_by_name FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by WHERE s.id = ?', [req.params.id]);
-      if (!student) return res.status(404).json({ error: 'Student not found' });
-      res.json(withCropUrls([student], ['thumbnail_url'])[0]);
+      const [student] = isAdmin(req.user)
+        ? await query(`${SELECT_STUDENT} WHERE s.id = ?`, [req.params.id])
+        : await query(`SELECT s.*, t.name AS enrolled_by_name, ${MINE_SQL} AS mine
+                         FROM students s LEFT JOIN teachers t ON t.id = s.enrolled_by WHERE s.id = ?`, [...mineParams(req.user), req.params.id]);
+      // S-12: another class's unnamed placeholder is "not found" for a teacher, as it is absent from their list.
+      if (!student || (!isAdmin(req.user) && !student.mine && !student.is_enrolled)) return res.status(404).json({ error: 'Student not found' });
+      res.json(shapeFor(req.user, student));
     } catch (e) {
       next(e);
     }
@@ -153,6 +168,12 @@ router.get(
   validate,
   async (req, res, next) => {
     try {
+      // S-12: the angles checklist belongs to the enroll-face flow, which is own-students only (S-4).
+      if (!(await canStudent(req.user, req.params.id))) {
+        const [st] = await query('SELECT id FROM students WHERE id = ?', [req.params.id]);
+        return st ? res.status(403).json({ error: 'That student is not one of yours' })
+                  : res.status(404).json({ error: 'Student not found' });
+      }
       const aiRes = await axios.get(
         `${process.env.AI_SERVER_URL}/api/faces/enrollment-status/${req.params.id}`,
         { headers: { 'x-internal-key': process.env.INTERNAL_API_KEY } }

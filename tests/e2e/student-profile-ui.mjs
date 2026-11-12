@@ -42,7 +42,8 @@ const [[stu]] = await db.query(`SELECT s.id, s.name FROM students s JOIN attenda
   WHERE s.student_number LIKE 'FX-%' AND al.ppe_status = 'NON_COMPLIANT' AND sc.teacher_id = (SELECT id FROM teachers WHERE email = 'teacher@safewatch.local') ORDER BY s.id LIMIT 1`);
 // fixture student seen only in another teacher's class
 const [[other]] = await db.query(`SELECT s.id, s.name FROM students s JOIN attendance_logs al ON al.student_id = s.id JOIN schedules sc ON sc.id = al.schedule_id
-  WHERE s.student_number LIKE 'FX-%' GROUP BY s.id HAVING SUM(sc.teacher_id = (SELECT id FROM teachers WHERE email = 'teacher@safewatch.local')) = 0 LIMIT 1`);
+  WHERE s.student_number LIKE 'FX-%' AND s.is_enrolled = 1
+    AND NOT (s.enrolled_by <=> (SELECT id FROM teachers WHERE email = 'teacher@safewatch.local')) GROUP BY s.id HAVING SUM(sc.teacher_id = (SELECT id FROM teachers WHERE email = 'teacher@safewatch.local')) = 0 LIMIT 1`);
 let emptyId = null;
 try {
   // 1) admin: list → sheet → full profile
@@ -105,7 +106,25 @@ try {
     const t = await text(page);
     await page.screenshot({ path: `${out}/student-profile-teacher-scoped-dark.png` });
     check('teacher: other-class student shows no classes and no replays (S-3)', t.includes('Not seen in any of your classes yet.') && t.includes('No replays yet'), other.name);
+    // S-12: the API sends that student name-only; the page says so, no face photo, no edit link, no broken date
+    const img = await page.locator('section img').count();
+    check('teacher: other-class student is name-only (S-12): says so, no face photo, no "Name & face photos", no "Invalid Date"',
+      t.includes('Not one of your students') && img === 0 && !t.includes('Name & face photos') && !t.includes('Invalid Date'), `imgs ${img}`);
     await ctx.close();
+    { // the same name-only state in the light theme (screenshot gate: both themes)
+      const l = await open('teacher', 'light', `/students/${other.id}`);
+      await l.page.getByText('Not one of your students').waitFor({ timeout: 10000 }).catch(() => {});
+      await l.page.screenshot({ path: `${out}/student-profile-teacher-scoped-light.png` });
+      await l.ctx.close();
+    }
+    // …and the teacher's Students page ("My classes") lists only their own students
+    const s2 = await open('teacher', 'dark', '/students');
+    await s2.page.getByRole('heading', { name: 'Students' }).waitFor({ timeout: 10000 }).catch(() => {});
+    await s2.page.waitForTimeout(1500);
+    const t2 = await text(s2.page);
+    await s2.page.screenshot({ path: `${out}/students-teacher-own-only-dark.png` });
+    check("teacher Students page doesn't list the other-class student (S-12)", !t2.includes(other.name), other.name);
+    await s2.ctx.close();
   }
 
   // 4) empty: a brand-new record (admin-created, fixture number so seeds clean it too)

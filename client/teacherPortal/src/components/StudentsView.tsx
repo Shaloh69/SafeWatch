@@ -19,7 +19,7 @@ import EnrollmentPanel from '@/components/EnrollmentPanel';
 import { Skeleton } from '@/components/Skeleton';
 
 type Role = 'admin' | 'teacher';
-interface Student { id: number; name: string; student_number: string | null; is_enrolled: number; thumbnail_url: string | null; enrolled_by_name: string | null; created_at: string }
+interface Student { id: number; name: string; student_number: string | null; is_enrolled: number; thumbnail_url: string | null; enrolled_by_name: string | null; created_at: string; mine?: boolean }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 
 export default function StudentsView({ role }: { role: Role }) {
@@ -37,7 +37,9 @@ export default function StudentsView({ role }: { role: Role }) {
   const load = useCallback(async () => {
     try {
       const [s, a] = await Promise.all([api.get<Student[]>('/api/students'), api.get<Attendance[]>('/api/attendance')]);
-      setStudents(s.data); setAttendance(a.data); setState('ready'); setError('');
+      // S-12: a teacher's list also carries a name-only directory of other classes' students (mine: false, for Mark
+      // present); this page is "My classes", so it shows only their own. Admin rows are always mine.
+      setStudents(s.data.filter((x) => x.mine !== false)); setAttendance(a.data); setState('ready'); setError('');
     } catch (e) { setError(errMsg(e)); setState((x) => (x === 'ready' ? 'ready' : 'error')); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -64,7 +66,9 @@ export default function StudentsView({ role }: { role: Role }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[30px] font-extrabold tracking-tight">Students</h1>
-          <p className="mt-1 text-[15px] text-foreground-muted">Everyone the camera has learned to recognise. New faces start Unknown until a teacher names them.</p>
+          <p className="mt-1 text-[15px] text-foreground-muted">{role === 'admin'
+            ? 'Everyone the camera has learned to recognise. New faces start Unknown until a teacher names them.'
+            : 'Students you named or the camera saw in your classes. New faces start Unknown until a teacher names them.'}</p>
         </div>
         {role === 'admin' && <button onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"><UserPlus className="h-4 w-4" /> Add student</button>}
       </div>

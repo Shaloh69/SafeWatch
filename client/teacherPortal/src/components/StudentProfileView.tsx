@@ -23,7 +23,8 @@ import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
 
 type Role = 'admin' | 'teacher';
-interface Student { id: number; name: string; student_number: string | null; is_enrolled: number; thumbnail_url: string | null; created_at: string; enrolled_by_name?: string | null }
+// S-12: `mine: false` = another class's student, sent name-only (no thumbnail, enroller or dates) to a teacher.
+interface Student { id: number; name: string; student_number: string | null; is_enrolled: number; thumbnail_url: string | null; created_at?: string; enrolled_by_name?: string | null; mine?: boolean }
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 const ITEMS = [{ key: 'coverall', label: 'Coverall' }, { key: 'eye', label: 'Eye shield' }, { key: 'steel', label: 'Steel-toe shoes' }] as const;
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
@@ -88,6 +89,7 @@ export default function StudentProfileView({ id, role }: { id: number; role: Rol
   const loading = state === 'loading';
   const unnamed = !student || student.name === 'Unknown';            // a face that no teacher has named yet
   const noFace = !!student && !unnamed && student.is_enrolled !== 1; // pre-registered by name, no face photos
+  const other = student?.mine === false;                              // S-12: not this teacher's student (name only)
 
   return (
     <div className="mx-auto max-w-[1320px]">
@@ -111,15 +113,15 @@ export default function StudentProfileView({ id, role }: { id: number; role: Rol
               <h1 className={`mt-0.5 truncate text-[28px] font-extrabold tracking-tight ${unnamed ? 'text-pending' : ''}`}>{student?.name ?? '—'}</h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted">
                 <span className="tabular-nums">{student?.student_number ?? 'No student number'}</span>
-                <span>{unnamed ? 'Waiting for a name' : noFace ? 'No face photos yet, so the camera can’t recognise them' : `Named by ${student?.enrolled_by_name ?? 'the admin'}`}</span>
-                <span>On record since {student ? new Date(student.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                <span>{other ? 'Not one of your students, so only their name is shown' : unnamed ? 'Waiting for a name' : noFace ? 'No face photos yet, so the camera can’t recognise them' : `Named by ${student?.enrolled_by_name ?? 'the admin'}`}</span>
+                {!other && <span>On record since {student?.created_at ? new Date(student.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>}
               </p>
             </>
           )}
         </div>
-        <Link href={`/students?open=${id}`} className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-raised sm:self-center">
+        {!other && <Link href={`/students?open=${id}`} className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-raised sm:self-center">
           <Pencil className="h-4 w-4" />Name &amp; face photos
-        </Link>
+        </Link>}
       </section>
 
       {/* KPI strip */}

@@ -58,6 +58,33 @@ try {
   const SB = await student('[FX] S34 Bs', teacherB.id);         // enrolled by teacher B
   const UA = await unknown(sA.id, 1), UB = await unknown(sB.id, 2), UN = await unknown(null, 3), UP = await unknown(sA.id, 4, SX);
 
+  // S-12: the roster gives a teacher a face thumbnail (a crop of a minor's face), the enroller and the first camera only
+  // for THEIR students; everyone else's named students stay a name-only directory (Mark present needs it: no R-1 rosters).
+  for (const s of [SA, SB, SC, SM]) await db.query("UPDATE students SET thumbnail_url = 'fx/s34-thumb.jpg', first_seen_camera = ? WHERE id = ?", [cam.id, s]);
+  const [ph] = await db.query("INSERT INTO students (name, student_number, is_enrolled) VALUES ('Unknown', 'FX-S34-U', 0)");
+  made.students.push(ph.insertId);
+  const roster = await call('GET', '/api/students', tA);
+  const srow = (id) => (Array.isArray(roster.b) ? roster.b.find((r) => r.id === id) : undefined);
+  const bare = (r) => !!r && r.mine === false && !r.thumbnail_url && !('enrolled_by' in r) && !('enrolled_by_name' in r) && !('first_seen_camera' in r);
+  check("S-12: teacher A's roster: teacher B's student is name-only (no face thumbnail, enroller, camera)",
+    roster.s === 200 && bare(srow(SB)) && srow(SB).name === '[FX] S34 Bs', JSON.stringify(srow(SB)));
+  check("S-12: … a student only MARKED into A's class is name-only too", bare(srow(SM)), JSON.stringify(srow(SM)));
+  check('S-12: … own students (enrolled by A, camera-seen in A\'s class) keep the thumbnail, mine = true',
+    !!srow(SA)?.thumbnail_url && srow(SA).mine === true && !!srow(SC)?.thumbnail_url && srow(SC).mine === true, `${JSON.stringify(srow(SA))?.slice(0, 120)}`);
+  check("S-12: … another class's unnamed placeholder is not listed", roster.s === 200 && !srow(ph.insertId));
+  const oneB = await call('GET', `/api/students/${SB}`, tA);
+  check("S-12: teacher A opens teacher B's student → 200 name-only", oneB.s === 200 && bare(oneB.b), `${oneB.s} ${JSON.stringify(oneB.b)?.slice(0, 160)}`);
+  const oneA = await call('GET', `/api/students/${SA}`, tA);
+  check('S-12: teacher A opens own student → thumbnail + enroller', oneA.s === 200 && !!oneA.b?.thumbnail_url && oneA.b.enrolled_by === teacherA.id && oneA.b.mine === true, `${oneA.s}`);
+  const adm = await call('GET', '/api/students', admin);
+  const aB = Array.isArray(adm.b) ? adm.b.find((r) => r.id === SB) : null;
+  check('S-12: admin roster unchanged (thumbnail + enroller for everyone, placeholders listed)',
+    adm.s === 200 && !!aB?.thumbnail_url && aB.enrolled_by === teacherB.id && adm.b.some((r) => r.id === ph.insertId), JSON.stringify(aB)?.slice(0, 120));
+  const esB = await call('GET', `/api/students/${SB}/enrollment-status`, tA);
+  check("S-12: teacher A reads teacher B's student's enrollment status → 403", esB.s === 403, `${esB.s}`);
+  const esA = await call('GET', `/api/students/${SA}/enrollment-status`, tA);
+  check('S-12: … own student → not refused (200, or 503 with the AI server off)', esA.s === 200 || esA.s === 503, `${esA.s}`);
+
   // S-3: schedules
   check("teacher A reads own schedule → 200", (await call('GET', `/api/schedules/${sA.id}`, tA)).s === 200);
   const gb = await call('GET', `/api/schedules/${sB.id}`, tA);

@@ -97,6 +97,8 @@ async function main() {
   }
 
   // --- students: 10 named + 2 unnamed ("Unknown") ---
+  // Named by the teacher whose class sees them: A–H the dev teacher, I–J Rivera (the history below draws Rivera's
+  // classes from I–J), so "another teacher's student" exists for the S-12 roster checks.
   const studentIds = [];
   for (let i = 0; i < LETTERS.length; i++) {
     const named = i < 10;
@@ -104,7 +106,7 @@ async function main() {
       `INSERT INTO students (name, student_number, enrolled_by, first_seen_camera, thumbnail_url, is_enrolled)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [named ? `Test Student ${LETTERS[i]}` : 'Unknown', `FX-2026-${String(i + 1).padStart(4, '0')}`,
-       named ? devTeacher.id : null, camIds[0], crop(i), named ? 1 : 0]
+       named ? (i >= 8 ? teacherIds[1] : devTeacher.id) : null, camIds[0], crop(i), named ? 1 : 0]
     );
     studentIds.push(res.insertId);
   }

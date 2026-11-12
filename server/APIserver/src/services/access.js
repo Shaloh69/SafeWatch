@@ -21,15 +21,17 @@ async function canUnknown(user, unknown) {
   return canSchedule(user, unknown.schedule_id);
 }
 
+// "Student s (alias `s`) is this teacher's": the SQL condition behind canStudent, also used to scope lists (S-12).
+// Two `?` placeholders, both the teacher's id: mineParams(user).
+const MINE_SQL = `(s.enrolled_by = ? OR EXISTS (
+        SELECT 1 FROM attendance_logs al JOIN schedules sc ON sc.id = al.schedule_id
+         WHERE al.student_id = s.id AND al.source = 'camera' AND sc.teacher_id = ?))`;
+const mineParams = (user) => [user.id, user.id];
+
 async function canStudent(user, studentId) {
   if (isAdmin(user)) return true;
-  const [row] = await query(
-    `SELECT 1 AS ok FROM students s
-      WHERE s.id = ? AND (s.enrolled_by = ? OR EXISTS (
-        SELECT 1 FROM attendance_logs al JOIN schedules sc ON sc.id = al.schedule_id
-         WHERE al.student_id = s.id AND al.source = 'camera' AND sc.teacher_id = ?))`,
-    [studentId, user.id, user.id]);
+  const [row] = await query(`SELECT 1 AS ok FROM students s WHERE s.id = ? AND ${MINE_SQL}`, [studentId, ...mineParams(user)]);
   return !!row;
 }
 
-module.exports = { isAdmin, canSchedule, canUnknown, canStudent };
+module.exports = { isAdmin, canSchedule, canUnknown, canStudent, MINE_SQL, mineParams };
