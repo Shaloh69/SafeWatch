@@ -2,50 +2,112 @@
 # `gk-prod-worker.ps1 start`: opens the MySQL tunnel and the two production SMB shares, runs the worker from the
 # PRODUCTION checkout (E:\SafeWatch\prod, updated only by `dev-hosts.mjs release gk --yes-production`), and tears both
 # down when it exits. The worker exits by itself when WORKER_WINDOW closes (a running job is finished first).
-$root = 'E:\SafeWatch'; $repo = "$root\prod"; $logs = "$root\logs"; $log = "$logs\prod-worker.log"; $srv = '100.73.32.85'
-function Log($m) { Add-Content $log ("{0:s} [run] {1}" -f (Get-Date), $m) }
-# prod-worker.env -> this process's environment (never echoed). Production DB only.
-Get-Content "$root\secrets\prod-worker.env" | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object {
-  $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v
+# 2026-11-13 RESUME: when the watchdog stopped the worker for RAM (it leaves a marker), wait INSIDE the window until free
+# RAM has stayed at/above the start floor (4.5 GB) for 5 min, then start it again (max 6 per night). Before this, a stop
+# at 23:50 / 01:00 ended the night's processing. A crash or the worker's own window exit is not retried.
+# -Test (dev only): own root (not E:\SafeWatch), fake worker, no env file / tunnel / shares; thresholds from SW_* env.
+param([switch]$Test, [string]$TestRoot = '')
+. "$PSScriptRoot\gk-prod-common.ps1"   # FreeGB, Inside
+$root = 'E:\SafeWatch'; $srv = '100.73.32.85'
+if ($Test) {
+  if (-not $TestRoot -or $TestRoot -eq $root) { 'refused: -Test needs its own -TestRoot (never the production root)'; exit 9 }
+  $root = $TestRoot
 }
-if ($env:DB_NAME -ne 'safewatch') { Log "refused: prod-worker.env DB_NAME is '$env:DB_NAME', not safewatch"; exit 6 }
+$repo = "$root\prod"; $logs = "$root\logs"; $log = "$logs\prod-worker.log"; $flag = "$logs\prod-worker.ramstop"
+New-Item -ItemType Directory -Force $logs | Out-Null
+function Log($m) { Add-Content $log ("{0:s} [run] {1}" -f (Get-Date), $m) }
+$num = { param($name, $dflt) $v = [Environment]::GetEnvironmentVariable($name); if ($v) { [double]$v } else { $dflt } }
+$stopFree = & $num 'SW_STOP_FREE_GB' 3.2; $resumeFree = & $num 'SW_RESUME_FREE_GB' 4.5
+$sustainS = & $num 'SW_RESUME_SUSTAIN_S' 300; $pollS = & $num 'SW_RESUME_POLL_S' 60; $maxResumes = & $num 'SW_MAX_RESUMES' 6
+
+if (-not $Test) {
+  # prod-worker.env -> this process's environment (never echoed). Production DB only.
+  Get-Content "$root\secrets\prod-worker.env" | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object {
+    $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v
+  }
+  if ($env:DB_NAME -ne 'safewatch') { Log "refused: prod-worker.env DB_NAME is '$env:DB_NAME', not safewatch"; exit 6 }
+}
 if (-not $env:WORKER_WINDOW) { Log 'refused: WORKER_WINDOW missing (gk runs the worker at night only, R-28)'; exit 6 }
-$env:DB_HOST = '127.0.0.1'; $env:DB_PORT = '33066'
-$env:RECORDINGS_DIR = "\\$srv\SafeWatchRec"; $env:CLIPS_DIR = "\\$srv\SafeWatchClips"
-$env:PPE_BACKEND = 'openvino'; $env:MODEL_PATH = "$root\models\ppe.pt"; $env:OPENVINO_MODEL_DIR = "$root\models\ppe_openvino_model"
-$env:INSIGHTFACE_ROOT = "$root\insightface"; $env:OV_THREADS = '4'
-$env:WORKER_ID = 'gk-gklhcri'; $env:APP_TZ = 'Asia/Manila'; $env:PYTHONUNBUFFERED = '1'
-$env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
+if (-not $Test) {
+  $env:DB_HOST = '127.0.0.1'; $env:DB_PORT = '33066'
+  $env:RECORDINGS_DIR = "\\$srv\SafeWatchRec"; $env:CLIPS_DIR = "\\$srv\SafeWatchClips"
+  $env:PPE_BACKEND = 'openvino'; $env:MODEL_PATH = "$root\models\ppe.pt"; $env:OPENVINO_MODEL_DIR = "$root\models\ppe_openvino_model"
+  $env:INSIGHTFACE_ROOT = "$root\insightface"; $env:OV_THREADS = '4'
+  $env:WORKER_ID = 'gk-gklhcri'; $env:APP_TZ = 'Asia/Manila'; $env:PYTHONUNBUFFERED = '1'
+  $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
+}
 $ids = @{ run = $PID }
-try {
-  # MySQL forward-only key (the same restricted key gk's e2e runner uses: forwards to 127.0.0.1:3306, nothing else;
-  # the production DB is reached with the production DB user from prod-worker.env)
-  $tun = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
-    '-o', 'IdentitiesOnly=yes', '-i', "$env:USERPROFILE\.ssh\id_sw_tunnel", '-L', '127.0.0.1:33066:127.0.0.1:3306', "unkno@$srv")
-  $ids.tunnel = $tun.Id
-  $t = Get-Date
-  while (-not (Test-NetConnection 127.0.0.1 -Port 33066 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
-    if ($tun.HasExited -or ((Get-Date) - $t).TotalSeconds -gt 20) { Log 'DB tunnel did not open'; exit 2 }
-    Start-Sleep 1
+
+function Start-Worker {
+  if ($Test) {   # stands in for python -m app.worker: just stays alive until stopped
+    $secs = if ($env:SW_TEST_WORKER_S) { [int]$env:SW_TEST_WORKER_S } else { 3600 }   # >0: the fake worker exits by itself
+    $w = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep $secs; exit 0"
+  } else {
+    $w = Start-Process "$root\venv\Scripts\python.exe" -ArgumentList '-m', 'app.worker' -WorkingDirectory "$repo\server\AIserver" `
+      -PassThru -WindowStyle Hidden -RedirectStandardOutput "$logs\prod-worker.out.log" -RedirectStandardError "$logs\prod-worker.err.log"
   }
-  foreach ($s in 'SafeWatchRec', 'SafeWatchClips') {
-    $out = net use "\\$srv\$s" $env:SMB_PASSWORD "/user:$env:SMB_USER" /persistent:no 2>&1
-    if ($LASTEXITCODE -ne 0 -and "$out" -notmatch 'already') { Log "net use \\$srv\$s failed: $out"; exit 3 }
-  }
-  Remove-Item env:SMB_PASSWORD
-  Log "tunnel pid $($tun.Id) up, production shares connected; worker window $env:WORKER_WINDOW"
-  $w = Start-Process "$root\venv\Scripts\python.exe" -ArgumentList '-m', 'app.worker' -WorkingDirectory "$repo\server\AIserver" `
-    -PassThru -WindowStyle Hidden -RedirectStandardOutput "$logs\prod-worker.out.log" -RedirectStandardError "$logs\prod-worker.err.log"
-  $ids.worker = $w.Id
+  $null = $w.Handle   # without this, ExitCode is empty after WaitForExit ("worker exited ()", 2026-11-12)
   $wd = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    "$repo\deploy\prod-worker\gk-prod-watchdog.ps1", $w.Id
-  $ids.watchdog = $wd.Id
-  $ids | ConvertTo-Json | Set-Content "$logs\prod-worker.pids"
-  $w.WaitForExit()
-  Log "worker exited ($($w.ExitCode))"
+    "$PSScriptRoot\gk-prod-watchdog.ps1", $w.Id, $stopFree, 2.5, $log, $flag
+  $script:ids.worker = $w.Id; $script:ids.watchdog = $wd.Id
+  $script:ids | ConvertTo-Json | Set-Content "$logs\prod-worker.pids"
+  $w
+}
+
+# Inside the window, wait until free RAM has stayed >= the floor for $sustainS. 'ok' or 'window-closed'.
+function Wait-ForRam {
+  $since = $null
+  while ($true) {
+    if (-not (Inside $env:WORKER_WINDOW)) { return 'window-closed' }
+    if ((FreeGB) -ge $resumeFree) {
+      if (-not $since) { $since = Get-Date }
+      if (((Get-Date) - $since).TotalSeconds -ge $sustainS) { return 'ok' }
+    } else { $since = $null }
+    Start-Sleep -Seconds $pollS
+  }
+}
+
+try {
+  if (-not $Test) {
+    # MySQL forward-only key (the same restricted key gk's e2e runner uses: forwards to 127.0.0.1:3306, nothing else;
+    # the production DB is reached with the production DB user from prod-worker.env)
+    $tun = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
+      '-o', 'IdentitiesOnly=yes', '-i', "$env:USERPROFILE\.ssh\id_sw_tunnel", '-L', '127.0.0.1:33066:127.0.0.1:3306', "unkno@$srv")
+    $ids.tunnel = $tun.Id
+    $t = Get-Date
+    while (-not (Test-NetConnection 127.0.0.1 -Port 33066 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+      if ($tun.HasExited -or ((Get-Date) - $t).TotalSeconds -gt 20) { Log 'DB tunnel did not open'; exit 2 }
+      Start-Sleep 1
+    }
+    foreach ($s in 'SafeWatchRec', 'SafeWatchClips') {
+      $out = net use "\\$srv\$s" $env:SMB_PASSWORD "/user:$env:SMB_USER" /persistent:no 2>&1
+      if ($LASTEXITCODE -ne 0 -and "$out" -notmatch 'already') { Log "net use \\$srv\$s failed: $out"; exit 3 }
+    }
+    Remove-Item env:SMB_PASSWORD
+    Log "tunnel pid $($tun.Id) up, production shares connected; worker window $env:WORKER_WINDOW"
+  } else { Log "TEST run (fake worker, no tunnel/shares); window $env:WORKER_WINDOW; stop<$stopFree GB, resume>=$resumeFree GB for $sustainS s" }
+
+  $resumes = 0
+  Remove-Item $flag -ErrorAction SilentlyContinue
+  while ($true) {
+    $w = Start-Worker
+    $w.WaitForExit()
+    Start-Sleep 2   # let the watchdog finish writing its marker/log line
+    Log "worker exited ($($w.ExitCode))"
+    if (-not (Test-Path $flag)) { break }               # its own exit (window closed, or a crash): not retried
+    $why = (Get-Content $flag -Raw).Trim(); Remove-Item $flag -ErrorAction SilentlyContinue
+    if ($resumes -ge $maxResumes) { Log "giving up for tonight: $resumes resumes already (last stop: $why)"; break }
+    Log ("stopped for RAM ($why); waiting for >= {0} GB free held {1} s, inside the window" -f $resumeFree, $sustainS)
+    if ((Wait-ForRam) -ne 'ok') { Log 'window closed while waiting for RAM; done for tonight'; break }
+    $resumes++
+    Log ("resumed after RAM stop ({0}/{1}), {2:N1} GB free" -f $resumes, $maxResumes, (FreeGB))
+  }
 } finally {
-  if ($tun -and -not $tun.HasExited) { Stop-Process -Id $tun.Id -Force }
-  foreach ($s in 'SafeWatchRec', 'SafeWatchClips') { net use "\\$srv\$s" /delete /y 2>&1 | Out-Null }
+  if ($ids.watchdog) { Stop-Process -Id $ids.watchdog -Force -ErrorAction SilentlyContinue }
+  if (-not $Test) {
+    if ($tun -and -not $tun.HasExited) { Stop-Process -Id $tun.Id -Force }
+    foreach ($s in 'SafeWatchRec', 'SafeWatchClips') { net use "\\$srv\$s" /delete /y 2>&1 | Out-Null }
+  }
   Remove-Item "$logs\prod-worker.pids" -ErrorAction SilentlyContinue
-  Log 'tunnel closed, shares disconnected'
+  Log $(if ($Test) { 'test run done' } else { 'tunnel closed, shares disconnected' })
 }

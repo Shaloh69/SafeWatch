@@ -8,6 +8,8 @@ Every step here is PRODUCTION (P2: each needs the owner's yes). The ordered proc
 | `gk-prod-worker.ps1` | gk | `status` · `start` (refuses outside `WORKER_WINDOW`, below 4.5 GB free, or with anything missing) · `stop` · `schedule-install` / `schedule-remove` (daily S4U task at the window start: the one persistent thing on gk) |
 | `gk-prod-worker-run.ps1` | gk (detached) | MySQL tunnel 127.0.0.1:33066 (gk's existing forward-only key), production shares, worker from `E:\SafeWatch\prod` with OpenVINO, 4 threads, `WORKER_ID=gk-gklhcri`; tears down on exit |
 | `gk-prod-watchdog.ps1` | gk | stops the worker past 2.5 GB or below 3.2 GB free (UniThrift's own watchdog acts at 3 GB); the job is re-queued on the next start |
+| `gk-prod-common.ps1` | gk | `FreeGB`, `Inside` (the window rule), dot-sourced by the scripts above |
+| `gk-resume-test.ps1` | gk (dev checkout) | tests the resume loop with `gk-prod-worker-run.ps1 -Test` (own root, fake worker; nothing of production) |
 
 Setup on gk already done for the R-28 measurement: `E:\SafeWatch\py312` (NuGet Python), `E:\SafeWatch\venv`,
 `E:\SafeWatch\models\ppe_openvino_model`, `E:\SafeWatch\insightface\models\buffalo_l`. Code: `node tools/dev-hosts.mjs
@@ -32,3 +34,12 @@ read-only (write refused), `SafeWatchClips` mounts and accepts write + delete; v
   `[Security.Principal.WindowsIdentity]::GetCurrent().Name` (DESKTOP-GKLHCRI\transfer).
 - **Bash heredocs on the laptop collapse `\\` to `\`** in scripts written for remote PowerShell (a UNC became
   `\100.73.32.85\...` → `net use` error 67). Write such scripts with the Write tool.
+
+## Resume after a RAM stop (2026-11-13)
+Both first nights the watchdog stopped the worker on gk's low free RAM (UniThrift/EcoCharge load; 01:00 and 23:50) and
+nothing restarted it until 19:00. Now the watchdog leaves `logs\prod-worker.ramstop`; the run script waits inside the
+window until free RAM has stayed >= 4.5 GB for 5 min, then starts the worker again (`resumed after RAM stop (n/6)`), at
+most 6 times a night; it ends when the window closes. A crash or the worker's own window exit is logged with its real
+exit code and not retried. Tunables (env, for tests): `SW_STOP_FREE_GB`, `SW_RESUME_FREE_GB`, `SW_RESUME_SUSTAIN_S`,
+`SW_RESUME_POLL_S`, `SW_MAX_RESUMES`. Tested on gk (`gk-resume-test.ps1`): stop -> resume x2 -> give up; window closes
+while waiting; own exit not resumed.
