@@ -13,14 +13,13 @@ testing; turn off with prod-services.ps1 -Action public-admin-off when testing e
 after deploy: 7 services Running, /health 200, teacher URL refuses admin login 404, admin URL wrong creds 401, prod
 MediaMTX dev paths gone. Local commits up to 3ee8e91 are NOT pushed (push = a yes). Owner is testing by hand; cameras
 later. Full e2e on gk: 26 asserting PASS. vf dev .env has NO MediaMTX URL (dev = "Recorder unreachable", by design).
-gk night worker: NEVER reached 06:00. Its watchdog stopped it on gk's low free RAM (11-12 01:00 2.8 GB free, 11-12 23:50
-3.1 GB free; limit 3.2 GB; worker itself 0.16-0.63 GB) and nothing restarts it until 19:00.
+gk night worker: the first 2 nights its watchdog stopped it on gk's low free RAM (01:00, 23:50) with no restart; the
+RESUME fix is released on gk (660a063) and first runs 11-13 19:00. Owner sets up the Pi later.
 
-1. Build (dev): worker RESUME inside the window. gk-prod-worker-run.ps1 / watchdog: after a RAM stop, wait, and restart
-   the worker when free RAM is back above the start floor (4.5 GB) while still inside 19:00-06:00 (still yield first;
-   never below the floor); log the real exit code ("worker exited ()" is empty). Test on the kiosk/gk dev paths first
-   (a fake low-RAM threshold), G8 named before: a log line "resumed after RAM stop" inside the window. Then
-   `release gk --yes-production` = its own yes.
+1. G1 (read-only, morning 11-14 or later): the night-worker RESUME fix is RELEASED on gk (660a063, owner yes). Read
+   `gk-prod-worker.ps1 status` + E:\SafeWatch\logs\prod-worker.log: after a "[watchdog] stopped worker ... (low-free-ram)"
+   expect "stopped for RAM ... waiting" then "resumed after RAM stop (n/6)" (or "window closed while waiting"), and a
+   real exit code; or a clean night to 06:00 "worker exited (0)". Write it in PROGRESS (closes G1).
 2. Fix whatever the owner finds while testing production by hand (reproduce in dev first; each production deploy =
    its own yes). Ask whether to turn the public admin URL off.
 3. If the thesis needs ABSENT students: R-1 class roster (schedule_students, DECIDED 2026-11-09, never built): migration
