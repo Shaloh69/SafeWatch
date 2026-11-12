@@ -8,6 +8,10 @@
 //           CF-Connecting-IP is set by Cloudflare and passed through (API: TRUST_CF_CONNECTING_IP=1).
 //   TAILNET 0.0.0.0:4080    <- Tailscale (firewall rule)      /api, /socket.io -> API;  else -> Admin Console
 //           CF-Connecting-IP is OVERWRITTEN with the real peer address, so it cannot be forged here.
+//   PUBLIC-ADMIN 127.0.0.1:8081 <- a SECOND Quick Tunnel, only while the owner turns it on (2026-11-13, for testing;
+//           prod-services.ps1 -Action public-admin-on|off)   /api, /socket.io -> API;  else -> Admin Console.
+//           CF-Connecting-IP passed through like PUBLIC, so the login limiter keys on each visitor (through 4080
+//           every tunnel visitor would share one address and could lock the owner out).
 //
 // Ports come from the environment (defaults below). Run as a service (NSSM), see deploy/server-pc/README.md.
 'use strict';
@@ -19,6 +23,7 @@ const ADMIN = +(process.env.ADMIN_PORT || 4100);
 const TEACHER = +(process.env.TEACHER_PORT || 4102);
 const PUBLIC_PORT = +(process.env.PUBLIC_PORT || 8080);
 const TAILNET_PORT = +(process.env.TAILNET_PORT || 4080);
+const PUBLIC_ADMIN_PORT = +(process.env.PUBLIC_ADMIN_PORT || 8081);
 
 const isApi = (url) => url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') || url.startsWith('/socket.io/') || url === '/health';
 const peer = (req) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -26,7 +31,7 @@ const peer = (req) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 function headersFor(req, mode) {
   const h = { ...req.headers };
   if (mode === 'tailnet' || !h['cf-connecting-ip']) h['cf-connecting-ip'] = peer(req);
-  h['x-forwarded-proto'] = mode === 'public' ? 'https' : 'http';
+  h['x-forwarded-proto'] = mode === 'tailnet' ? 'http' : 'https';
   return h;
 }
 
@@ -64,3 +69,5 @@ function make(mode, appPort) {
 
 make('public', TEACHER).listen(PUBLIC_PORT, '127.0.0.1', () => console.log(`public  127.0.0.1:${PUBLIC_PORT} -> teacher :${TEACHER}, api :${API}`));
 make('tailnet', ADMIN).listen(TAILNET_PORT, '0.0.0.0', () => console.log(`tailnet 0.0.0.0:${TAILNET_PORT} -> admin :${ADMIN}, api :${API}`));
+// Localhost only: reachable from outside solely through SafeWatchTunnelAdmin, when it exists.
+make('public-admin', ADMIN).listen(PUBLIC_ADMIN_PORT, '127.0.0.1', () => console.log(`public-admin 127.0.0.1:${PUBLIC_ADMIN_PORT} -> admin :${ADMIN}, api :${API}`));

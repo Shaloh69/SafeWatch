@@ -8,6 +8,15 @@
 [S3 · Pipeline correctness · dev-hosts R-30 DONE: e2e 18 suites PASS on gk, worker + regression PASS on kiosk, keys attack-tested · S3.0 7/7 · S3.7 D-16 + D-18 + gate done · S3.8 D-23 + R-12 + R-9 done · S6 5/6 sections · sec 9/13 fixed (S-1, S-3, S-4, S-5, S-8, S-10, S-11, S-12 dev, S-13 dev; S-2 prod config; S-6 part: worker crops signed) · defects 16/32 fixed (D-1, D-7, D-16, D-18, D-21..D-32; worker path) · screens 15/15 PASS + 12 new PASS · e2e 27 suites (S1.2 route matrix 55 routes PASS) · pytest 60 · node 24 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · worker ~1.1 GB, OpenVINO default (R-29), runs OFF the server PC (R-28: prod = gk nights, 0.87 s/frame), heartbeat on Camera health · server PC: PROD RUNNING since 2026-11-11 (owner yes; code 8af7f06 = S-3/S-4 + S-8 deployed, s30b-s39 applied) · gk prod worker RUNNING nightly (first 19:00 run seen: tunnel, shares under S4U, engines, heartbeat) · gk worker stopped early by its RAM watchdog both nights (never reached 06:00) · G1 debt 0]
 ```
 
+## G2 PHASE TABLE — S3 session 10b (2026-11-13, user: "is everything in production ready … host it on cloudflare so i can test everything myself; cameras later")
+Owner's yeses (AskUserQuestion, 2026-11-13): (1) deploy the latest code to production now; (2) ALSO put the Admin
+Console on Cloudflare (for the test period; I recommended Tailscale-only). Checked first (read-only): vf on, 6 services
+Running, checkout 8af7f06, API /health 200, admin :4080 200, teacher Quick Tunnel /login 200.
+| Item | State | Evidence |
+|---|---|---|
+| Public admin URL | **building** | Design (R-26): a 3rd proxy listener `public-admin` 127.0.0.1:8081 → Admin Console + API, CF-Connecting-IP trusted like the teacher URL (so the login limiter keys per visitor; through :4080 every visitor would share one IP = lockout DoS); its own Quick Tunnel service `SafeWatchTunnelAdmin`, OUTSIDE the normal start/stop set (deploys keep its URL), added/removed by `prod-services.ps1 -Action public-admin-on|off`; `prod-url.ps1` prints both. **G8 named first:** the admin trycloudflare URL serves `/login` 200 and `POST /api/auth/admin/login` with fixture-free wrong creds → 401 (not the teacher URL's 404); the teacher URL still 404s admin login |
+| Deploy HEAD to production (release vf + prod-update -Restart) | **todo** | **G8 named first:** checkout = HEAD, 6 services Running, /health 200, :4080 200, new teacher URL /login 200, prod MediaMTX config without the 2 dev paths, anonymous `/api/students` 401 |
+
 ## G2 PHASE TABLE — S3 session 10 (2026-11-12 00:14, from `CONTINUE-S3-SESSION-10.md`)
 Started 00:14, inside the night window: the 06:00 close (step 1) is still ahead, so the night goes to dev-only work (step 5:
 S1.2 route matrix). No production change, push, Pi or Kaggle without its own yes.
