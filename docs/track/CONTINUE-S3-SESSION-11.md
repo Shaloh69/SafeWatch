@@ -11,7 +11,7 @@ State (2026-11-13): PRODUCTION RUNNING on vf at 6c1128d (owner yes): Saved faces
 TEMPORARY public Admin Console URL (SafeWatchTunnelAdmin -> proxy public-admin 127.0.0.1:8081; owner asked, for self-
 testing; turn off with prod-services.ps1 -Action public-admin-off when testing ends). Both URLs: prod-url.ps1. G8 seen
 after deploy: 7 services Running, /health 200, teacher URL refuses admin login 404, admin URL wrong creds 401, prod
-MediaMTX dev paths gone. Local commits up to 3ee8e91 are NOT pushed (push = a yes). Owner is testing by hand; cameras
+MediaMTX dev paths gone. No local commit since 37fbf94 is pushed (push = a yes). Owner is testing by hand; cameras
 later. Full e2e on gk: 26 asserting PASS. vf dev .env has NO MediaMTX URL (dev = "Recorder unreachable", by design).
 gk night worker: the first 2 nights its watchdog stopped it on gk's low free RAM (01:00, 23:50) with no restart; the
 RESUME fix is released on gk (660a063) and first runs 11-13 19:00. Owner sets up the Pi later.
