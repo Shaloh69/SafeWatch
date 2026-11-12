@@ -51,6 +51,7 @@ const SUITES = [
   ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
   ['teacher-scope-api', 'teacher-scope-api.mjs', [], false, false],
   ['cors-key-api', 'cors-key-api.mjs', [], false, false],
+  ['route-matrix-api', 'route-matrix-api.mjs', [], false, true],   // S1.2; fresh: the access-request form counts every request per IP
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],
   ['socket-auth', 'socket-auth.mjs', [], false, false],
   ['socket-live-ui', 'socket-live-ui.mjs', ['@out'], true, false],
@@ -150,7 +151,7 @@ try {
       ? runRemote(process.env.E2E_REMOTE_RUN.replace('{file}', file), 15 * 60_000)
       : spawnSync(process.execPath, [path.join(here, file), ...argv], { cwd: root, env, encoding: 'utf8', timeout: 15 * 60_000 });
     const lines = (r.stdout || '').split('\n');
-    process.stdout.write((probesOnly ? lines.slice(0, 12) : lines.filter((l) => /^(PASS|FAIL|ALL PASS|\d+ FAILED)/.test(l) || /FAIL/.test(l))).join('\n') + '\n');
+    process.stdout.write((probesOnly ? lines.slice(0, 12) : lines.filter((l) => /^(PASS|FAIL|SKIP|ALL PASS|\d+ FAILED)/.test(l) || /FAIL|SKIPPED/.test(l))).join('\n') + '\n');
     if (r.status !== 0 && r.stderr) process.stdout.write(r.stderr.split('\n').slice(0, 8).join('\n') + '\n');
     const verdict = r.status !== 0 ? `FAIL (exit ${r.status ?? r.signal})` : probesOnly ? 'RAN (probes only: read the screenshots)' : 'PASS';
     summary.push([name, verdict, `${((Date.now() - t) / 1000).toFixed(0)} s`]);

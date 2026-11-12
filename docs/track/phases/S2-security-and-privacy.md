@@ -29,7 +29,9 @@ failing.
       (GET /unknowns: own classes + class-less, 2026-11-09; /alerts admin-only since R-9, 2026-11-11; 2026-11-11 the
       unknown ACTIONS too: enroll/instructor on another teacher's Unknown -> 403. R-1's `schedule_students` was never
       built: "a teacher's student" = enrolled by them or seen by the camera in their class, see S2.3)
-- [ ] The S1.2 matrix goes green
+- [x] The S1.2 matrix goes green
+      **Done 2026-11-12:** `route-matrix-api.mjs` 55 routes, 263/263 on vf (machine-key cases included), PASS in the full
+      run-all on gk (26 asserting suites PASS). Writing it found S-12 (roster + face thumbnails to every teacher), fixed
 
 ## S2.3 — S-4 Enrollment integrity
 - [x] Linking an unknown to an existing student doesn't overwrite name or number unless the user is

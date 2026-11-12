@@ -154,6 +154,9 @@ router.post(
       if (e.response) {
         return res.status(e.response.status).json(e.response.data);
       }
+      // S1.2 matrix (2026-11-12): AIserver not reachable is a dependency down (503, the dashboard's "offline" state),
+      // as in enrollment-status below; it used to fall through to a 500.
+      if (e.request) return res.status(503).json({ error: 'Face recognition service offline' });
       next(e);
     }
   }
