@@ -25,6 +25,7 @@ JWT_EXPIRES_IN=8h
 AI_SERVER_URL=http://127.0.0.1:8000
 INTERNAL_API_KEY=$(Rand 32)
 MEDIAMTX_API_URL=http://127.0.0.1:9997
+MEDIAMTX_RECORD_ROOT=D:\SafeWatchData\media\recordings
 TRUST_CF_CONNECTING_IP=1
 CLIPS_DIR=D:\SafeWatchData\media\prod\clips
 "@

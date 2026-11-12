@@ -11,9 +11,10 @@ repo is public). Secrets live only in `D:\SafeWatchData\secrets\` (Admins + SYST
 | DB / user | `safewatch_dev` / `sw_dev` | `safewatch` / `sw_prod` (sw_dev cannot read it) |
 | API / admin / teacher | :3001 / :3100 / :3102, all Tailscale-only | :4001 / :4100 / :4102, localhost only |
 | How people reach it | `http://100.73.32.85:3100` etc. | Admin: `http://100.73.32.85:4080` (Tailscale). Teachers: the Quick Tunnel URL |
-| Process manager | `D:\SafeWatchData\run\dev-stack.ps1 start\|stop [api,admin,teacher]`, `status`, `restart-api` (source: `deploy/server-pc/dev-stack.ps1`) | NSSM services `SafeWatch*` (`prod-services.ps1`), **Manual, stopped** |
+| Process manager | `D:\SafeWatchData\run\dev-stack.ps1 start\|stop [api,admin,teacher]`, `status`, `restart-api` (source: `deploy/server-pc/dev-stack.ps1`). Matches ONLY processes started by absolute path under `D:\SafeWatch\` and never stops a service's child (2026-11-12: the old `*src\index.js*` match killed production's NSSM API) | NSSM services `SafeWatch*` (`prod-services.ps1`), **Manual, stopped** |
 | When it runs | Only the parts the current task needs (e.g. `start api,teacher`), stopped when done | **Not during development** (user, 2026-11-09). Starting it is a P2 action: ask first |
 | Media | `D:\SafeWatchData\media\dev\clips` | `D:\SafeWatchData\media\prod\clips`, recordings in `...\media\recordings` (7 days) |
+| Recorder (MediaMTX) | **none** (dev `.env` has no `MEDIAMTX_API_URL` since 2026-11-12: `localhost:9997` here IS production's; S-13). Camera health says "Recorder unreachable" | `127.0.0.1:9997`; `MEDIAMTX_RECORD_ROOT=D:\SafeWatchData\media\recordings` is in `prod-env.ps1` but NOT yet in the live production `.env` (appending it + an API restart = a yes) |
 | Logs | `D:\SafeWatchData\logs\dev` | `D:\SafeWatchData\logs\prod` (10 MB rotation) |
 
 Media is on D: (Seagate HDD, 328 GB free on 2026-11-09): the least-used disk with the most space; C:
