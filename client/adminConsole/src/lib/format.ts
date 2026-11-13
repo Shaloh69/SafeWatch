@@ -4,7 +4,7 @@ export interface Schedule {
   id: number; teacher_id: number; teacher_name: string; class_name: string;
   session_date: string; start_time: string; end_time: string; camera_ids: number[];
   subject_code?: string | null; subject_title?: string | null; edp_code?: string | null;
-  department_id?: number | null; department_name?: string | null;
+  department_id?: number | null; department_name?: string | null; subject_id?: number | null;
 }
 export interface Unknown {
   id: number; camera_id: number; camera_name: string; schedule_id: number | null; status: string;

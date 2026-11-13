@@ -64,6 +64,7 @@ const SUITES = [
   ['unknown-clip-ui', 'unknown-clip-ui.mjs', ['@out'], true, false],
   ['student-profile-ui', 'student-profile-ui.mjs', ['@out'], true, false],
   ['saved-faces-ui', 'saved-faces-ui.mjs', ['@out'], true, false],
+  ['roster-ui', 'roster-ui.mjs', ['@out'], true, false],   // R-1 roll + class-list editor
   ['request-access-ui', 'request-access-ui.mjs', ['@out'], true, true],
   ['replays-ui', 'replays-ui.mjs', ['@out', 'shots'], true, false, true],
 ];

@@ -41,7 +41,7 @@ export default function useSchedulesData(role: 'admin' | 'teacher') {
   useEffect(() => { load(); }, [load]);
 
   const actions = {
-    create: (body: NewSchedule) => api.post<{ id: number }>('/api/schedules', body),
+    create: (body: NewSchedule) => api.post<{ id: number; roster_copied_from?: number | null }>('/api/schedules', body),
     remove: (id: number) => api.delete(`/api/schedules/${id}`),
   };
   return { schedules, subjects, departments, teachers, cameras, attendance, state, error, reload: load, actions };

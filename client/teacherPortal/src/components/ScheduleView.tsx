@@ -5,19 +5,21 @@
  * department, a detail sheet and a "New schedule" sheet (TRACK-RULES §2c). Content from Figma
  * "Admin Scheds" / "Instructor Scheds": grouped by department (Mechanical / Marine / Industrial),
  * subject, EDP code, instructor, day, time, status (R-22).
- * TWIN COMPONENT: identical in both apps. Admin creates/deletes; a teacher sees their own, read-only.
+ * TWIN COMPONENT: identical in both apps. Admin creates/deletes and sets each session's class list (R-1);
+ * a teacher sees their own, read-only.
  * Data and actions: live APIserver (useSchedulesData).
  */
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, List, Plus, RefreshCw, Trash2, Users, Video, X,
+  AlertTriangle, CalendarDays, CheckSquare, ChevronLeft, ChevronRight, LayoutGrid, List, ListChecks, Plus, RefreshCw, Search, Square, Trash2, Users, Video, X,
 } from 'lucide-react';
 import useSchedulesData, { type NewSchedule } from '@/lib/useSchedulesData';
 import { errMsg } from '@/lib/useDatabaseData';
 import { type Schedule, WEEKDAYS, localDate, scheduleStatuses, sessionDay, timeRange, toMin } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
+import useRoll, { type RosterStudent, hasStarted, laterSessions, rosterApi } from '@/lib/useRoll';
 
 type Role = 'admin' | 'teacher';
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
@@ -227,10 +229,10 @@ export default function ScheduleView({ role }: { role: Role }) {
         </div>
       )}
 
-      {open && <ScheduleSheet s={open} role={role} st={stat(open)} counts={counts(open.id)} cameras={cameras} onClose={() => setOpenId(null)}
+      {open && <ScheduleSheet s={open} all={schedules} role={role} st={stat(open)} counts={counts(open.id)} cameras={cameras} onClose={() => setOpenId(null)}
         onDelete={async () => { try { await actions.remove(open.id); toast.success('Schedule deleted'); setOpenId(null); reload(); } catch (e) { toast.error(errMsg(e)); } }} />}
       {creating && <CreateSheet subjects={subjects} teachers={teachers} cameras={cameras} onClose={() => setCreating(false)}
-        onCreate={async (body) => { await actions.create(body); toast.success('Schedule created'); setCreating(false); setWeek(startOfWeek(new Date(body.session_date + 'T00:00'))); reload(); }} />}
+        onCreate={async (body) => { const r = await actions.create(body); toast.success(r.data.roster_copied_from ? 'Schedule created · class list copied from the last session' : 'Schedule created'); setCreating(false); setWeek(startOfWeek(new Date(body.session_date + 'T00:00'))); reload(); }} />}
     </div>
   );
 }
@@ -260,11 +262,18 @@ function Sheet({ title, kicker, onClose, children, footer }: { title: string; ki
   );
 }
 
-function ScheduleSheet({ s, role, st, counts, cameras, onClose, onDelete }: {
-  s: Schedule; role: Role; st: string; counts: { present: number; viol: number }; cameras: { id: number; name: string; status: string }[]; onClose: () => void; onDelete: () => void;
+function ScheduleSheet({ s, all, role, st, counts, cameras, onClose, onDelete }: {
+  s: Schedule; all: Schedule[]; role: Role; st: string; counts: { present: number; viol: number }; cameras: { id: number; name: string; status: string }[]; onClose: () => void; onDelete: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const { roll, state: rollState, error: rollError, reload: reloadRoll } = useRoll(s.id);
   const cams = cameras.filter((c) => s.camera_ids.includes(c.id));
+  const started = hasStarted(s);
+  const listed = roll?.students.filter((x) => x.on_roster) ?? [];
+  if (editing && role === 'admin') {
+    return <RosterEditor s={s} later={laterSessions(all, s)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reloadRoll(); }} />;
+  }
   return (
     <Sheet kicker={s.department_name ?? 'Class'} title={s.subject_code ?? clean(s.class_name)} onClose={onClose}
       footer={<div className="flex gap-2">
@@ -277,7 +286,7 @@ function ScheduleSheet({ s, role, st, counts, cameras, onClose, onDelete }: {
       <div className="mt-2"><StatusChip st={st} /></div>
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
         {[['EDP code', s.edp_code ?? '—'], ['Instructor', s.teacher_name], ['Date', `${WEEKDAYS[new Date(sessionDay(s) + 'T00:00').getDay()]}, ${sessionDay(s)}`], ['Time', timeRange(s.start_time, s.end_time)],
-          ['Present', String(counts.present)], ['PPE violations', String(counts.viol)]].map(([k, v]) => (
+          ['Present', roll?.has_roster ? `${roll.counts.present} of ${roll.counts.roster}` : String(counts.present)], ['PPE violations', String(counts.viol)]].map(([k, v]) => (
           <div key={k} className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">{k}</dt><dd className={`mt-0.5 font-medium tabular-nums ${k === 'PPE violations' && v !== '0' ? 'text-violation' : ''}`}>{v}</dd></div>
         ))}
       </dl>
@@ -287,7 +296,121 @@ function ScheduleSheet({ s, role, st, counts, cameras, onClose, onDelete }: {
           <span className={`text-xs font-semibold ${c.status === 'online' ? 'text-compliant' : 'text-foreground-muted'}`}>{c.status}</span></li>)}
         {cams.length === 0 && <li className="text-sm text-foreground-muted">No camera assigned.</li>}
       </ul>
+      <section aria-label="Class list" className="mt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Class list{roll?.has_roster ? <span className="font-normal text-foreground-muted"> · {roll.counts.roster} student{roll.counts.roster === 1 ? '' : 's'}</span> : null}</h3>
+          {role === 'admin' && (
+            <button onClick={() => setEditing(true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-surface-raised">
+              <ListChecks className="h-4 w-4" />{roll?.has_roster ? 'Edit list' : 'Set class list'}
+            </button>
+          )}
+        </div>
+        {rollState === 'error' && <p role="alert" className="mt-2 text-sm text-violation">{rollError}</p>}
+        {!roll && rollState !== 'error' && <Skeleton className="mt-2 h-24 w-full rounded-xl" />}
+        {roll && !roll.has_roster && (
+          <p className="mt-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-foreground-muted">
+            No class list yet, so absences can&apos;t be counted.{role === 'teacher' ? ' The admin sets it.' : ' A new session of this class copies the latest list.'}
+          </p>
+        )}
+        {roll?.has_roster && (
+          <ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            {listed.map((x) => {
+              const [label, cls] = x.status === 'present' ? ['Present', 'bg-compliant/15 text-compliant']
+                : started ? ['Absent', 'bg-violation/15 text-violation'] : ['Expected', 'bg-surface-raised text-foreground-muted'];
+              return (
+                <li key={x.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{clean(x.name)}</span><span className="block truncate text-xs tabular-nums text-foreground-muted">{x.student_number ?? 'no student no.'}</span></span>
+                  <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
       {confirm && <p className="mt-4 rounded-lg bg-violation/10 px-4 py-3 text-sm">Deleting removes this class and every detection recorded in it. Press <b>Confirm delete</b> to continue.</p>}
+    </Sheet>
+  );
+}
+
+/** R-1: the admin's class-list editor for one session (named students only; the server re-checks). */
+function RosterEditor({ s, later, onClose, onSaved }: { s: Schedule; later: Schedule[]; onClose: () => void; onSaved: () => void }) {
+  const [all, setAll] = useState<RosterStudent[] | null>(null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [initial, setInitial] = useState('');
+  const [q, setQ] = useState('');
+  const [toLater, setToLater] = useState(false);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const key = (ids: Iterable<number>) => [...ids].sort((a, b) => a - b).join(',');
+  const load = async () => {
+    setErr('');
+    try {
+      const [cands, cur] = await Promise.all([rosterApi.candidates(), rosterApi.list(s.id)]);
+      const ids = new Set(cur.map((x) => x.id));
+      setAll(cands); setSel(ids); setInitial(key(ids));
+    } catch (e) { setErr(errMsg(e)); }
+  };
+  useEffect(() => { load(); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = (all ?? []).filter((x) => !q || `${x.name} ${x.student_number ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const changed = key(sel) !== initial;
+  const toggle = (id: number) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      const r = await rosterApi.save(s.id, [...sel], toLater && later.length > 0);
+      toast.success(`Class list saved: ${r.count} student${r.count === 1 ? '' : 's'}${r.sessions > 1 ? ` on ${r.sessions} sessions` : ''}`);
+      onSaved();
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet kicker={`Class list · ${s.subject_code ?? clean(s.class_name)} · ${sessionDay(s)}`} title="Who should attend?" onClose={onClose}
+      footer={<div className="space-y-3">
+        {later.length > 0 && (
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={toLater} onChange={(e) => setToLater(e.target.checked)} className="mt-0.5 h-4 w-4 accent-accent" />
+            <span>Also use this list for the {later.length} later session{later.length === 1 ? '' : 's'} of this class<span className="block text-xs text-foreground-muted">Earlier sessions keep their own list, so past absences don&apos;t change.</span></span>
+          </label>
+        )}
+        <div className="flex gap-2">
+          <button onClick={onClose} className="h-10 rounded-lg border border-border px-4 text-sm font-medium hover:bg-surface-raised">Cancel</button>
+          <button disabled={busy || !all || (!changed && !toLater)} onClick={save} className="h-10 flex-1 rounded-lg bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">{busy ? 'Saving…' : `Save list (${sel.size})`}</button>
+        </div>
+      </div>}>
+      <p className="text-sm text-foreground-muted">Students on the list who aren&apos;t seen by the camera or marked present count as <b className="text-foreground">absent</b>. Only named students can be listed.</p>
+      <div className="mt-4 flex items-center gap-2">
+        <label className="relative flex-1">
+          <span className="sr-only">Search students</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number"
+            className="h-10 w-full rounded-lg border border-border bg-canvas pl-9 pr-3 text-sm placeholder:text-foreground-muted/70 focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/20" />
+        </label>
+        <button onClick={() => setSel((p) => new Set([...p, ...shown.map((x) => x.id)]))} disabled={!shown.length} className="h-10 whitespace-nowrap rounded-lg border border-border px-3 text-sm hover:bg-surface-raised disabled:opacity-50">Select {q ? 'shown' : 'all'}</button>
+        <button onClick={() => setSel(new Set())} disabled={!sel.size} className="h-10 rounded-lg border border-border px-3 text-sm hover:bg-surface-raised disabled:opacity-50">Clear</button>
+      </div>
+      <p className="mt-3 text-xs text-foreground-muted" aria-live="polite">{sel.size} selected{all ? ` of ${all.length} named students` : ''}</p>
+      {err && (
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-violation" />{err}
+          {!all && <button onClick={load} className="ml-auto inline-flex items-center gap-1 text-xs font-semibold underline"><RefreshCw className="h-3.5 w-3.5" />Retry</button>}</p>
+      )}
+      {!all && !err && <Skeleton className="mt-3 h-64 w-full rounded-xl" />}
+      {all && (
+        <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border" aria-label="Students">
+          {shown.map((x) => {
+            const on = sel.has(x.id);
+            return (
+              <li key={x.id}>
+                <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(x.id)}
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors ${on ? 'bg-accent/[0.06]' : 'hover:bg-surface-raised/60'}`}>
+                  {on ? <CheckSquare className="h-5 w-5 shrink-0 text-accent" /> : <Square className="h-5 w-5 shrink-0 text-foreground-muted" />}
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{clean(x.name)}</span>
+                    <span className="block truncate text-xs tabular-nums text-foreground-muted">{x.student_number ?? 'no student no.'}{x.is_enrolled ? '' : ' · no face saved yet'}</span></span>
+                </button>
+              </li>
+            );
+          })}
+          {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-foreground-muted">{all.length ? 'No student matches this search.' : 'No named students yet. They appear here once a teacher names them or an admin adds them.'}</li>}
+        </ul>
+      )}
     </Sheet>
   );
 }

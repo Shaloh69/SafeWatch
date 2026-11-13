@@ -90,7 +90,10 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       never built), GET/PUT `/api/schedules/:id/students`, copy on create, apply to later sessions, summary
       present/absent/not-on-list, CSV ABSENT rows. `roster-api.mjs` seen failing 19/24 → 24/24; route matrix 274/274.
       Production: `prod-migrate.ps1 -Only r1` = its own yes. D-9 recurrence (R-2): not built (one-off rows stay)
-- [ ] Admin UI to assign students to a class
+- [x] Admin UI to assign students to a class
+      **Done 2026-11-13 (dev):** Schedules sheet "Class list" + editor (admin; teacher read-only), class roll card on
+      Database/Attendance in both apps (absentees + quick Mark present, "Expected" before the start, no-list state).
+      `roster-ui.mjs` seen failing on the old build → PASS; 8 shots read (both themes, teacher 390)
 
 ## S3.7 — Walk-past pipeline (D-16 to D-20, SYSTEM-ANALYSIS §4a)
 - [x] D-16: PPE item boxes assigned to the person box that contains them; the verdict is per person,

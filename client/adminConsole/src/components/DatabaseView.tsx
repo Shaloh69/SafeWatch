@@ -15,11 +15,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, CheckCircle2, Download, UserPlus, ChevronRight, CircleHelp, Clock3, GraduationCap, Hourglass, RefreshCw, Search,
+  AlertTriangle, CheckCircle2, ClipboardList, Download, UserPlus, ChevronRight, CircleHelp, Clock3, GraduationCap, Hourglass, RefreshCw, Search,
   Clapperboard, Film, ShieldCheck, ShieldX, Trash2, UserCheck, UserRound, UserX, X,
 } from 'lucide-react';
 import useDatabaseData, { type Student, errMsg } from '@/lib/useDatabaseData';
-import { type Attendance, clock, dbWall, localDate, sessionDay, timeAgo, violationLabel } from '@/lib/format';
+import useRoll, { type Roll, hasStarted } from '@/lib/useRoll';
+import { type Attendance, type Schedule, clock, dbWall, localDate, sessionDay, timeAgo, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
 import useEvents from '@/lib/useEvents';
@@ -137,6 +138,8 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
   const open = rows.find((r) => r.key === openKey) ?? null;
   const oneClass = /^\d+$/.test(sched) ? schedules.find((s) => String(s.id) === sched) ?? null : null;
   const [marking, setMarking] = useState(false);
+  // R-1: the class roll of the chosen session; refetched whenever the attendance list reloads (socket, mark, delete).
+  const { roll, state: rollState, error: rollError, reload: reloadRoll } = useRoll(oneClass?.id ?? null, attendance);
   const pendingFor = (r: Row) => requests.find((x) => x.status === 'pending' && x.target_id === r.id && (r.kind === 'student' ? x.type === 'delete_attendance' : x.type === 'dismiss_unknown'));
 
   useEffect(() => { if (openKey && !open && state === 'ready') setOpenKey(null); }, [openKey, open, state]);
@@ -193,6 +196,9 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
         </div>
       </div>
 
+      {oneClass && <RollCard cls={oneClass} role={role} roll={roll} state={rollState} error={rollError} onRetry={reloadRoll}
+        onMark={async (id) => { await actions.markPresent(id, oneClass.id); reload(); }} />}
+
       {/* Table (desktop) / cards (phone) */}
       <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-surface">
         <table className="hidden w-full text-left text-sm md:table">
@@ -242,7 +248,7 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
       {!loading && <p className="mt-3 text-xs text-foreground-muted">Showing {shown.length} of {scoped.length} detections</p>}
 
       {marking && oneClass && (
-        <MarkPresent cls={oneClass} students={students} presentIds={new Set(attendance.filter((a) => a.schedule_id === oneClass.id).map((a) => a.student_id))}
+        <MarkPresent cls={oneClass} students={students} roll={roll} presentIds={new Set(attendance.filter((a) => a.schedule_id === oneClass.id).map((a) => a.student_id))}
           onClose={() => setMarking(false)} onSubmit={async (id) => { await actions.markPresent(id, oneClass.id); reload(); }} />
       )}
       {open && <DetailSheet row={open} role={role} students={students} pending={!!pendingFor(open)} actions={actions} onClose={() => setOpenKey(null)} onDone={reload} />}
@@ -250,21 +256,120 @@ export default function DatabaseView({ role, initialOutcome = 'all', title = 'Da
   );
 }
 
-function MarkPresent({ cls, students, presentIds, onClose, onSubmit }: {
-  cls: { class_name: string; subject_code?: string | null }; students: Student[]; presentIds: Set<number>; onClose: () => void; onSubmit: (id: number) => Promise<void>;
+function MarkPresent({ cls, students, roll, presentIds, onClose, onSubmit }: {
+  cls: { class_name: string; subject_code?: string | null }; students: Student[]; roll: Roll | null; presentIds: Set<number>; onClose: () => void; onSubmit: (id: number) => Promise<void>;
 }) {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
-  const absent = students.filter((s) => s.is_enrolled && s.name !== 'Unknown' && !presentIds.has(s.id));
+  // R-1: the class list's absentees first (they may be pre-registered, with no face yet), then everyone else not seen.
+  const listed = roll?.has_roster ? roll.students.filter((s) => s.status === 'absent') : [];
+  const listedIds = new Set(listed.map((s) => s.id));
+  const others = students.filter((s) => s.is_enrolled && s.name !== 'Unknown' && !presentIds.has(s.id) && !listedIds.has(s.id));
+  const opt = (s: { id: number; name: string; student_number: string | null }) => <option key={s.id} value={s.id}>{clean(s.name)}{s.student_number ? ` · ${s.student_number}` : ''}</option>;
   return (
     <Confirm title="Mark a student present" confirm="Mark present" busy={busy} onCancel={onClose}
       body={`For when the camera missed someone in ${cls.subject_code ?? clean(cls.class_name)}. Recorded as a manual mark with no PPE check.`}
       onConfirm={async () => { if (!pick) return; setBusy(true); try { await onSubmit(Number(pick)); toast.success('Marked present'); onClose(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); } }}>
       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Student" className="mt-4 h-10 w-full rounded-lg border border-border bg-canvas px-3 text-sm">
-        <option value="">{absent.length ? 'Choose a student not yet seen…' : 'Everyone enrolled is already present'}</option>
-        {absent.map((s) => <option key={s.id} value={s.id}>{s.name}{s.student_number ? ` · ${s.student_number}` : ''}</option>)}
+        <option value="">{listed.length || others.length ? 'Choose a student not yet seen…' : 'Everyone enrolled is already present'}</option>
+        {listed.length > 0 ? (
+          <>
+            <optgroup label="On the class list">{listed.map(opt)}</optgroup>
+            {others.length > 0 && <optgroup label="Not on the class list">{others.map(opt)}</optgroup>}
+          </>
+        ) : others.map(opt)}
       </select>
     </Confirm>
+  );
+}
+
+const initials = (n: string) => clean(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+
+/** R-1 / D-6: the roll of one session against its class list: present / absent (or "expected" before the start) /
+ *  seen but not on the list, with a quick manual mark for an absentee. No list = no absentees, said plainly. */
+function RollCard({ cls, role, roll, state, error, onRetry, onMark }: {
+  cls: Schedule; role: Role; roll: Roll | null; state: string; error: string; onRetry: () => void; onMark: (id: number) => Promise<void>;
+}) {
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const started = hasStarted(cls);
+  if (state === 'error') {
+    return (
+      <div role="alert" className="mt-4 flex items-center gap-3 rounded-2xl border border-violation/40 bg-violation/10 px-5 py-3 text-sm">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-violation" /> {error} The class roll can&apos;t load.
+        <button onClick={onRetry} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 hover:bg-surface-raised"><RefreshCw className="h-4 w-4" /> Retry</button>
+      </div>
+    );
+  }
+  if (!roll) return <Skeleton className="mt-4 h-[104px] w-full rounded-2xl" />;
+  if (!roll.has_roster) {
+    return (
+      <div className="mt-4 flex items-start gap-3 rounded-2xl border border-dashed border-border bg-surface px-5 py-4 text-sm">
+        <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-foreground-muted" strokeWidth={1.75} />
+        <div>
+          <p className="font-medium">No class list for this session</p>
+          <p className="mt-0.5 text-foreground-muted">
+            Only who was seen can be counted ({roll.counts.present}), not who is absent.{' '}
+            {role === 'admin' ? <>Set the list in <Link href="/schedules" className="font-medium text-link underline">Schedules</Link>.</> : 'Ask the admin to set the class list.'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  const { roster, present, absent, not_on_roster: extra } = roll.counts;
+  const pct = roster ? Math.round((present / roster) * 100) : 0;
+  const absentees = roll.students.filter((s) => s.status === 'absent');
+  const extras = roll.students.filter((s) => s.status === 'not_on_roster');
+  const tiles: [string, number, string][] = [
+    ['Present', present, 'text-compliant'],
+    [started ? 'Absent' : 'Expected', absent, started && absent ? 'text-violation' : 'text-foreground-muted'],
+    ['Not on list', extra, extra ? 'text-pending' : 'text-foreground-muted'],
+  ];
+  return (
+    <section aria-label="Class roll" className="mt-4 rounded-2xl border border-border bg-surface p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground-muted">Class roll</p>
+          <p className="mt-1 text-[26px] font-bold leading-none tabular-nums">{present}<span className="ml-1.5 text-[15px] font-medium text-foreground-muted">of {roster} on the list present</span></p>
+          <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-label="Share of the class list present" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-compliant transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+        <dl className="grid grid-cols-3 gap-2 sm:w-[360px]">
+          {tiles.map(([k, v, tone]) => (
+            <div key={k} className="rounded-xl bg-canvas px-3 py-2.5">
+              <dt className="truncate text-xs text-foreground-muted">{k}</dt>
+              <dd className={`mt-0.5 text-xl font-bold tabular-nums ${tone}`}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      {absentees.length > 0 ? (
+        <div className="mt-4 border-t border-border pt-4">
+          <h3 className="text-sm font-semibold">{started ? 'Absent' : 'Expected'} <span className="font-normal text-foreground-muted">· {started ? 'on the list, not seen by the camera and not marked present' : 'the class hasn’t started yet'}</span></h3>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {absentees.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 rounded-xl border border-border px-3 py-2">
+                <span aria-hidden className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${started ? 'bg-violation/15 text-violation' : 'bg-surface-raised text-foreground-muted'}`}>{initials(s.name)}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{clean(s.name)}</span><span className="block truncate text-xs tabular-nums text-foreground-muted">{s.student_number ?? 'no student no.'}</span></span>
+                {started && (
+                  <button disabled={busyId !== null} aria-label={`Mark ${clean(s.name)} present`}
+                    onClick={async () => { setBusyId(s.id); try { await onMark(s.id); toast.success(`${clean(s.name)} marked present`); } catch (e) { toast.error(errMsg(e)); } finally { setBusyId(null); } }}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-semibold hover:bg-surface-raised disabled:opacity-50">
+                    <UserCheck className="h-3.5 w-3.5" />{busyId === s.id ? 'Saving…' : 'Mark present'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="mt-4 flex items-center gap-2 border-t border-border pt-4 text-sm text-foreground-muted"><CheckCircle2 className="h-4 w-4 text-compliant" /> Everyone on the class list is present.</p>
+      )}
+      {extras.length > 0 && (
+        <p className="mt-3 text-xs text-foreground-muted"><span className="font-semibold text-pending">Not on the class list:</span> {extras.map((s) => clean(s.name)).join(', ')} {extras.length === 1 ? 'was' : 'were'} seen or marked in this session.</p>
+      )}
+    </section>
   );
 }
 
