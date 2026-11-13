@@ -4,7 +4,7 @@
 SafeWatch/
 ├── CLAUDE.md                    auto-loaded rules + read order
 ├── memory.md                    durable engineering log: runbooks, rulings, gotchas (no session narration)
-├── README.md · LICENSE · DESIGN.md · Documentation.md · AUDIT_LOG.md · DEPLOYMENT.md · SETUP.md
+├── README.md · LICENSE · DESIGN.md · Documentation.md · AUDIT_LOG.md (DEPLOYMENT.md + SETUP.md moved to docs/predated/ 2026-11-13)
 ├── start.bat · ecosystem.config.js · render.yaml (stale, Render) 
 ├── .claude/
 │   ├── settings.json            shared permissions + the UserPromptSubmit gates hook

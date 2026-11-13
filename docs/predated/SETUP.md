@@ -1,3 +1,8 @@
+> **SUPERSEDED, 2026-11-13.** Reflects the 2026-08 single-laptop setup (Aiven MySQL, Supabase Storage, Render hosting,
+> frame-posting camera agent, live HLS). Replaced by [`deploy/dev-hosts/README.md`](../../deploy/dev-hosts/README.md)
+> (dev on three PCs, nothing on the laptop, R-30) and [`deploy/server-pc/README.md`](../../deploy/server-pc/README.md)
+> (production). Known stale: all of it; `server/database/schema.sql` and the `.env.example` files are the current reference.
+
 # SafeWatch — Complete Setup Guide
 
 Full setup from zero to running system.

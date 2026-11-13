@@ -1,3 +1,5 @@
+// SUPERSEDED 2026-11-13: production does not use pm2. The services run under NSSM, see
+// deploy/server-pc/prod-services.ps1 and deploy/server-pc/README.md. Kept for history.
 // pm2 process definitions for the Node/Next.js services on the host PC
 // (SAFEWATCH_DESIGN_AND_HOSTING.md §4.4, DEPLOYMENT.md). AIserver stays on
 // its existing start.bat (GPU/model-path concerns don't fit a generic pm2

@@ -60,29 +60,29 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       NON_COMPLIANT (D-7); re-run: 5 skipped, counts unchanged. Seen failing first: the key collision above
 
 ## S3.1 — D-2 Timezone (if S0.2 confirmed it)
-- [ ] Set an explicit session time zone on both pools (`SET time_zone = '+08:00'`, or a configured
+- [ ] OPEN (D-2, SIGNOFF §2.2: worker + new API code write APP_TZ wall clock; API pool still `+00:00`). Set an explicit session time zone on both pools (`SET time_zone = '+08:00'`, or a configured
       `APP_TZ`), or compute "now" in app code from one configured zone. **One source of truth**
 - [ ] G8: a schedule covering the current local time is returned as active
 
 ## S3.2 — D-3 + D-4 Tracklets bounded
-- [ ] Keep only the top-K frames by quality per track (bounded memory). Store crops, not full
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14: the worker keeps the top-K faces per track and writes per walk-by; `tracklet.py` is legacy, not run in production. Was: Keep only the top-K frames by quality per track (bounded memory). Store crops, not full
       frames, where possible
-- [ ] **Provisional identification**: once a track has N good frames, identify and log attendance
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14 (offline: the whole walk-by is known before identity). Was: **Provisional identification**: once a track has N good frames, identify and log attendance
       without waiting for the track to end. Keep the 300s dedup
-- [ ] **Idle flush**: finalize tracks with no update for T seconds, driven by a timer, not by the
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14 (tracks live per motion stretch; the class comes from the walk-by's own time). Was: **Idle flush**: finalize tracks with no update for T seconds, driven by a timer, not by the
       next frame. Attribute them to the schedule active at `last_seen`, not at flush time
-- [ ] Same cap and flush for `PersonPresenceTracker`
-- [ ] G8: the memory of a 2-hour synthetic run stays flat, and a seated student is logged within the
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14. Was: Same cap and flush for `PersonPresenceTracker`
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14; worker RSS ~1 GB steady on gk nights (heartbeat). Was: G8: the memory of a 2-hour synthetic run stays flat, and a seated student is logged within the
       bounded time
 
 ## S3.3 — D-7 Violations by unrecognised people
-- [ ] Record a violation event for unknown tracks and faceless confirmed presences **during** a
+- [x] DONE 2026-11-10 (worker, D-7): every walk-by is an `events` row with its own PPE, Unknown or faceless included (regression: faceless walker NON_COMPLIANT). Was: Record a violation event for unknown tracks and faceless confirmed presences **during** a
       class (a new `violations` table, or `ppe_status` on `unknown_detections`; decide in the plan)
-- [ ] Teacher Portal shows them
+- [x] DONE: Replays + Database show Unknown/faceless walk-bys with PPE (D-27 screens PASS). Was: Teacher Portal shows them
 
 ## S3.4 — D-1 CSV export
-- [ ] Download through `api` (axios, with the header) as a blob, in **both** apps
-- [ ] G8: a file is downloaded with rows, viewed in the browser
+- [x] DONE 2026-11-09 (D-1, `useDatabaseData.exportCsv`, twin). Was: Download through `api` (axios, with the header) as a blob, in **both** apps
+- [x] DONE: UI download → 7-line CSV seen live (2026-11-09); R-1 adds ABSENT rows (roster-api 24/24). Was: G8: a file is downloaded with rows
 
 ## S3.5 — D-6 Roster (per R-1) and D-9 recurrence (per R-2)
 - [x] Migration: new table(s) and API, with the summary computed against the roster
@@ -102,15 +102,15 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       **Done 2026-11-10** in the worker (the production path, R-14): `app/worker/persons.py`, `tests/test_persons.py`
       seen failing on a frame-level stub (A got B's improper eye shield), passing after; also per-category
       aggregation over the track (boots seen far, eye shield close). `/api/frame/process` (debug only) unchanged
-- [ ] D-17: track matching uses the ArcFace embedding plus box overlap; `max_age` in seconds.
+- [x] D-17: track matching uses the ArcFace embedding plus box overlap; `max_age` in seconds.
       RULED 2026-10-19: superseded by R-14. Recordings give consecutive frames at ≈10–15 fps, so IoU
       tracking holds. Revisit only if S5.5 shows fragmentation
-- [ ] D-17: walk-past PPE confirmation based on agreement across the frames that exist. RULED
+- [x] D-17: walk-past PPE confirmation based on agreement across the frames that exist. RULED
       2026-10-19: superseded by R-14, since a walker now yields dozens of frames. The count
       threshold stays measured (S5.3)
-- [ ] D-17: identity from a quality-weighted top-K embedding mean, with a single high-quality
+- [x] DONE 2026-11-10 (worker `walkby.py`, IDENTITY_TOP_K=3 rank-weighted). D-17: identity from a quality-weighted top-K embedding mean, with a single high-quality
       frame allowed
-- [ ] D-19: agent reader thread + asynchronous drop-oldest send queue + walkway crop/shrink, JPEG ≈85.
+- [x] D-19: agent reader thread + asynchronous drop-oldest send queue + walkway crop/shrink, JPEG ≈85.
       RULED 2026-10-19: superseded by R-14. The frame-posting agent is retired and the Pi only
       relays RTSP
 - [x] D-18: `det_size` 1280 or detection on a walkway crop; measure the CPU cost first
@@ -125,8 +125,8 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       (2026-11-11 PART 2: built as `FACE_CROP=persons` in `app/worker/engines.py`, default OFF: one face-detector pass on
       the union of the person boxes' upper halves; `tests/test_face_crop.py` seen failing on a stub, pytest 58. Box stays
       open until eval_video on real footage (0084, off vs persons) shows the gain; that copy was refused by auto mode)
-- [ ] D-20: blur scored on the face crop
-- [ ] (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
+- [x] DONE (worker path): blur scored on the face crop (`walkby.py` gate, FACE_MIN_BLUR uncalibrated). D-20: blur scored on the face crop
+- [x] (closed 2026-11-13 by the D-17 top-K and D-20 boxes above; values stay uncalibrated, SIGNOFF §4) (2026-11-10 PART, worker path: top-K rank-weighted identity, blur on the face crop (D-20) and the gate
       below exist in `app/worker/walkby.py` with uncalibrated starting values 50 px / 0.5 / 40 / 45°; no dedicated
       "30 px face never identifies" test yet, and nothing calibrated)
 - [x] Quality gate before identity (§4c): minimum face px, det score, face-crop blur, yaw. Frames
@@ -197,10 +197,10 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
       20/20 on vf, pytest 49 on the kiosk, live relay on vf 400 vs `attendance:marked` 200, suite 3/3, both apps build
 
 ## S3.6 — D-8, D-10, D-11, D-13, D-14, D-15
-- [ ] Unknown enroll inside a DB transaction; a cache-refresh failure is surfaced, not swallowed;
+- [ ] OPEN (D-8, SIGNOFF §3). Unknown enroll inside a DB transaction; a cache-refresh failure is surfaced, not swallowed;
       pending duplicates of the same face merged
-- [ ] Pagination (`limit` / `before`) on attendance, alerts and unknowns, in both apps
-- [ ] AIserver refuses to start with `WORKERS>1`, with a clear message
-- [ ] Unsupervised alerts use crops
-- [ ] Enrollment validates the student id (404, not 500)
-- [ ] FastAPI lifespan in place of `on_event`
+- [ ] OPEN (D-10; events capped at 500). Pagination (`limit` / `before`) on attendance, alerts and unknowns, in both apps
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14: the production worker is one process by design; legacy `main.py` not run. Was: AIserver refuses to start with `WORKERS>1`, with a clear message
+- [x] RULED: superseded by R-9 (unsupervised alerts retired). Was: Unsupervised alerts use crops
+- [x] DONE (inspected 2026-11-13): enroll-face looks the student up and 404s before calling AIserver. Was: Enrollment validates the student id (404, not 500)
+- [x] RULED 2026-11-13 (S7 session 1): superseded by R-14: legacy `main.py` only. Was: FastAPI lifespan in place of `on_event`

@@ -1,3 +1,9 @@
+> **PARTLY STALE, 2026-11-13.** Production does NOT use this five-hostname named tunnel. It runs a cloudflared **Quick
+> Tunnel** as the `SafeWatchTunnel` service, pointed at `proxy.js` (teacher origin only; AIserver, MediaMTX and the admin
+> are never public), see [`deploy/server-pc/README.md`](../deploy/server-pc/README.md). Still useful: the named-tunnel
+> steps, if an owned domain is added later (then ONE hostname to the proxy, not five). `DEPLOYMENT.md` below is now
+> `docs/predated/DEPLOYMENT.md`.
+
 # SafeWatch — Cloudflare Tunnel Hosting Guide
 
 Host every SafeWatch service publicly from your own PC for **free** using Cloudflare Tunnel — AI
@@ -8,7 +14,7 @@ tunnel. No port forwarding. No paid server. HTTPS included automatically.
 > covers all five services per `SAFEWATCH_DESIGN_AND_HOSTING.md` §4 — one Cloudflare Tunnel with
 > five `ingress` entries, not five separate tunnels. For how each service is actually kept running
 > (pm2, Docker Compose, `start.bat`) and for Tailscale-based remote administration of the host PC
-> itself (a separate concern from this tunnel), see `DEPLOYMENT.md` at the repo root.
+> itself (a separate concern from this tunnel), see `docs/predated/DEPLOYMENT.md` (superseded).
 
 ---
 

@@ -109,3 +109,21 @@ four new pages, the camera agent, the live view/recording pipeline, and the whol
 revamp existed. Addressed as its own pass immediately following this audit entry, not folded in
 here (SAFEWATCH_AUDIT_AND_MAINTENANCE.md §1.2 lists "an updated Documentation.md" as a distinct
 audit output).
+
+## 2026-11-13 — Track sign-off truth pass (S7.4)
+
+The track that began on 2026-10-19 (`docs/track/SYSTEM-ANALYSIS.md`) replaced most of what the entries above
+describe. Under R-14 the system now records class windows and processes them offline into walk-by replays. R-25 moved
+everything onto the server PC's own MySQL and disk (no Aiven, no Supabase in production), and production runs as NSSM
+services rather than pm2/Docker. The open items above, with their current state:
+- **No automated tests:** closed. e2e 30 suites (route matrix 57 routes / 274 cases), node 30, pytest 60, plus a worker
+  regression video. They run on the dev hosts, not in CI.
+- **Composite indexes on production:** closed. Production was initialised from `schema.sql` on 2026-11-09, which has both.
+- **Login rate limiting:** closed (S-5, 2026-11-09).
+- **Storage cleanup schedule:** superseded. Supabase is not used in production. MediaMTX deletes recordings after 7 days
+  (R-5); a term-end clip cleanup is not built.
+- **Documentation drift:** closed. `Documentation.md` and `README.md` were rewritten against the production code
+  (`9e03966`). `DEPLOYMENT.md` and `SETUP.md` moved to `docs/predated/` with banners, the cloudflare guides are bannered
+  as partly stale, and `ecosystem.config.js` / `media-server/docker-compose.yml` are marked superseded.
+
+Final registers, open items and every uncalibrated threshold: `docs/SIGNOFF.md`.

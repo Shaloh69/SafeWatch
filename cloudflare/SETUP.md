@@ -1,3 +1,9 @@
+> **PARTLY STALE, 2026-11-13.** Production does NOT use this five-hostname named tunnel. It runs a cloudflared **Quick
+> Tunnel** as the `SafeWatchTunnel` service, pointed at `proxy.js` (teacher origin only; AIserver, MediaMTX and the admin
+> are never public), see [`deploy/server-pc/README.md`](../deploy/server-pc/README.md). Still useful: the named-tunnel
+> steps, if an owned domain is added later (then ONE hostname to the proxy, not five). `DEPLOYMENT.md` below is now
+> `docs/predated/DEPLOYMENT.md`.
+
 # SafeWatch — Cloudflare Tunnel Setup (Free)
 
 Exposes every SafeWatch service running on the host PC — AI server, APIserver, Admin Console,
@@ -106,7 +112,7 @@ cloudflared tunnel --url http://localhost:8000
 
 ## Full Start Order
 
-Once every service is under its process manager (`DEPLOYMENT.md` at the repo root — pm2 for
+Once every service is under its process manager (`docs/predated/DEPLOYMENT.md` (superseded) — pm2 for
 APIserver/Admin Console/Teacher Portal, Docker Compose for MediaMTX, AIserver's own `start.bat`),
 the tunnel is the last thing to bring up, after everything it proxies to is already listening:
 

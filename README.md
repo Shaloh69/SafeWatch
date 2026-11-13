@@ -1,66 +1,54 @@
 # SafeWatch
 
-A camera-based attendance and PPE (Personal Protective Equipment) compliance monitoring system for
-a shop/workshop-style classroom. Cameras watch the room during scheduled class sessions; every
-frame is checked for both **who's present** (facial recognition) and **whether they're safe to be
-there** (PPE compliance), with the results logged automatically and reviewable by teachers and
-admins in real time.
+A camera-based attendance and PPE (Personal Protective Equipment) compliance system for a workshop classroom. A camera
+at the entrance records each scheduled class. Overnight, an offline worker turns the recording into one **walk-by
+event** per student: who it was (face recognition) and whether they wore their PPE. Teachers and admins review the
+results the next morning as annotated replays.
 
-Full system reference: [`Documentation.md`](Documentation.md). This file is the short version.
+Full system reference: [`Documentation.md`](Documentation.md). This file is the short version. (Both rewritten against
+the code on 2026-11-13; the earlier version described a live-view, frame-posting design that was replaced.)
 
 ---
 
 ## What it does
 
-- Runs a custom-trained YOLO26m model to check PPE compliance (helmet, eye shield, vest, suit,
-  steel-toe boots) on every camera frame during a scheduled session.
-- Runs InsightFace facial recognition to identify enrolled students and log attendance alongside
-  their PPE status for that sighting.
-- Faces that don't match anyone are flagged as "unknown" rather than discarded — a teacher reviews
-  them in the Teacher Portal and names them, instantly enrolling them for recognition going forward.
-- A non-compliant sighting with no class in session isn't dropped either — it's recorded as an
-  unsupervised alert, since that's a *more* important safety signal, not a less important one.
-- Cameras can be watched live, and attendance/compliance history is exportable as CSV.
+- Records the entrance camera **only during class windows** (start minus 30 min to the end); nothing outside a class.
+- Checks PPE per person with a custom-trained YOLO26m model: eye shield, coverall (upper), coverall (lower), steel-toe
+  shoes. An item it cannot see reads as UNKNOWN, never as compliant.
+- Recognises enrolled students with InsightFace (SCRFD + ArcFace) from the few frames a walking student gives, and
+  marks them present in that class.
+- Every new face starts as **Unknown**. A teacher names it from the face preview and replay clip; from then on the
+  student is recognised, and naming fills that class's attendance.
+- Per-class **class lists**: the roll shows present, absent, and seen-but-not-on-the-list; CSV export includes ABSENT
+  rows.
+- Replays with boxes drawn over the clip in the browser; analytics, camera health, teacher requests that need admin
+  approval.
 
 ---
 
 ## Architecture
 
 ```
-                    ┌───────────────────────────────────────────────────────────┐
-                    │                    Host PC                                 │
-                    │  AIserver :8000 (FastAPI) · APIserver :3001 (Express)      │
-                    │  Admin Console :3000 · Teacher Portal :3002 (Next.js)      │
-                    │  MediaMTX :8888/8554/9997 (Docker Compose)                 │
-                    │  cloudflared ──► Cloudflare Edge (public URLs)             │
-                    │  tailscaled  ──► your devices (private, admin only)        │
-                    └───────────────────────────────────────────────────────────┘
-                                              │
-                          ┌───────────────────┴──────────────┐
-                          ▼                                   ▼
-                    Aiven MySQL                        Supabase Storage
-                                                    ┌─────────────────────────┐
-                                                    │  Raspberry Pi per camera  │
-                                                    │  (frame capture + RTSP    │
-                                                    │   relay to MediaMTX)      │
-                                                    └─────────────────────────┘
+ camera ─> Raspberry Pi (ffmpeg relay) ─Tailscale─> MediaMTX on the server PC ─> recordings (class windows, 7 days)
+                                                                                   │ SMB
+ server PC: MySQL · APIserver · Admin Console · Teacher Portal · proxy · cloudflared    ▼
+                         ▲                                         worker PC (nights): YOLO PPE + InsightFace
+                         └──────── events, clips, crops, attendance ──────────────────┘
+ teachers: Cloudflare Quick Tunnel → teacher origin        admins: Tailscale → :4080
 ```
 
-Everything runs on one dedicated host PC: public app traffic goes through a single Cloudflare
-Tunnel (five hostnames — AIserver, APIserver, both dashboards, the media server); your own remote
-administration of that PC goes over Tailscale instead, a completely separate network doing a
-completely separate job. Full detail: [`Documentation.md`](Documentation.md) §2, §6, and
-[`DEPLOYMENT.md`](DEPLOYMENT.md).
+No GPU and no live feed: footage is processed after the class (R-14). Production runs on one Windows server PC as NSSM
+services; the worker runs on a second PC at night. Details: [`Documentation.md`](Documentation.md) §2 and §6.
 
 ---
 
 ## Quickstart
 
-The fastest path to running this locally is [`SETUP.md`](SETUP.md) — install Node.js 20+, Python
-3.11+, and a MySQL instance, then follow its phase-by-phase setup (external services → database
-schema → each server → each dashboard). Note that `SETUP.md`'s *deployment* sections still describe
-the original Render-based hosting; for the current host-PC + Cloudflare Tunnel + Tailscale setup,
-see [`DEPLOYMENT.md`](DEPLOYMENT.md) instead once you're past local setup.
+There is no single-machine quickstart any more. Development runs on three PCs driven from the laptop with
+`node tools/dev-hosts.mjs` ([`deploy/dev-hosts/README.md`](deploy/dev-hosts/README.md)); production is set up with the
+scripts in [`deploy/server-pc/`](deploy/server-pc/README.md) and [`deploy/prod-worker/`](deploy/prod-worker/README.md).
+The first real-camera test follows [`deploy/PHYSICAL-TEST.md`](deploy/PHYSICAL-TEST.md). `docs/predated/SETUP.md` and
+`docs/predated/DEPLOYMENT.md` describe the old Render / pm2 / Aiven setup and are kept for history only.
 
 ---
 
@@ -68,14 +56,14 @@ see [`DEPLOYMENT.md`](DEPLOYMENT.md) instead once you're past local setup.
 
 | Piece | Stack |
 |---|---|
-| AIserver | Python, FastAPI, Ultralytics YOLO26m, InsightFace, OpenCV |
-| APIserver | Node.js, Express, Socket.IO, MySQL (`mysql2`), JWT auth |
-| Admin Console / Teacher Portal | Next.js 15 (App Router), Tailwind CSS, `motion` |
-| Database | MySQL (Aiven, managed) |
-| File storage | Supabase Storage |
-| Media server | MediaMTX (RTSP ingest → HLS + recording) |
-| Camera ingestion | Raspberry Pi, OpenCV/FFmpeg |
-| Hosting | Self-hosted PC, Cloudflare Tunnel (public) + Tailscale (admin) |
+| Offline worker | Python 3.12, Ultralytics YOLO26m exported to OpenVINO, InsightFace `buffalo_l`, SORT tracking, ffmpeg |
+| APIserver | Node.js, Express, Socket.IO (JWT handshake), MySQL (`mysql2`), JWT auth |
+| Admin Console / Teacher Portal | Next.js 15 (App Router), React 18, Tailwind CSS 3, Recharts, `motion` |
+| Database | MySQL 8.4 on the server PC |
+| Media | MediaMTX v1.21.3 (RTSP ingest + class-window recording); clips and crops on the server PC's disk |
+| Camera side | Raspberry Pi, ffmpeg stream copy over Tailscale |
+| Hosting | Windows server PC (NSSM services), Cloudflare Quick Tunnel (teachers), Tailscale (admins, worker, Pi) |
+| Training | Kaggle notebook (private dataset), [`scripts/kaggle/`](scripts/kaggle/README.md) |
 
 ---
 
@@ -94,7 +82,7 @@ work — listed here per each license's own terms, and because this repository's
 - **[Sonner](https://sonner.emilkowal.ski/)** — toast notifications, MIT, used as an installed npm
   dependency (`sonner`), not embedded code.
 - **[cmdk](https://cmdk.paco.me/)** — command palette (Ctrl/Cmd+K), MIT, installed dependency.
-- **[hls.js](https://github.com/video-dev/hls.js)** — HLS playback for the Live Cameras view, Apache 2.0, installed dependency.
+- **[hls.js](https://github.com/video-dev/hls.js)** — HLS playback for the old Live Cameras view, Apache 2.0, still an installed dependency but unused since the live view was retired (R-14; `/live-cameras` redirects to Replays).
 - **[ogl](https://github.com/oframe/ogl)** — minimal WebGL library used by the Aurora background, MIT, installed dependency.
 - **[motion](https://motion.dev/)** (the successor package to Framer Motion) — page-transition
   animation, MIT, installed dependency.

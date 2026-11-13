@@ -1,3 +1,8 @@
+> **SUPERSEDED, 2026-11-13.** Reflects the host-PC plan of 2026-08 (pm2, Docker MediaMTX, `start.bat` AIserver, five
+> public tunnel hostnames, Aiven + Supabase). Replaced by [`deploy/server-pc/README.md`](../../deploy/server-pc/README.md)
+> (NSSM services, R-25 local MySQL) and [`deploy/prod-worker/README.md`](../../deploy/prod-worker/README.md) (offline worker,
+> R-14/R-28). Known stale: everything except the Tailscale-SSH idea.
+
 # SafeWatch — Host PC Deployment
 
 Replaces `render.yaml` as the deployment target (`SAFEWATCH_DESIGN_AND_HOSTING.md` §4). The app

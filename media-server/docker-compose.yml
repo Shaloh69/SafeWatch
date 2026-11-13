@@ -1,3 +1,5 @@
+# SUPERSEDED 2026-11-13: the old Docker MediaMTX for the retired live view (HLS). Production runs MediaMTX v1.21.3 as
+# the SafeWatchMediaMTX service with deploy/server-pc/mediamtx.yml (record class windows only, no HLS, R-14).
 services:
   mediamtx:
     image: bluenviron/mediamtx:latest
