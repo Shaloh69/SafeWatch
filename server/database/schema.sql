@@ -389,3 +389,19 @@ CREATE TABLE IF NOT EXISTS worker_status (
     started_at     DATETIME     NOT NULL,
     heartbeat_at   DATETIME     NOT NULL
 );
+
+-- ------------------------------------------------------------
+-- schedule_students (R-1 / D-6): the class roster per session, so "absent" means something;
+-- see migrations/2026-11-13_r1_schedule_students.sql. Admin writes, the owning teacher reads.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS schedule_students (
+    schedule_id  INT UNSIGNED NOT NULL,
+    student_id   INT UNSIGNED NOT NULL,
+    added_by     INT UNSIGNED NULL,
+    added_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (schedule_id, student_id),
+    INDEX idx_ss_student (student_id),
+    CONSTRAINT fk_ss_schedule FOREIGN KEY (schedule_id) REFERENCES schedules(id)   ON DELETE CASCADE,
+    CONSTRAINT fk_ss_student  FOREIGN KEY (student_id)  REFERENCES students(id)    ON DELETE CASCADE,
+    CONSTRAINT fk_ss_admin    FOREIGN KEY (added_by)    REFERENCES admin_users(id) ON DELETE SET NULL
+);

@@ -19,6 +19,7 @@ const mysql = require(require.resolve('mysql2/promise', { paths: [api] }));
     s37_entrance_region: await has('cameras', 'entrance_region'),
     s38_unknown_samples: await has('unknown_detections', 'samples'),
     s39_worker_status: tables.includes('worker_status'),
+    r1_schedule_students: tables.includes('schedule_students'),
   };
   console.log(Object.entries(checks).map(([k, v]) => `${k}=${v ? 'yes' : 'NO'}`).join(' '));
   await c.end();

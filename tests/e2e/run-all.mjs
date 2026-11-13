@@ -50,6 +50,7 @@ const SUITES = [
   ['camera-region-api', 'camera-region-api.mjs', [], false, false],
   ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
   ['teacher-scope-api', 'teacher-scope-api.mjs', [], false, false],
+  ['roster-api', 'roster-api.mjs', [], false, false],   // R-1 / D-6 class roster
   ['cors-key-api', 'cors-key-api.mjs', [], false, false],
   ['route-matrix-api', 'route-matrix-api.mjs', [], false, true],   // S1.2; fresh: the access-request form counts every request per IP
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],

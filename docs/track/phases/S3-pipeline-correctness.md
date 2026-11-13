@@ -85,7 +85,11 @@ needs a regression test from S1 that was **seen failing**, plus live verificatio
 - [ ] G8: a file is downloaded with rows, viewed in the browser
 
 ## S3.5 — D-6 Roster (per R-1) and D-9 recurrence (per R-2)
-- [ ] Migration: new table(s) and API, with the summary computed against the roster
+- [x] Migration: new table(s) and API, with the summary computed against the roster
+      **Done 2026-11-13 (dev):** migration r1 `schedule_students` (per-session snapshot: schedules are one-off rows, R-2
+      never built), GET/PUT `/api/schedules/:id/students`, copy on create, apply to later sessions, summary
+      present/absent/not-on-list, CSV ABSENT rows. `roster-api.mjs` seen failing 19/24 → 24/24; route matrix 274/274.
+      Production: `prod-migrate.ps1 -Only r1` = its own yes. D-9 recurrence (R-2): not built (one-off rows stay)
 - [ ] Admin UI to assign students to a class
 
 ## S3.7 — Walk-past pipeline (D-16 to D-20, SYSTEM-ANALYSIS §4a)

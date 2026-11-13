@@ -3,7 +3,8 @@ const { body, param } = require('express-validator');
 const { query } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
-const { isAdmin } = require('../services/access');   // S-3
+const { isAdmin, canSchedule } = require('../services/access');   // S-3
+const roster = require('../services/roster');                      // R-1 / D-6
 
 // GET /api/schedules — admin sees all, teacher sees only their own
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -44,6 +45,50 @@ router.get(
       // S-3: a teacher reads only the classes they teach (the list is scoped the same way).
       if (!isAdmin(req.user) && row.teacher_id !== req.user.id) return res.status(403).json({ error: 'Not one of your classes' });
       res.json(row);
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// GET /api/schedules/:id/students — the class list (R-1): admin, or the teacher of that class. Names only (no faces).
+router.get(
+  '/:id/students',
+  requireAuth(['admin', 'teacher']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const [row] = await query('SELECT id FROM schedules WHERE id = ?', [req.params.id]);
+      if (!row) return res.status(404).json({ error: 'Schedule not found' });
+      if (!(await canSchedule(req.user, req.params.id))) return res.status(403).json({ error: 'Not one of your classes' });
+      res.json(await roster.list(req.params.id));
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// PUT /api/schedules/:id/students — admin sets the class list {student_ids, apply_to_later?}. apply_to_later also sets
+// it on this class's later sessions (same teacher + class name + subject). Named students only; [] clears it.
+router.put(
+  '/:id/students',
+  requireAuth(['admin']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  body('student_ids').isArray({ max: 1000 }).withMessage('student_ids must be an array of student ids (at most 1000)'),
+  body('student_ids.*').isInt({ min: 1 }).withMessage('student_ids must contain only positive integers'),
+  body('apply_to_later').optional().isBoolean({ strict: true }).withMessage('apply_to_later must be true or false'),
+  validate,
+  async (req, res, next) => {
+    try {
+      const [row] = await query('SELECT id FROM schedules WHERE id = ?', [req.params.id]);
+      if (!row) return res.status(404).json({ error: 'Schedule not found' });
+      const ids = [...new Set(req.body.student_ids.map(Number))];
+      const bad = await roster.notRosterable(ids);
+      if (bad.length) return res.status(400).json({ error: 'Only named students can be on a class list', student_ids: bad });
+      const sessions = [row.id, ...(req.body.apply_to_later ? await roster.laterSessions(row.id) : [])];
+      await roster.replace(sessions, ids, req.user.id);
+      res.json({ success: true, count: ids.length, sessions: sessions.length, schedule_ids: sessions });
     } catch (e) {
       next(e);
     }
@@ -95,7 +140,9 @@ router.post(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [teacher_id, subject_id, class_name, session_date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
       );
-      res.status(201).json({ id: result.insertId });
+      // R-1: a new session of an existing class starts with that class's latest list (the admin can change it).
+      const from = await roster.copyFromEarlier(result.insertId);
+      res.status(201).json({ id: result.insertId, roster_copied_from: from });
     } catch (e) {
       next(e);
     }

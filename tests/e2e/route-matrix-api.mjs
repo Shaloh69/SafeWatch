@@ -202,6 +202,13 @@ const M = [
     bad: [{ as: 'admin', body: {} }, { as: 'admin', body: (c) => ({ teacher_id: tA, class_name: 'x', session_date: '2027-01-15', start_time: '7am', end_time: '09:00', camera_ids: [c.cam] }) }],
     happy: [{ as: 'admin', body: (c) => ({ teacher_id: tA, class_name: '[FX] RM Class', session_date: '2027-01-15', start_time: '07:30', end_time: '09:00', camera_ids: [c.cam] }), expect: 201,
       save: (c, b) => { c.newSched = b.id; made.schedules.push(b.id); } }] },
+  // R-1 class list (roster-api has the full set: placeholders, later sessions, copy on create, summary)
+  { r: 'PUT /api/schedules/:id/students', roles: ['admin'], path: (c) => `/api/schedules/${c.newSched}/students`,
+    bad: [{ as: 'admin', body: {} }, { as: 'admin', body: { student_ids: ['x'] } }, { as: 'admin', path: '/api/schedules/abc/students', body: { student_ids: [] } }],
+    happy: [{ as: 'admin', body: (c) => ({ student_ids: [c.mine] }) }] },
+  { r: 'GET /api/schedules/:id/students', roles: BOTH, path: (c) => `/api/schedules/${c.newSched}/students`,
+    bad: [{ as: 'teacher', path: '/api/schedules/abc/students' }], owner: [{ path: (c) => `/api/schedules/${c.sB}/students` }],
+    happy: [{ as: 'teacher' }, { as: 'admin' }] },
   { r: 'DELETE /api/schedules/:id', roles: ['admin'], path: (c) => `/api/schedules/${c.newSched}`,
     bad: [{ as: 'admin', path: '/api/schedules/abc' }], happy: [{ as: 'admin', save: () => made.schedules.pop() }] },
 

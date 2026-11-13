@@ -135,6 +135,15 @@ async function main() {
     schedIds.push(res.insertId);
   }
 
+  // --- class lists (R-1): today's dev-teacher classes = students A–H (so the current class has A + B absent and J,
+  //     marked by hand below, "not on the list"); Rivera's = I–J. The 13-day history keeps no lists (the "no class
+  //     list yet" state). Rows go with their schedules (FK cascade) when fixtures are cleared.
+  for (const [si, from, to] of [[0, 0, 8], [1, 0, 8], [2, 0, 8], [3, 8, 10]]) {
+    for (let i = from; i < to; i++) {
+      await query('INSERT INTO schedule_students (schedule_id, student_id) VALUES (?, ?)', [schedIds[si], studentIds[i]]);
+    }
+  }
+
   // --- attendance: finished class (8 students), current class (6 so far) ---
   const statuses = [
     ['COMPLIANT', null], ['COMPLIANT', null], ['NON_COMPLIANT', ['eyeshield_missing']],

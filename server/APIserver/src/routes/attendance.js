@@ -7,6 +7,7 @@ const { body, param, query: queryValidator } = require('express-validator');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { canSchedule } = require('../services/access');   // S-3
+const roster = require('../services/roster');              // R-1 / D-6
 
 // GET /api/attendance?schedule_id=&camera_id=&student_id=
 router.get(
@@ -68,11 +69,12 @@ router.get(
       // S-3: a teacher may only export their own class.
       if (!(await canSchedule(req.user, schedule_id))) return res.status(403).json({ error: 'That class is not yours' });
 
-      const rows = await query(
+      const present = await query(
         `SELECT s.student_number,
               s.name              AS student_name,
               sc.class_name,
               sc.session_date,
+              'PRESENT'           AS attendance,
               c.name              AS camera,
               al.source,
               al.entry_type,
@@ -87,9 +89,21 @@ router.get(
        ORDER BY al.detected_at`,
         [schedule_id]
       );
+      // R-1: the class list's absentees (nobody is absent from a class without a list).
+      const absent = await query(
+        `SELECT s.student_number, s.name AS student_name, sc.class_name, sc.session_date, 'ABSENT' AS attendance
+           FROM schedule_students ss
+           JOIN students  s  ON s.id  = ss.student_id
+           JOIN schedules sc ON sc.id = ss.schedule_id
+          WHERE ss.schedule_id = ?
+            AND NOT EXISTS (SELECT 1 FROM attendance_logs al WHERE al.student_id = ss.student_id AND al.schedule_id = ss.schedule_id)
+          ORDER BY s.name`,
+        [schedule_id]
+      );
 
-      const parser = new Parser();
-      const csv = parser.parse(rows);
+      const parser = new Parser({ fields: ['student_number', 'student_name', 'class_name', 'session_date', 'attendance', 'camera',
+        'source', 'entry_type', 'ppe_status', 'violations', 'detected_at'] });
+      const csv = parser.parse([...present, ...absent]);
       res.header('Content-Type', 'text/csv');
       res.header('Content-Disposition', `attachment; filename="attendance_schedule_${schedule_id}.csv"`);
       res.send(csv);
@@ -99,7 +113,7 @@ router.get(
   }
 );
 
-// GET /api/attendance/summary/:schedule_id — present/absent counts
+// GET /api/attendance/summary/:schedule_id — the roll: present / absent / not on the class list (R-1)
 router.get(
   '/summary/:schedule_id',
   requireAuth(['admin', 'teacher']),
@@ -109,28 +123,11 @@ router.get(
     try {
       // S-3: a teacher reads only their own classes' roll (names + face crops).
       if (!(await canSchedule(req.user, req.params.schedule_id))) return res.status(403).json({ error: 'Not one of your classes' });
-      const rows = await query(
-        `SELECT s.id, s.name, s.student_number,
-              COUNT(al.id)        AS total_entries,
-              MAX(al.ppe_status)  AS last_ppe_status,
-              MIN(al.detected_at) AS first_seen,
-              -- SAFEWATCH_MODEL_TRAINING.md C1b: "last seen" thumbnail for
-              -- the roster view -- a correlated subquery rather than
-              -- MAX(face_crop_url), since COUNT/MAX/MIN above are already
-              -- aggregating across possibly-multiple rows and there's no
-              -- guarantee the alphabetically/numerically "max" URL string
-              -- corresponds to the most recent row.
-              (SELECT al2.face_crop_url FROM attendance_logs al2
-               WHERE al2.student_id = s.id AND al2.schedule_id = ?
-               ORDER BY al2.detected_at DESC LIMIT 1) AS last_face_crop_url
-       FROM students s
-       LEFT JOIN attendance_logs al
-         ON al.student_id = s.id AND al.schedule_id = ?
-       WHERE s.is_enrolled = 1
-       GROUP BY s.id`,
-        [req.params.schedule_id, req.params.schedule_id]
-      );
-      res.json(withCropUrls(rows, ['face_crop_url', 'person_crop_url', 'last_face_crop_url']));
+      const [sc] = await query('SELECT id FROM schedules WHERE id = ?', [req.params.schedule_id]);
+      if (!sc) return res.status(404).json({ error: 'Schedule not found' });
+      // R-1 / D-6: against the class list (present / absent / not on the list); no list = nobody absent.
+      const roll = await roster.summary(req.params.schedule_id);
+      res.json({ ...roll, students: withCropUrls(roll.students, ['last_face_crop_url']) });
     } catch (e) {
       next(e);
     }
@@ -153,7 +150,11 @@ router.post(
     try {
       const { student_id, schedule_id } = req.body;
 
-      const [student] = await query('SELECT id, name FROM students WHERE id = ? AND is_enrolled = 1', [student_id]);
+      // Enrolled, or on this class's list (R-1: an admin may list a pre-registered student who has no face yet).
+      const [student] = await query(
+        `SELECT s.id, s.name FROM students s WHERE s.id = ? AND (s.is_enrolled = 1
+            OR EXISTS (SELECT 1 FROM schedule_students ss WHERE ss.student_id = s.id AND ss.schedule_id = ?))`,
+        [student_id, schedule_id]);
       if (!student) return res.status(404).json({ error: 'Student not found or not enrolled' });
 
       const [schedule] = await query('SELECT id, teacher_id FROM schedules WHERE id = ?', [schedule_id]);
