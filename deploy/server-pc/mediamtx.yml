@@ -43,6 +43,9 @@ moq: false   # Media-over-QUIC (new in v1.21, on by default): another live-view 
 pathDefaults:
   recordPath: D:/SafeWatchData/media/recordings/%path/%Y-%m-%d_%H-%M-%S-%f
   recordFormat: fmp4
+  # 5-minute files (owner, 2026-11-17): a walk-by is processed once its file closes, so replays trail by ~5-8 min
+  # while the worker runs (was the 1 h default)
+  recordSegmentDuration: 5m
   recordDeleteAfter: 7d
 
 paths: {}
