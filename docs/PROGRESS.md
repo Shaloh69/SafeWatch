@@ -132,6 +132,10 @@ free RAM vf 10.5 / gk 5.9 / kiosk 5.7 GB. Stack: dev hosts only (R-30); producti
 | D-18 open half: det_size / walkway crop, CPU measured on the kiosk first | **cost measured; accuracy not** | `deploy/dev-hosts/det_size_bench.py` on the kiosk (SCRFD det_10g, synthetic 1080p, ORT default 4 threads, below-normal): whole frame **0.24 / 0.51 / 0.90 s** at det_size 640 / 960 / 1280; a 960×880 walkway crop costs the same per size. **Why faces are lost:** at 640 a 38 px face becomes **13 px** at the detector input (below SCRFD's ~16 px floor); crop @640 → 25 px at **no extra CPU**, crop @960 → native 38 px for +0.27 s. **Recommendation (R-26): walkway crop (the D-18 region's bounding box, extended upward for heads) at det_size 640, then 960 only if needed.** Blocker found: the identity gate `MIN_FACE_PX=50` (frame px, uncalibrated) rejects 34–41 px faces anyway; lowering it needs calibration on deployment-camera footage (threshold rule). Next: accuracy on 0084 frames (real footage: where it runs = a yes) |
 
 ## NEXT CONCRETE STEP
+**2026-11-17 S7 session 2:** prod intact after the reset; tunnels restarted (owner yes); G1 gk resume CLOSED; PC camera relay
+(DJI + webcam) built + tested on gk without a camera; two-camera attendance fix (pytest 63); EcoCharge OFF on gk (owner).
+**Next (continuation `CONTINUE-S7-SESSION-3.md`):** (1) owner sets up the relay PC + 2 cameras on production; (2) kiosk
+regression for 5db56b6, then `release gk` (a yes); (3) owner's production findings; (4) physical test; (5) DEMO.md.
 **2026-11-13 S7 session 1 (14:3x):** sign-off docs DONE (owner: docs first; nothing found in production; public admin URL stays
 on). `Documentation.md` + README rewritten against `9e03966`, `docs/SIGNOFF.md` first issue, AUDIT_LOG entry, S7 10/10, S3 legacy
 boxes ruled. **Next (continuation `CONTINUE-S7-SESSION-2.md`):** (1) G1: read gk's first live night with the resume fix (11-14
