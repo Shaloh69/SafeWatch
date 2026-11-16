@@ -15,7 +15,7 @@ with evidence) and the code itself. Where they disagreed, the code was read and 
 | Area | State | Kind |
 |---|---|---|
 | Production (vf): API, both dashboards, proxy, MediaMTX, teacher tunnel | RUNNING since 2026-11-11; `9e03966` since 2026-11-13 | Run: 7 services Running, `/health` 200, `:4080` 200, anonymous protected routes 401 through both public URLs |
-| Production worker (gk, 19:00–06:00) | RUNNING nightly since 2026-11-11 | Run: tunnel, shares, engines, heartbeat seen in its log. Both first nights its RAM watchdog stopped it early (gk's free RAM, not its own use); the resume fix (`660a063`) has its first live night on 2026-11-13 (G1, open) |
+| Production worker (gk, 19:00–06:00) | RUNNING nightly since 2026-11-11 | Run: tunnel, shares, engines, heartbeat seen in its log. Both first nights its RAM watchdog stopped it early (gk's free RAM, not its own use); the resume fix (`660a063`) is **proven live**: 2026-11-15 03:53 "resumed after RAM stop (2/6)", then a clean 06:00 exit (0) |
 | Real camera + Pi + a real class (physical test) | **NOT RUN** | Pi relay proven against a real MediaMTX on the kiosk only |
 | Thresholds | **ALL UNCALIBRATED** (§4) | – |
 | PPE model | run 1 deployed (OpenVINO on gk) | Run on real footage (n=17 walkers, clip 0081) |
@@ -150,7 +150,7 @@ Every value below is a starting point, not a measurement on the deployment camer
 | API access control | Every route × role × owner on the live dev API (274 cases); key attacks in production (401 via both URLs) | – |
 | Dashboards | 27 screens, both themes, real API, SQL-checked actions | Real-camera data |
 | Production ops | release / update / migrate / services, each G8 seen; r1 migration applied and rollback rehearsed on dev | `prod-migrate -Rollback` on production (never needed) |
-| gk resume after a RAM stop | Fake-worker test on gk (3 cases) | First real night: 2026-11-13 (read 11-14) |
+| gk resume after a RAM stop | Fake-worker test on gk (3 cases); live night 2026-11-14/15: resumed (2/6), clean 06:00 exit | – |
 | Pi | relay.sh against a real MediaMTX (kiosk) | A real Pi, Tailscale publish restriction, camera stall |
 
 ## 6. S7 phase boxes, ruled 2026-11-13
