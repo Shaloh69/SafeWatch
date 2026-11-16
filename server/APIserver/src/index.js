@@ -59,6 +59,7 @@ app.use('/api/media',      require('./routes/media'));   // S2 R-25: signed work
 app.use('/api/analytics',  require('./routes/analytics'));  // S6.4, S-3 scoped
 app.use('/api/system',     require('./routes/system'));     // §3.10: worker heartbeat + effective detection values (admin)
 app.use('/api/access-requests', require('./routes/accessRequests')); // S6.4: public POST, rate-limited
+app.use('/api/live',       require('./routes/live'));        // owner 2026-11-17: live view (R-14 amended), HLS through the API
 
 app.get('/health', (_req, res) => res.json({ status: 'healthy', timestamp: Date.now() }));
 

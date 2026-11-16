@@ -1,7 +1,8 @@
 # SafeWatch production MediaMTX on the server PC (Windows, native binary, pinned v1.21.3).
-# R-14: NO live feed. Only RTSP ingest from the Pi relay (raspi-camera-agent/relay.sh) and the
-# control API that APIserver's recordingScheduler uses to record class windows only (R-6, R-10).
-# S-2: publish only from Tailscale addresses, read/playback/API only from this machine.
+# RTSP ingest from the camera relay (Pi relay.sh or camera-relay-pc/relay.ps1) and the control API that APIserver's
+# recordingScheduler uses to record class windows only (R-6, R-10). Live view (owner 2026-11-17, R-14 amended): HLS on
+# 127.0.0.1 ONLY, read by APIserver's /api/live proxy, which checks the login and the teacher's class window.
+# S-2: publish only from Tailscale addresses, read/playback/API (and HLS) only from this machine.
 # R-5: raw recordings kept 7 days.
 
 logLevel: info
@@ -35,7 +36,13 @@ rtspTransports: [tcp]
 rtspEncryption: "no"
 
 rtmp: false
-hls: false
+# live view: plain HLS, localhost only, remuxed (no transcode) while a camera publishes
+hls: true
+hlsAddress: 127.0.0.1:8888
+hlsVariant: mpegts
+hlsAlwaysRemux: true
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
 webrtc: false
 srt: false
 moq: false   # Media-over-QUIC (new in v1.21, on by default): another live-view path, R-14

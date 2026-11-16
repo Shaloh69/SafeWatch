@@ -13,14 +13,16 @@ import { useEffect, useMemo, useState } from 'react';
 import CropImage from '@/components/CropImage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, CircleHelp, Clapperboard, Film, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
+import { AlertTriangle, CircleHelp, Clapperboard, Film, Radio, RefreshCw, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import useDatabaseData from '@/lib/useDatabaseData';
 import useEvents, { type EventSummary, type ReplayEvent } from '@/lib/useEvents';
 import { type Schedule, clock, dbWall, duration, localDate, scheduleStatuses, sessionDay, timeRange, toMin, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
+import LiveView from '@/components/LiveView';
 
 type Role = 'admin' | 'teacher';
+type Tab = 'live' | 'recordings';
 type Kind = 'all' | 'student' | 'unknown' | 'violation';
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 
@@ -60,6 +62,14 @@ export default function ReplaysView({ role }: { role: Role }) {
   const [sel, setSel] = useState<number | null>(() => intParam('schedule'));
   const [kind, setKind] = useState<Kind>('all');
   const [evId, setEvId] = useState<number | null>(() => intParam('event'));
+  // Live | Recordings bar (owner 2026-11-17, R-14 amended). Recordings stays the default so deep links keep working.
+  const [tab, setTab] = useState<Tab>(() => (params.get('tab') === 'live' ? 'live' : 'recordings'));
+  const pickTab = (t: Tab) => {
+    setTab(t);
+    const u = new URL(window.location.href);
+    if (t === 'live') u.searchParams.set('tab', 'live'); else u.searchParams.delete('tab');
+    window.history.replaceState(null, '', u.toString());
+  };
   const { summary, events, listState, detail, detailState, error: evError, reload: evReload, refreshClip } = useEvents(sel, evId);
   const cls: Schedule | undefined = classes.find((c) => c.id === sel);
   // default class: the newest one that has replays, else the newest started one
@@ -88,10 +98,25 @@ export default function ReplaysView({ role }: { role: Role }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[30px] font-extrabold tracking-tight">Replays</h1>
-          <p className="mt-1 text-[15px] text-foreground-muted">Each class is recorded, then processed after it ends into one replay per walk-by. There is no live view.</p>
+          <p className="mt-1 text-[15px] text-foreground-muted">
+            {tab === 'live'
+              ? 'Live video of the cameras, without detection boxes. Detections come from the recordings, processed into one replay per walk-by.'
+              : 'Each class is recorded, then processed into one replay per walk-by with its detections.'}
+          </p>
         </div>
-        <button onClick={() => { reload(); evReload(); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><RefreshCw className="h-4 w-4" /> Refresh</button>
+        {tab === 'recordings' && <button onClick={() => { reload(); evReload(); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-raised"><RefreshCw className="h-4 w-4" /> Refresh</button>}
       </div>
+
+      <div role="tablist" aria-label="Replays view" className="mt-5 inline-flex rounded-lg border border-border bg-surface p-1">
+        {([['live', 'Live', Radio], ['recordings', 'Recordings', Film]] as const).map(([t, label, Icon]) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}
+            className={`inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors ${tab === t ? 'bg-accent text-on-accent' : 'text-foreground-muted hover:text-foreground'}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'live' ? <LiveView role={role} /> : <>
       {(state === 'error' || listState === 'error') && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="h-4 w-4 text-violation" />{error || evError}</p>}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
@@ -192,6 +217,7 @@ export default function ReplaysView({ role }: { role: Role }) {
           </ul>
         </section>
       </div>
+      </>}
     </div>
   );
 }

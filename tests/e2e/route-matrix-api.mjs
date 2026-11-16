@@ -181,6 +181,14 @@ const M = [
   { r: 'GET /api/media/crop/:token', roles: 'token', path: (c) => c.cropUrl,
     unauth: [{ path: '/api/media/crop/forged.token.value', expect: 401 }], happy: [{ expect: [200, 404], note: '404 = fixture crop file not on this host' }] },
 
+  // live view (owner 2026-11-17, R-14 amended): HLS through the API, teacher = own class camera inside its window
+  { r: 'GET /api/live/cameras', roles: BOTH, path: '/api/live/cameras', happy: [{ as: 'teacher' }, { as: 'admin' }],
+    scope: "teacher sees only cameras of their own class in its window" },
+  { r: 'GET /api/live/:id/:file', roles: BOTH, path: (c) => `/api/live/${c.cam}/index.m3u8`,
+    bad: [{ as: 'admin', path: '/api/live/abc/index.m3u8' }, { as: 'admin', path: (c) => `/api/live/${c.cam}/.hidden` }],
+    owner: [{ path: '/api/live/999999/index.m3u8', note: 'no class of this teacher on that camera now' }],
+    happy: [{ as: 'admin', expect: [200, 404, 503], note: '503 = no live HLS configured on this API, 404 = not publishing' }] },
+
   // requests (teacher -> admin)
   { r: 'GET /api/requests', roles: BOTH, path: '/api/requests', bad: [{ as: 'teacher', path: '/api/requests?status=maybe' }],
     happy: [{ as: 'teacher' }, { as: 'admin' }], scope: "teacher sees only their own requests" },

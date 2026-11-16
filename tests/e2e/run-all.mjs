@@ -51,6 +51,7 @@ const SUITES = [
   ['unknown-backfill-api', 'unknown-backfill-api.mjs', [], false, false],
   ['teacher-scope-api', 'teacher-scope-api.mjs', [], false, false],
   ['roster-api', 'roster-api.mjs', [], false, false],   // R-1 / D-6 class roster
+  ['live-api', 'live-api.mjs', [], false, false],       // live view through the API (owner 2026-11-17, R-14 amended)
   ['cors-key-api', 'cors-key-api.mjs', [], false, false],
   ['route-matrix-api', 'route-matrix-api.mjs', [], false, true],   // S1.2; fresh: the access-request form counts every request per IP
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],
@@ -65,9 +66,15 @@ const SUITES = [
   ['student-profile-ui', 'student-profile-ui.mjs', ['@out'], true, false],
   ['saved-faces-ui', 'saved-faces-ui.mjs', ['@out'], true, false],
   ['roster-ui', 'roster-ui.mjs', ['@out'], true, false],   // R-1 roll + class-list editor
+  ['live-ui', 'live-ui.mjs', ['@out'], true, false],       // Replays Live | Recordings (needs a dev MediaMTX + test pattern)
   ['request-access-ui', 'request-access-ui.mjs', ['@out'], true, true],
   ['replays-ui', 'replays-ui.mjs', ['@out', 'shots'], true, false, true],
 ];
+// --only with a name that is not a suite used to run NOTHING and still print "ALL ... PASS" (found 2026-11-17)
+if (only) {
+  const unknown = only.filter((n) => !SUITES.some(([name]) => name === n));
+  if (unknown.length) { console.log(`FAIL  unknown suite name(s): ${unknown.join(', ')}`); process.exit(2); }
+}
 
 const up = async (url) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(4000) }); return r.status < 500; } catch { return false; } };
 const waitUp = async (url, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await up(url)) return true; await new Promise((r) => setTimeout(r, 300)); } return false; };

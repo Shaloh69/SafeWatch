@@ -38,6 +38,11 @@ feed.**
 - An offline single-worker job processes finished segments into **events**: one per walk-by, each
   with a clip, per-frame box JSON, identity and PPE.
 - Dashboards show **Replays** with the boxes drawn in the browser.
+- **Amended by the user, 2026-11-17: a plain LIVE view is allowed** (Replays → Live | Recordings bar):
+  video only, no detection boxes (detection stays offline). Admin sees every camera; a teacher sees
+  only the cameras of their own class during its window. It streams through APIserver with the login;
+  MediaMTX HLS stays bound to localhost (S-2). Detection rules above are unchanged.
+- **Cameras may relay from a Windows PC instead of the Pi** (user, 2026-11-17): `camera-relay-pc/`.
 - The frame-posting `capture_agent.py` and `/api/frame/process` aren't the production path. See
   `docs/track/SYSTEM-ANALYSIS.md` §1a.
 
