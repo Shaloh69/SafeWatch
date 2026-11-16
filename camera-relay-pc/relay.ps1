@@ -49,15 +49,23 @@ if ($src -match '^rtsp://') {
 } else {
   if ($src -match '^dshow:(.+)$') {
     $a += @('-f', 'dshow', '-rtbufsize', '256M')
+    # 4K/HD webcams give their large modes only as MJPEG (e.g. EMEET C60E: 1080p30/60 + 4K30 mjpeg only)
+    if ($cfg.INPUT_CODEC) { $a += @('-vcodec', $cfg.INPUT_CODEC) }
     if ($cfg.VIDEO_SIZE) { $a += @('-video_size', $cfg.VIDEO_SIZE) }
     if ($cfg.FRAMERATE) { $a += @('-framerate', $cfg.FRAMERATE) }
     $a += @('-i', "video=$($Matches[1])")
   } elseif ($src -match '^lavfi:(.+)$') {
     $a += @('-re', '-f', 'lavfi', '-i', $Matches[1])
   } else { throw "SOURCE must start with dshow:, rtsp:// or lavfi: (got '$src')" }
-  # H.264 the recorder and the worker read; a keyframe every 2 s whatever the frame rate (MediaMTX cuts on keyframes)
-  $a += @('-an', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
-          '-force_key_frames', 'expr:gte(t,n_forced*2)', '-b:v', $bitrate, '-maxrate', $bitrate, '-bufsize', $bitrate)
+  # H.264 the recorder and the worker read, a keyframe every 2 s (MediaMTX cuts segments on keyframes).
+  # ENCODER=h264_qsv uses Intel Quick Sync (measured on the relay PC: 8% CPU vs 20% for libx264 at 1080p).
+  $fps = if ($cfg.FRAMERATE) { [int][double]$cfg.FRAMERATE } else { 30 }
+  if ($cfg.ENCODER -eq 'h264_qsv') {
+    $a += @('-an', '-c:v', 'h264_qsv', '-preset', 'veryfast', '-g', [string](2 * $fps), '-b:v', $bitrate, '-maxrate', $bitrate, '-bufsize', $bitrate)
+  } else {
+    $a += @('-an', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+            '-force_key_frames', 'expr:gte(t,n_forced*2)', '-b:v', $bitrate, '-maxrate', $bitrate, '-bufsize', $bitrate)
+  }
 }
 $a += @('-f', 'rtsp', '-rtsp_transport', 'tcp', $target)
 $argLine = ($a | ForEach-Object { Q $_ }) -join ' '
