@@ -2,9 +2,9 @@
 key exists is skipped entirely, so re-running a segment (crash, retry, manual requeue) adds nothing.
 
 Rules (§4b, unchanged): nobody is auto-named; a known face (cosine distance <= SIMILARITY_THRESHOLD)
-writes attendance for the class window the walk-by falls in; a repeat within RE_ENTRY_GAP_SECONDS of that
-student's last row in the same class is the same sighting (no new row, the event links the existing
-one); anything else is an Unknown (matched to a pending one first) with its PPE on the event (D-7). D-23: a pending
+writes attendance for the class window the walk-by falls in; a walk-by within RE_ENTRY_GAP_SECONDS of one of that
+student's rows in the same class, BEFORE or AFTER it, is the same sighting (no new row, the event links the existing
+one; two cameras are separate jobs written in any order, so the row keeps the earliest time); anything else is an Unknown (matched to a pending one first) with its PPE on the event (D-7). D-23: a pending
 Unknown keeps its best UNKNOWN_TOP_K sightings in `samples` (by face quality) and a better sighting replaces its preview;
 naming enrolls every sample (APIserver unknowns enroll);
 a walk-by with no usable face still gets an event with its PPE (faceless, D-7).
@@ -52,14 +52,29 @@ def write_walkby(ev: dict, identity: dict, pending: list[dict]) -> dict:
         student_id = None
         if identity["kind"] == "known":
             student_id = identity["student_id"]
+            # Two cameras = two jobs written in any order (2026-11-17), so the same-sighting rule looks both ways.
             cur.execute(
                 """SELECT id, detected_at FROM attendance_logs WHERE student_id = %s AND schedule_id = %s
                    AND detected_at <= %s ORDER BY detected_at DESC LIMIT 1""",
                 (student_id, ev["schedule_id"], started))
             last = cur.fetchone()
-            if last and started - last["detected_at"] < timedelta(seconds=RE_ENTRY_GAP_SECONDS):
+            cur.execute(
+                """SELECT id, detected_at, entry_type FROM attendance_logs WHERE student_id = %s AND schedule_id = %s
+                   AND detected_at > %s ORDER BY detected_at ASC LIMIT 1""",
+                (student_id, ev["schedule_id"], started))
+            nxt = cur.fetchone()
+            gap = timedelta(seconds=RE_ENTRY_GAP_SECONDS)
+            if last and started - last["detected_at"] < gap:
                 out["attendance_log_id"] = last["id"]          # same sighting: link, don't log again
+            elif nxt and nxt["detected_at"] - started < gap:
+                # same sighting, seen earlier by this camera: the row keeps the EARLIEST time (and that camera)
+                cur.execute("UPDATE attendance_logs SET detected_at = %s, camera_id = %s WHERE id = %s",
+                            (started, ev["camera_id"], nxt["id"]))
+                out["attendance_log_id"] = nxt["id"]
             else:
+                if nxt and not last and nxt["entry_type"] == "entry":
+                    # this walk-by is now the first of the class: the later row becomes the re-entry
+                    cur.execute("UPDATE attendance_logs SET entry_type = %s WHERE id = %s", ("re-entry", nxt["id"]))
                 cur.execute(
                     """INSERT INTO attendance_logs (student_id, schedule_id, camera_id, source, entry_type, ppe_status,
                        violations, thumbnail_url, face_crop_url, person_crop_url, detected_at)

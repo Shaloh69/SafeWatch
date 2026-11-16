@@ -8,6 +8,17 @@
 [S7 · Sign-off · S7 10/10 (Documentation.md + README truth pass, docs/SIGNOFF.md first issue, AUDIT_LOG) · S3 legacy boxes ruled, 4 open (D-2, D-8, D-10) · sec 11/13 fixed, all in production (open: S-7 repo still public at 69f7cbc, S-9 footage links: owner) · defects 22 fixed + 7 superseded/ruled, 4 open (D-2, D-8, D-9, D-10) · screens 27/27 PASS · e2e 30 suites, 28 asserting PASS (route matrix 57 routes / 274) · node 30 · pytest 60 · real footage (0081, n=17): coverall upper P1.0/R0.91, lower P1.0/R0.80, steel-toe P0.44 (R-27) · ALL thresholds uncalibrated (SIGNOFF §4) · physical test NOT RUN · server PC: PROD RUNNING (code 9e03966: R-1 roster, Saved faces, S-12, S-13; TEMPORARY public admin tunnel ON, owner keeps it) · gk prod worker RUNNING nightly (RAM watchdog stopped it early both first nights) · G1 debt 0 (gk resume CLOSED: 11-15 'resumed after RAM stop (2/6)' → 06:00 'worker exited (0)') · tunnels restarted 11-17 (owner yes): new URLs via prod-url.ps1]
 ```
 
+## G2 PHASE TABLE — S7 session 2: PC camera relay, two cameras (2026-11-17, user: "use another pc as the control for the camera for now instead of the raspi")
+Owner (AskUserQuestion): a NEW Windows PC, already on Tailscale, two perspectives: a DJI camera + a PC webcam. Design (R-26):
+`camera-relay-pc/relay.ps1`, one ffmpeg per camera, same target as the Pi (`rtsp://<vf>:8554/camera_<id>`, production
+MediaMTX already accepts any tailnet publisher); a USB/UVC source (webcam, DJI in webcam mode) is encoded H.264 (libx264
+veryfast, 2 s keyframes), an RTSP source is copied; restart loop in the script, started by a per-user logon task (dshow
+devices need the user session). Owner runs the install on that PC (Claude has no access to it).
+| Item | State | Evidence |
+|---|---|---|
+| Two-camera attendance duplicate: the 300 s same-sighting check in `store.write_walkby` looks only BACKWARD, so when camera B's later sighting is processed before camera A's earlier one, A logs a second `entry` row | **FIXED (unit); real-DB run pending** | `tests/test_two_camera_attendance.py` (real `write_walkby`, in-memory tables) **seen failing on gk** on the old code: 2 FAIL (out of order → 2 rows; 10 min apart → `entry, entry`), in-order PASS → after: looks both ways, an earlier sighting moves the row to its time + camera, a new first row demotes the later `entry` to `re-entry`; **pytest 63 on gk** (kiosk offline: ssh timeout). Not yet: `kiosk-regression.ps1` against the dev DB (real SQL) when the kiosk is back. Matches APIserver's R-12 backfill (±300 s already) | G8: a pytest/regression case processing the later walk-by first FAILS (2 rows) on the current code, then 1 row + both events linked |
+| `camera-relay-pc/` relay.ps1 + install (logon task) + README (DJI webcam mode, device listing) | open | G8: on the kiosk, `relay.ps1` with a lavfi test source (encode path) and with an RTSP source (copy path) publishes to a local MediaMTX v1.21.3; fmp4 segments appear and `segments.parse_start` reads them; killing the source → script restarts ffmpeg. Real devices: the owner on the new PC, then Camera health "publishing" on production (camera rows + a yes) |
+
 ## G2 PHASE TABLE — S7 session 1b: post-reset check (2026-11-17 02:0x, user: "server reset check if everything is still there also give me the new URLs")
 | Item | State | Evidence |
 |---|---|---|
