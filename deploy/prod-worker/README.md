@@ -43,3 +43,10 @@ most 6 times a night; it ends when the window closes. A crash or the worker's ow
 exit code and not retried. Tunables (env, for tests): `SW_STOP_FREE_GB`, `SW_RESUME_FREE_GB`, `SW_RESUME_SUSTAIN_S`,
 `SW_RESUME_POLL_S`, `SW_MAX_RESUMES`. Tested on gk (`gk-resume-test.ps1`): stop -> resume x2 -> give up; window closes
 while waiting; own exit not resumed.
+
+## EcoCharge turned off on gk (owner, 2026-11-17)
+To give the night worker more RAM the owner had EcoCharge stopped and disabled on gk: its 16 scheduled tasks, the
+`EcoChargeAI` service, its process tree and the `ecocharge-mysql` container (`gk-ecocharge-off.ps1`, exact names only).
+Kept on purpose: `EcoChargeDockerGuard` and Docker, because the guard repairs the Docker engine that UniThrift's and
+EngiRent's databases also use. Undo on gk: `powershell -File E:\SafeWatch\ops\gk-ecocharge-on.ps1` (restores every task
+state, the service start type and the container from `E:\SafeWatch\logs\ecocharge-off-20261117.json`).
