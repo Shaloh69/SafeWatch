@@ -60,20 +60,28 @@ if ($src -match '^rtsp://') {
   # H.264 the recorder and the worker read, a keyframe every 2 s (MediaMTX cuts segments on keyframes).
   # ENCODER=h264_qsv uses Intel Quick Sync (measured on the relay PC: 8% CPU vs 20% for libx264 at 1080p).
   $fps = if ($cfg.FRAMERATE) { [int][double]$cfg.FRAMERATE } else { 30 }
-  if ($cfg.ENCODER -eq 'h264_qsv') {
+  if ($cfg.ENCODER -eq 'copy') {
+    # the camera already sends H.264 (e.g. DJI Osmo Pocket 3 webcam mode, INPUT_CODEC=h264): pass it through, no encode
+    $a += @('-an', '-c:v', 'copy')
+  } elseif ($cfg.ENCODER -eq 'h264_qsv') {
     $a += @('-an', '-c:v', 'h264_qsv', '-preset', 'veryfast', '-g', [string](2 * $fps), '-b:v', $bitrate, '-maxrate', $bitrate, '-bufsize', $bitrate)
   } else {
     $a += @('-an', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
             '-force_key_frames', 'expr:gte(t,n_forced*2)', '-b:v', $bitrate, '-maxrate', $bitrate, '-bufsize', $bitrate)
   }
 }
-$a += @('-f', 'rtsp', '-rtsp_transport', 'tcp', $target)
-$argLine = ($a | ForEach-Object { Q $_ }) -join ' '
-
 $dir = Split-Path -Parent (Resolve-Path $EnvFile)
 $logDir = Join-Path $dir 'logs'; New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir "camera-$($cfg.CAMERA_ID).log"
 $errFile = Join-Path $logDir "camera-$($cfg.CAMERA_ID).ffmpeg.err"
+# Stall watchdog (2026-11-17, seen twice in production): an ffmpeg started before the network was up (logon before
+# Tailscale) or while the recorder was restarting blocked on its RTSP output for minutes, never publishing and never
+# exiting. ffmpeg writes a progress block every 10 s; no new block for STALL_SECONDS = stuck -> stop it, restart.
+$progFile = Join-Path $logDir "camera-$($cfg.CAMERA_ID).progress"
+$stallS = if ($cfg.STALL_SECONDS) { [int]$cfg.STALL_SECONDS } else { 45 }
+$a += @('-progress', $progFile, '-stats_period', '10')
+$a += @('-f', 'rtsp', '-rtsp_transport', 'tcp', $target)
+$argLine = ($a | ForEach-Object { Q $_ }) -join ' '
 function Log([string]$m) {
   if ((Test-Path $log) -and (Get-Item $log).Length -gt 5MB) { Move-Item $log "$log.1" -Force }
   Add-Content $log ("{0:yyyy-MM-ddTHH:mm:ss} {1}" -f (Get-Date), $m)
@@ -84,9 +92,19 @@ $runs = 0; $wait = 5
 while ($true) {
   $runs++
   $t0 = Get-Date
+  Remove-Item $progFile -ErrorAction SilentlyContinue
   $p = Start-Process $ff -ArgumentList $argLine -PassThru -WindowStyle Hidden -RedirectStandardError $errFile
   $null = $p.Handle   # PowerShell 5.1: without reading Handle first, ExitCode comes back empty
-  $p.WaitForExit()
+  while (-not $p.WaitForExit(5000)) {
+    $last = if (Test-Path $progFile) { (Get-Item $progFile).LastWriteTime } else { $t0 }
+    $idle = ((Get-Date) - $last).TotalSeconds
+    if ($idle -gt $stallS) {
+      Log "ffmpeg stalled: no progress for $([int]$idle) s (output not connected or camera stuck); stopping pid $($p.Id)"
+      Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      $null = $p.WaitForExit(10000)
+      break
+    }
+  }
   $secs = [int]((Get-Date) - $t0).TotalSeconds
   $tail = (Get-Content $errFile -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' / '
   Log "ffmpeg exited ($($p.ExitCode)) after $secs s; run $runs. $tail"
