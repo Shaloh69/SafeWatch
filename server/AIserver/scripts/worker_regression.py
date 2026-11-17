@@ -37,7 +37,7 @@ EXPECTED = [  # (offset s, kind, ppe, violations)
     (13.0, "unknown", "NON_COMPLIANT", ["eyeshield_improper"]),
     (21.0, "known", "COMPLIANT", []),
     (21.0, "unknown", "NON_COMPLIANT", ["steel_toe_improper"]),
-    (30.0, "faceless", "NON_COMPLIANT", ["lower_ppe_improper"]),
+    # walker E at 30.0 s gives no usable face: NOT recorded (owner ruling 2026-11-17, was a faceless event under D-7)
 ]
 fails = []
 

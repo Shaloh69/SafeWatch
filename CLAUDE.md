@@ -27,6 +27,8 @@ through at normal pace, never against someone posing. Details:
 - Detection runs **only inside a class window**, from the start minus a lead time to the end (e.g.
   7:00 for a 7:30–9:00 class). No schedule means no processing and no records.
 - Unknown students get their **PPE checked** the same as known ones.
+- **No face, no record (user, 2026-11-17):** a walker who never shows a usable face is not registered at all (no
+  event, no clip, no Unknown). Replaces the faceless-walker half of D-7.
 - Once named, a student must be recognised the next time they walk past.
 
 Unsupervised (outside-class) alerts are retired.

@@ -11,7 +11,7 @@ Timeline (40 s, 1280x720 @ 15 fps; walkers walk TOWARD the camera, faces grow fr
   13.0-16.5 s  B   fx-walker-B  eye shield on the forehead   -> new Unknown, NON_COMPLIANT [eyeshield_improper]
   21.0-24.5 s  A2  fx-walker-A  full PPE, left lane           -> same sighting (< 300 s): linked, no new row
                D   fx-walker-D  sneakers, right lane (same time) -> new Unknown, ONLY D flagged [steel_toe_improper] (D-16)
-  30.0-33.5 s  E   far away, no usable face, street trousers  -> faceless event, NON_COMPLIANT [lower_ppe_improper] (D-7)
+  30.0-33.5 s  E   far away, no usable face, street trousers  -> NOT recorded since 2026-11-17 (owner: no face, no registration; was a faceless event under D-7)
 Usage: python scripts/make_regression_video.py --out <RECORDINGS_DIR> --camera 2 --start "2026-10-01 07:10:00"
 """
 import argparse

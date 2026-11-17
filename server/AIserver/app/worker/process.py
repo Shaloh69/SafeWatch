@@ -59,6 +59,12 @@ def decide_identity(embedding: list[float] | None, known: list[dict]) -> dict:
     return {"kind": "unknown", "embedding": embedding, "possible": possible}
 
 
+def records(ident: dict) -> bool:
+    """Owner ruling 2026-11-17 ("Dont register a student or person without a face"): only a walk-by with a usable
+    face becomes an event (a known student or an Unknown a teacher can name). Replaces the faceless half of D-7."""
+    return ident.get("kind") in ("known", "unknown")
+
+
 def _rel(*parts) -> str:
     return "/".join(str(p) for p in parts)
 
@@ -113,6 +119,12 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
             if store.event_exists(key):
                 stats["skipped_existing"] += 1
                 continue
+            ident = decide_identity(w.identity_embedding(), known)
+            if not records(ident):
+                # Owner ruling 2026-11-17: a walker with no usable face is NOT registered (no clip, no event, no rows)
+                stats["faceless"] += 1
+                logger.info(f"  walk-by {started:%H:%M:%S} track {w.track}: skipped (no face)")
+                continue
             status, violations = w.ppe()
             c0, c1 = max(0.0, w.t0 - CLIP_PAD_S), min(duration, w.t1 + CLIP_PAD_S)
             base = _rel("events", f"camera_{camera_id}", started.strftime("%Y-%m-%d"), f"{seg_tag}_{tag}")
@@ -125,7 +137,6 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
                 face_url, person_url = f"{base}_face.jpg", f"{base}_person.jpg"
                 cv2.imwrite(str(Path(CLIPS_DIR) / face_url), fc)
                 cv2.imwrite(str(Path(CLIPS_DIR) / person_url), pc)
-            ident = decide_identity(w.identity_embedding(), known)
             res = store.write_walkby({
                 "event_key": key, "camera_id": camera_id, "schedule_id": win["schedule_id"],
                 "ppe_status": status, "violations": violations, "started_at": started,
