@@ -2,8 +2,10 @@
 #   API :4001, Admin :4100, Teacher :4102 (all three bound for the proxy), front proxy (public
 #   127.0.0.1:8080 + tailnet :4080), MediaMTX (RTSP :8554, API 127.0.0.1:9997), Cloudflare Quick Tunnel.
 # Each runs under NSSM as LocalSystem, restarts on exit; logs in D:\SafeWatchData\logs\prod.
-# Start type is MANUAL: production is not run during development (user, 2026-11-09). Pass -AutoStart
-# (with -Action install) only when going live, so the services start at boot.
+# Start type is MANUAL by default: production is not run during development (user, 2026-11-09). Pass -AutoStart
+# (with -Action install) only when going live, so the services start at boot. 2026-11-18 (owner yes, after an
+# accidental reboot left production down): production on vf is AUTO-START now, so re-install WITH -AutoStart.
+# Boot order: the API depends on MySQL84 + SafeWatchMediaMTX (nssm DependOnService), its recorder state needs both.
 # Firewall: only 4080 (Admin Console) and 8554 (Pi relay) are opened, and only to Tailscale (100.64.0.0/10).
 param([string]$Root = 'D:\SafeWatchProd', [ValidateSet('install', 'start', 'stop', 'status', 'remove', 'public-admin-on', 'public-admin-off')][string]$Action = 'status', [switch]$AutoStart)
 $ErrorActionPreference = 'Stop'
