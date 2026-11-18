@@ -59,6 +59,16 @@ def decide_identity(embedding: list[float] | None, known: list[dict]) -> dict:
     return {"kind": "unknown", "embedding": embedding, "possible": possible}
 
 
+def skip_reason(w) -> str:
+    """Why a walker gave no usable face (owner 2026-11-18: 12/12 walkers on camera 1 were dropped, reason unknown):
+    frames tracked, faces the detector found and which gate refused them, and the widest face seen (px). 'no face
+    detected' = the face detector never found one inside the person (back turned, too far, too dark)."""
+    seen = sum(w.rejected.values())
+    gates = ", ".join(f"{k} {v}" for k, v in sorted(w.rejected.items(), key=lambda kv: -kv[1]))
+    return (f"[{len(w.times)} frames; " + (f"{seen} face(s) refused: {gates}; widest {w.max_face_px:.0f}px"
+            if seen else "no face detected") + "]")
+
+
 def records(ident: dict) -> bool:
     """Owner ruling 2026-11-17 ("Dont register a student or person without a face"): only a walk-by with a usable
     face becomes an event (a known student or an Unknown a teacher can name). Replaces the faceless half of D-7."""
@@ -123,7 +133,7 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
             if not records(ident):
                 # Owner ruling 2026-11-17: a walker with no usable face is NOT registered (no clip, no event, no rows)
                 stats["faceless"] += 1
-                logger.info(f"  walk-by {started:%H:%M:%S} track {w.track}: skipped (no face)")
+                logger.info(f"  walk-by {started:%H:%M:%S} track {w.track}: skipped (no face) {skip_reason(w)}")
                 continue
             status, violations = w.ppe()
             c0, c1 = max(0.0, w.t0 - CLIP_PAD_S), min(duration, w.t1 + CLIP_PAD_S)

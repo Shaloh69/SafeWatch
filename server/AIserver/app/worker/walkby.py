@@ -63,6 +63,7 @@ class Walker:
     cats: list[dict] = field(default_factory=list)
     faces: list[tuple] = field(default_factory=list)   # (score, embedding, face_crop, person_crop), best first
     rejected: dict = field(default_factory=dict)       # gate reason -> count (logs)
+    max_face_px: float = 0.0                            # widest face box seen on this walker, gated or not (calibration)
     in_region: int = 0                                  # frames with the foot point inside the entrance region (D-18)
 
     @property
@@ -133,6 +134,7 @@ class StretchTracker:
             f = face_of.get(di)
             if f is not None:
                 fc = _crop(frame, f["box"])
+                w.max_face_px = max(w.max_face_px, float(f["box"][2] - f["box"][0]))
                 why = gate(f, fc)
                 if why:
                     w.rejected[why] = w.rejected.get(why, 0) + 1

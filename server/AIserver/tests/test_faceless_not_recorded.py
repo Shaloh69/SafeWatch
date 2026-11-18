@@ -26,3 +26,13 @@ def test_face_check_happens_before_any_clip_is_cut():
     assert guard, "process_job never checks records(ident)"
     assert cut and write
     assert min(guard) < min(cut) and min(guard) < min(write)
+
+
+def test_skip_reason_says_why_and_how_big():
+    """2026-11-18: 12/12 walkers dropped as 'no face' with no reason logged. The skip line now says which gate refused
+    the faces and the widest face seen (the number MIN_FACE_PX calibration needs)."""
+    from types import SimpleNamespace
+    w = SimpleNamespace(times=[0.0] * 9, rejected={"small": 6, "blur": 2}, max_face_px=37.4)
+    assert process.skip_reason(w) == "[9 frames; 8 face(s) refused: small 6, blur 2; widest 37px]"
+    none = SimpleNamespace(times=[0.0] * 4, rejected={}, max_face_px=0.0)
+    assert process.skip_reason(none) == "[4 frames; no face detected]"
