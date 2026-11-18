@@ -65,10 +65,26 @@ def enqueue(rows: list[dict]) -> int:
         many=True)
 
 
+def my_cameras() -> list[int] | None:
+    """WORKER_CAMERAS="1" / "1,3": this worker handles only these cameras (owner 2026-11-18: two workers, split by camera,
+    gk + the SafeWatch server). Unset = every camera (one worker)."""
+    v = os.getenv("WORKER_CAMERAS", "").strip()
+    return sorted({int(x) for x in v.split(",") if x.strip()}) if v else None
+
+
+def _cam_filter() -> tuple[str, tuple]:
+    cams = my_cameras()
+    if not cams:
+        return "", ()
+    return f" AND camera_id IN ({', '.join(['%s'] * len(cams))})", tuple(cams)
+
+
 def requeue_stale() -> int:
-    """At worker start: a job left 'processing' belongs to a process that died (single worker), so queue it
-    again. Its events are idempotent (event_key), so the re-run adds nothing already written."""
-    return _q("UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'")
+    """At worker start: a job left 'processing' belongs to a process that died, so queue it again. Its events are
+    idempotent (event_key), so the re-run adds nothing already written. With WORKER_CAMERAS only this worker's cameras:
+    never the other worker's job in progress."""
+    sql, args = _cam_filter()
+    return _q("UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'" + sql, args)
 
 
 def claim() -> dict | None:
@@ -77,10 +93,11 @@ def claim() -> dict | None:
     (store.write_walkby already handles walk-bys written out of time order: the 300 s rule looks both ways).
     JOB_ORDER=oldest restores the old order."""
     order = "segment_start" if os.getenv("JOB_ORDER", "newest").lower() == "oldest" else "segment_start DESC"
+    cam_sql, cam_args = _cam_filter()   # two workers split by camera never claim each other's jobs
     rows = _q(
         f"""SELECT * FROM processing_jobs
-           WHERE state = 'queued' OR (state = 'failed' AND attempts < %s)
-           ORDER BY state = 'failed', {order} LIMIT 1""", (MAX_ATTEMPTS,), fetch=True)
+           WHERE (state = 'queued' OR (state = 'failed' AND attempts < %s)){cam_sql}
+           ORDER BY state = 'failed', {order} LIMIT 1""", (MAX_ATTEMPTS, *cam_args), fetch=True)
     if not rows:
         return None
     job = rows[0]

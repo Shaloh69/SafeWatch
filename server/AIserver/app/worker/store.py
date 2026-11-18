@@ -53,14 +53,16 @@ def write_walkby(ev: dict, identity: dict, pending: list[dict]) -> dict:
         if identity["kind"] == "known":
             student_id = identity["student_id"]
             # Two cameras = two jobs written in any order (2026-11-17), so the same-sighting rule looks both ways.
+            # FOR UPDATE (2026-11-18, two workers split by camera): locks this student's rows/gap in this class on
+            # idx_student_schedule, so two workers seeing one person at the same moment write ONE row, in turn.
             cur.execute(
                 """SELECT id, detected_at FROM attendance_logs WHERE student_id = %s AND schedule_id = %s
-                   AND detected_at <= %s ORDER BY detected_at DESC LIMIT 1""",
+                   AND detected_at <= %s ORDER BY detected_at DESC LIMIT 1 FOR UPDATE""",
                 (student_id, ev["schedule_id"], started))
             last = cur.fetchone()
             cur.execute(
                 """SELECT id, detected_at, entry_type FROM attendance_logs WHERE student_id = %s AND schedule_id = %s
-                   AND detected_at > %s ORDER BY detected_at ASC LIMIT 1""",
+                   AND detected_at > %s ORDER BY detected_at ASC LIMIT 1 FOR UPDATE""",
                 (student_id, ev["schedule_id"], started))
             nxt = cur.fetchone()
             gap = timedelta(seconds=RE_ENTRY_GAP_SECONDS)

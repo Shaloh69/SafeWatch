@@ -50,9 +50,10 @@ def scan(root: str | Path = RECORDINGS_DIR, now_epoch: float | None = None,
     new_rows = []
     newest: set[str] = set()
     held = 0
+    mine = jobs.my_cameras()   # WORKER_CAMERAS: scan only this worker's camera folders (two workers split by camera)
     for cam_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         camera_id = segments.camera_of(cam_dir.name)
-        if camera_id is None:
+        if camera_id is None or (mine is not None and camera_id not in mine):
             continue
         files = []
         for f in cam_dir.iterdir():
