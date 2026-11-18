@@ -78,7 +78,12 @@ export default function ReplaysView({ role }: { role: Role }) {
     if (sel === null && classes.length) setSel((classes.find((c) => summary.has(c.id)) ?? classes[0]).id);
   }, [sel, classes, summary]);
 
-  const shown = events.filter((e) => kind === 'all' || (kind === 'violation' ? e.ppe_status === 'NON_COMPLIANT' : e.kind === kind));
+  // camera filter (owner 2026-11-19: "filter both perspectives"): the cameras this class's walk-bys came from
+  const [cam, setCam] = useState<number | 'all'>('all');
+  useEffect(() => { setCam('all'); }, [sel]);
+  const cams = useMemo(() => [...new Map(events.map((e) => [e.camera_id, e.camera_name] as const)).entries()].sort((a, b) => a[0] - b[0]), [events]);
+  const shown = events.filter((e) => (cam === 'all' || e.camera_id === cam)
+    && (kind === 'all' || (kind === 'violation' ? e.ppe_status === 'NON_COMPLIANT' : e.kind === kind)));
   const current = events.find((e) => e.id === evId) ?? shown[0];
   // keep the open replay in step with the list (first load, class switch, filter)
   useEffect(() => { if (current && current.id !== evId) setEvId(current.id); }, [current, evId]);
@@ -197,10 +202,17 @@ export default function ReplaysView({ role }: { role: Role }) {
               {([['all', 'All'], ['student', 'Students'], ['unknown', 'Unknown'], ['violation', 'Lacking PPE']] as const).map(([k, l]) => (
                 <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`h-9 rounded-lg border px-3 text-sm ${kind === k ? 'border-accent/60 bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}>{l}</button>
               ))}
+              {cams.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 border-l border-border pl-1.5" role="group" aria-label="Filter by camera">
+                  {([['all', 'All cameras'], ...cams] as const).map(([id, name]) => (
+                    <button key={id} onClick={() => setCam(id)} aria-pressed={cam === id} className={`h-9 rounded-lg border px-3 text-sm ${cam === id ? 'border-accent/60 bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}>{clean(String(name))}</button>
+                  ))}
+                </div>
+              )}
             </div>
             {current && (current.kind !== 'unknown' || current.unknown_status === 'pending') && <Link href={href(current)} className="text-sm text-link underline">{current.kind === 'unknown' ? 'Identify this student' : 'Open in the Database'}</Link>}
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          <ul aria-label="Walk-bys" className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {listState === 'loading' && [0, 1, 2].map((i) => <li key={i}><Skeleton className="h-20" /></li>)}
             {listState !== 'loading' && shown.map((e) => (
               <li key={e.id}>
