@@ -43,6 +43,13 @@ function Start-Worker {
     $secs = if ($env:SW_TEST_WORKER_S) { [int]$env:SW_TEST_WORKER_S } else { 3600 }   # >0: the fake worker exits by itself
     $w = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep $secs; exit 0"
   } else {
+    # keep the previous run's logs (2026-11-18: each start overwrote prod-worker.err.log, which erased the traceback of
+    # the 02:26 crash): rotate to a timestamped copy, keep the newest 10
+    foreach ($n in 'err', 'out') {
+      $f = "$logs\prod-worker.$n.log"
+      if ((Test-Path $f) -and (Get-Item $f).Length -gt 0) { Move-Item $f ("$logs\prod-worker.$n." + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log') -Force }
+      Get-ChildItem "$logs\prod-worker.$n.*.log" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 10 | Remove-Item -Force
+    }
     $w = Start-Process "$root\venv\Scripts\python.exe" -ArgumentList '-m', 'app.worker' -WorkingDirectory "$repo\server\AIserver" `
       -PassThru -WindowStyle Hidden -RedirectStandardOutput "$logs\prod-worker.out.log" -RedirectStandardError "$logs\prod-worker.err.log"
   }
