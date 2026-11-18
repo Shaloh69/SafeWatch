@@ -113,12 +113,18 @@ try {
   } else { Log "TEST run (fake worker, no tunnel/shares); window $env:WORKER_WINDOW; stop<$stopFree GB, resume>=$resumeFree GB for $sustainS s" }
 
   $resumes = 0; $crashes = 0
-  $maxCrashes = if ($env:SW_MAX_CRASH_RESTARTS) { [int]$env:SW_MAX_CRASH_RESTARTS } else { 20 }
+  # 2026-11-18 (vf rebooted: the DB was gone ~1 h and 20 x 60 s ran out in 20 min): count only CONSECUTIVE quick
+  # crashes (a run of >= 10 min resets it), back off 60 s -> 120 -> ... -> 600 s, give up after 60 in a row (~9 h)
+  $maxCrashes = if ($env:SW_MAX_CRASH_RESTARTS) { [int]$env:SW_MAX_CRASH_RESTARTS } else { 60 }
   $crashPause = if ($env:SW_CRASH_PAUSE_S) { [int]$env:SW_CRASH_PAUSE_S } else { 60 }
+  $maxPause = if ($env:SW_CRASH_PAUSE_MAX_S) { [int]$env:SW_CRASH_PAUSE_MAX_S } else { 600 }
+  $healthyS = if ($env:SW_HEALTHY_RUN_S) { [int]$env:SW_HEALTHY_RUN_S } else { 600 }
   Remove-Item $flag -ErrorAction SilentlyContinue
   while ($true) {
+    $runStart = Get-Date
     $w = Start-Worker
     $w.WaitForExit()
+    if (((Get-Date) - $runStart).TotalSeconds -ge $healthyS) { $crashes = 0 }
     Start-Sleep 2   # let the watchdog finish writing its marker/log line
     Log "worker exited ($($w.ExitCode))"
     if (-not (Test-Path $flag)) {
@@ -128,8 +134,9 @@ try {
       if (-not (Inside $env:WORKER_WINDOW)) { Log 'crash at the end of the window: not restarted'; break }
       if ($crashes -ge $maxCrashes) { Log "giving up: $crashes crash restarts already"; break }
       $crashes++
-      Log "worker crashed ($($w.ExitCode)); reconnecting and restarting in $crashPause s ($crashes/$maxCrashes)"
-      Start-Sleep $crashPause
+      $pause = [int][Math]::Min($maxPause, $crashPause * [Math]::Pow(2, $crashes - 1))
+      Log "worker crashed ($($w.ExitCode)); reconnecting and restarting in $pause s ($crashes/$maxCrashes in a row)"
+      Start-Sleep $pause
       if (-not $Test) {
         if (-not (Open-Tunnel)) { Log 'tunnel did not reopen; trying again after the next pause' }
         [void](Connect-Shares -Fresh)

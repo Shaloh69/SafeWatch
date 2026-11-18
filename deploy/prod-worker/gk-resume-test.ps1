@@ -22,5 +22,11 @@ Run-Case "B: RAM never back, window $win closes" ($fast + @{ WORKER_WINDOW = $wi
 Run-Case 'C: own CLEAN exit (0) is not restarted' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '5'; SW_TEST_WORKER_EXIT = '0' })
 # D) 2026-11-18: a CRASH (exit 1, e.g. the recordings share dropped; 4 = hung scan) inside the window is restarted, capped
 Run-Case 'D: crash -> restart x2 -> give up' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '3'; SW_TEST_WORKER_EXIT = '1'; SW_MAX_CRASH_RESTARTS = '2'; SW_CRASH_PAUSE_S = '2' })
+# E) 2026-11-18 backoff: the pause doubles to a cap (expect 2 s, 4 s, 5 s, then give up after 3 in a row)
+Run-Case 'E: crash backoff 2 -> 4 -> 5 s, give up after 3 in a row' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '3'; SW_TEST_WORKER_EXIT = '1'; SW_MAX_CRASH_RESTARTS = '3'; SW_CRASH_PAUSE_S = '2'; SW_CRASH_PAUSE_MAX_S = '5' })
+# F) a run that lasted >= SW_HEALTHY_RUN_S resets the count: cap 2 but never given up (always "1/2"), ends with the window
+$now = [DateTime]::UtcNow.AddHours(8)
+$win = '{0:HH:mm}-{1:HH:mm}' -f $now.AddMinutes(-60), $now.AddMinutes(1)
+Run-Case "F: healthy runs reset the count, window $win closes" ($fast + @{ WORKER_WINDOW = $win; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '4'; SW_TEST_WORKER_EXIT = '1'; SW_MAX_CRASH_RESTARTS = '2'; SW_CRASH_PAUSE_S = '2'; SW_HEALTHY_RUN_S = '3' })
 "leftover fake workers: " + @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Sleep*exit*' }).Count
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
