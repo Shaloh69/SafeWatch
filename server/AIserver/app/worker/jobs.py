@@ -88,17 +88,25 @@ def _cam_filter() -> tuple[str, tuple]:
 LIVE_S = int(os.getenv("WORKER_LIVE_S", "120"))   # a heartbeat / claim younger than this = a worker is on it
 
 
+def requeue_orphans() -> int:
+    """Shared queue: a job 'processing' that NO worker with a fresh heartbeat holds (worker_status.current_job_id;
+    this worker's own job is in its own heartbeat) and that was claimed more than LIVE_S ago (its claimer may not have
+    written the heartbeat yet) is an orphan of a dead process: queue it again. Run at start AND periodically (seen
+    2026-11-19: a worker killed seconds after a claim left job 1844 stuck, because the restart came inside LIVE_S)."""
+    recent = now_local() - timedelta(seconds=LIVE_S)
+    return _q("""UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'
+                 AND id NOT IN (SELECT current_job_id FROM worker_status
+                                WHERE current_job_id IS NOT NULL AND heartbeat_at > NOW() - INTERVAL %s SECOND)
+                 AND (started_at IS NULL OR started_at < %s)""", (LIVE_S, recent))
+
+
 def requeue_stale(me: str = "") -> int:
     """At worker start: a job left 'processing' belongs to a process that died, so queue it again. Its events are
-    idempotent (event_key), so the re-run adds nothing already written. Camera split: only this worker's cameras.
-    Shared queue: any camera, EXCEPT a job another worker with a fresh heartbeat holds, and one claimed in the last
-    LIVE_S (its claimer may not have written the heartbeat yet)."""
+    idempotent (event_key), so the re-run adds nothing already written. Camera split: only this worker's cameras
+    (never the other worker's job in progress). Shared queue: requeue_orphans() (any camera, never a live worker's
+    job; this worker's own row was reset to no job by Heartbeat.start)."""
     if shared_queue():
-        recent = now_local() - timedelta(seconds=LIVE_S)
-        return _q("""UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'
-                     AND id NOT IN (SELECT current_job_id FROM worker_status WHERE worker_id <> %s
-                                    AND current_job_id IS NOT NULL AND heartbeat_at > NOW() - INTERVAL %s SECOND)
-                     AND (started_at IS NULL OR started_at < %s)""", (me, LIVE_S, recent))
+        return requeue_orphans()
     sql, args = _cam_filter()
     return _q("UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'" + sql, args)
 

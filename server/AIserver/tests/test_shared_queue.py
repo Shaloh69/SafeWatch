@@ -59,10 +59,22 @@ def test_shared_requeue_skips_jobs_of_live_workers(monkeypatch):
     jobs.requeue_stale("vf-desktop")
     sql, args = seen[0]
     assert "camera_id IN" not in sql
-    assert "id NOT IN (SELECT current_job_id FROM worker_status WHERE worker_id <> %s" in sql
+    # every live worker's current job is protected (this worker's own row was reset by Heartbeat.start)
+    assert "id NOT IN (SELECT current_job_id FROM worker_status WHERE current_job_id IS NOT NULL" in sql
     assert "heartbeat_at > NOW() - INTERVAL %s SECOND" in sql
     assert "started_at < %s" in sql          # a job claimed moments ago (heartbeat not written yet) is left alone
-    assert args[0] == "vf-desktop"
+    assert args[0] == jobs.LIVE_S
+
+
+def test_orphans_are_requeued_while_running(monkeypatch):
+    """Seen 2026-11-19: a worker killed seconds after a claim left job 1844 'processing' for good (the restart came
+    inside LIVE_S). The main loop now runs requeue_orphans() periodically in shared mode."""
+    from pathlib import Path
+    src = (Path(jobs.__file__).parent / "__main__.py").read_text(encoding="utf-8")
+    assert "jobs.requeue_orphans()" in src and "jobs.shared_queue()" in src
+    seen = fake_db(monkeypatch, [1])
+    assert jobs.requeue_orphans() == 1
+    assert seen[0][0].startswith("UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'")
 
 
 def test_own_requeue_unchanged(monkeypatch):

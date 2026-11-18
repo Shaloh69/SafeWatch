@@ -69,6 +69,7 @@ def main() -> int:
         if n:
             logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
         hb.set("idle")
+        last_orphan_check = time.monotonic()   # requeue_stale just ran
         # 2026-11-18: paced + guarded (scanpace.py). A scan per job cost ~30 s on a share of tiny segments, and one
         # failed scan (SMB share dropped) killed the worker. A hung scan exits 4 so the run script restarts it.
         pacer = ScanPacer(watcher.scan, interval_s=float(os.getenv("SCAN_INTERVAL_S", "60")),
@@ -80,6 +81,15 @@ def main() -> int:
             if not a.no_scan and pacer.run() == "hung":
                 logger.error("exiting 4 so the run script restarts the worker with fresh share connections")
                 return 4
+            # shared queue: pick up jobs orphaned by the OTHER worker dying (it may never restart to requeue them)
+            if jobs.shared_queue() and time.monotonic() - last_orphan_check >= jobs.LIVE_S:
+                last_orphan_check = time.monotonic()
+                try:
+                    n = jobs.requeue_orphans()
+                    if n:
+                        logger.info(f"re-queued {n} orphaned job(s) (no live worker holds them)")
+                except Exception as e:   # a DB blip must not stop the worker; the next check retries
+                    logger.warning(f"orphan check failed: {type(e).__name__}: {e}")
             job = jobs.claim()
             if job is None:
                 if a.drain and not watcher.waiting():   # a held newest segment may still finish: wait for it
