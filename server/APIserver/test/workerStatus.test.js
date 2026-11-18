@@ -74,3 +74,14 @@ test('two workers on disjoint cameras are not a conflict; an overlap or an unfil
   assert.equal(ws.conflicts([{ running: true, cams: null }]), 0);
   assert.equal(ws.conflicts([{ running: true, cams: [1] }, { running: false, cams: [1] }]), 0);
 });
+
+// 2026-11-19: both workers on the SHARED queue (JOB_QUEUE=shared, atomic claim) may overlap; one shared + one camera-split
+// worker that overlap is still a conflict (the split worker's requeue does not know about the shared one)
+test('two shared-queue workers never conflict, whatever cameras they scan', () => {
+  const ws = require('../src/services/workerStatus');
+  assert.equal(ws.sharedOf({ values: [{ key: 'JOB_QUEUE', value: 'shared' }] }), true);
+  assert.equal(ws.sharedOf({ values: [{ key: 'JOB_QUEUE', value: 'own' }] }), false);
+  assert.equal(ws.sharedOf(null), false);
+  assert.equal(ws.conflicts([{ running: true, cams: null, shared: true }, { running: true, cams: [2], shared: true }]), 0);
+  assert.equal(ws.conflicts([{ running: true, cams: null, shared: true }, { running: true, cams: [2], shared: false }]), 1);
+});

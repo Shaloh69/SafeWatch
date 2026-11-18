@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app import db
 from app.worker import windows as W
@@ -66,44 +66,69 @@ def enqueue(rows: list[dict]) -> int:
 
 
 def my_cameras() -> list[int] | None:
-    """WORKER_CAMERAS="1" / "1,3": this worker handles only these cameras (owner 2026-11-18: two workers, split by camera,
-    gk + the SafeWatch server). Unset = every camera (one worker)."""
+    """WORKER_CAMERAS="1" / "1,3": the camera folders this worker SCANS (and, with JOB_QUEUE=own, the only cameras it
+    claims; owner 2026-11-18: two workers split by camera). Unset = every camera."""
     v = os.getenv("WORKER_CAMERAS", "").strip()
     return sorted({int(x) for x in v.split(",") if x.strip()}) if v else None
 
 
+def shared_queue() -> bool:
+    """JOB_QUEUE=shared (owner 2026-11-19: "make the pc that is slower give more work to the other, dynamic"): every
+    worker claims the newest job of ANY camera, so the faster machine ends up doing more. Default 'own' = the camera split."""
+    return os.getenv("JOB_QUEUE", "own").strip().lower() == "shared"
+
+
 def _cam_filter() -> tuple[str, tuple]:
     cams = my_cameras()
-    if not cams:
+    if not cams or shared_queue():
         return "", ()
     return f" AND camera_id IN ({', '.join(['%s'] * len(cams))})", tuple(cams)
 
 
-def requeue_stale() -> int:
+LIVE_S = int(os.getenv("WORKER_LIVE_S", "120"))   # a heartbeat / claim younger than this = a worker is on it
+
+
+def requeue_stale(me: str = "") -> int:
     """At worker start: a job left 'processing' belongs to a process that died, so queue it again. Its events are
-    idempotent (event_key), so the re-run adds nothing already written. With WORKER_CAMERAS only this worker's cameras:
-    never the other worker's job in progress."""
+    idempotent (event_key), so the re-run adds nothing already written. Camera split: only this worker's cameras.
+    Shared queue: any camera, EXCEPT a job another worker with a fresh heartbeat holds, and one claimed in the last
+    LIVE_S (its claimer may not have written the heartbeat yet)."""
+    if shared_queue():
+        recent = now_local() - timedelta(seconds=LIVE_S)
+        return _q("""UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'
+                     AND id NOT IN (SELECT current_job_id FROM worker_status WHERE worker_id <> %s
+                                    AND current_job_id IS NOT NULL AND heartbeat_at > NOW() - INTERVAL %s SECOND)
+                     AND (started_at IS NULL OR started_at < %s)""", (me, LIVE_S, recent))
     sql, args = _cam_filter()
     return _q("UPDATE processing_jobs SET state = 'queued' WHERE state = 'processing'" + sql, args)
 
 
+CLAIM_TRIES = 5
+
+
 def claim() -> dict | None:
-    """NEWEST queued job (then failed ones with attempts left) -> 'processing'. Single worker: no race.
+    """NEWEST queued job (then failed ones with attempts left) -> 'processing'.
     Owner 2026-11-18: with a backlog, what was just recorded shows up first and the older footage fills in behind
     (store.write_walkby already handles walk-bys written out of time order: the 300 s rule looks both ways).
-    JOB_ORDER=oldest restores the old order."""
+    JOB_ORDER=oldest restores the old order.
+    ATOMIC (2026-11-19, two workers on one queue): the UPDATE only wins if the row is still in the state we read; if
+    the other worker took it first (0 rows changed), the next candidate is tried."""
     order = "segment_start" if os.getenv("JOB_ORDER", "newest").lower() == "oldest" else "segment_start DESC"
-    cam_sql, cam_args = _cam_filter()   # two workers split by camera never claim each other's jobs
-    rows = _q(
-        f"""SELECT * FROM processing_jobs
-           WHERE (state = 'queued' OR (state = 'failed' AND attempts < %s)){cam_sql}
-           ORDER BY state = 'failed', {order} LIMIT 1""", (MAX_ATTEMPTS, *cam_args), fetch=True)
-    if not rows:
-        return None
-    job = rows[0]
-    _q("UPDATE processing_jobs SET state = 'processing', attempts = attempts + 1, started_at = %s, error = NULL WHERE id = %s",
-       (now_local(), job["id"]))
-    return job
+    cam_sql, cam_args = _cam_filter()   # camera split: never each other's jobs; shared queue: any camera
+    for _ in range(CLAIM_TRIES):
+        rows = _q(
+            f"""SELECT * FROM processing_jobs
+               WHERE (state = 'queued' OR (state = 'failed' AND attempts < %s)){cam_sql}
+               ORDER BY state = 'failed', {order} LIMIT 1""", (MAX_ATTEMPTS, *cam_args), fetch=True)
+        if not rows:
+            return None
+        job = rows[0]
+        won = _q("""UPDATE processing_jobs SET state = 'processing', attempts = attempts + 1, started_at = %s, error = NULL
+                    WHERE id = %s AND state = %s AND attempts = %s""",
+                 (now_local(), job["id"], job["state"], job["attempts"]))
+        if won == 1:
+            return job
+    return None
 
 
 def finish(job_id: int, *, events: int, frames: int, ms: int, rss_mb: int) -> None:

@@ -65,7 +65,7 @@ def main() -> int:
     backend, model = status.engines_identity(engines)
     hb = status.Heartbeat(engines.name, status.effective_config(engines.name, backend, model)).start()
     try:
-        n = jobs.requeue_stale()
+        n = jobs.requeue_stale(hb.id)
         if n:
             logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
         hb.set("idle")

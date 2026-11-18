@@ -82,8 +82,9 @@ async function current() {
     stale_after_s: STALE_S,
     config,
     // 2026-11-18: two workers may run when they split the cameras (WORKER_CAMERAS); only an OVERLAP is a conflict
-    others_running: conflicts(all.map((w, i) => ({ running: w.state === 'running', cams: cams[i] }))),
-    workers: all.filter((w) => w.state === 'running').map((w) => ({ worker_id: w.worker_id, cameras: cams[all.indexOf(w)] })),
+    // 2026-11-19: two workers on the SHARED queue (JOB_QUEUE=shared, atomic claim) never conflict
+    others_running: conflicts(all.map((w, i) => ({ running: w.state === 'running', cams: cams[i], shared: sharedOf(parseConfig(rows[i].config)) }))),
+    workers: all.filter((w) => w.state === 'running').map((w) => ({ worker_id: w.worker_id, cameras: cams[all.indexOf(w)], shared: sharedOf(parseConfig(rows[all.indexOf(w)].config)) })),
   };
 }
 
@@ -95,15 +96,22 @@ function camerasOf(config) {
   return ids.length ? ids : null;
 }
 
-/** Pure: how many running workers OTHER than the freshest overlap another running worker's cameras. */
+/** JOB_QUEUE from a worker's reported config: true = the shared queue (atomic claim, any camera). */
+function sharedOf(config) {
+  return config?.values?.find?.((x) => x.key === 'JOB_QUEUE')?.value === 'shared';
+}
+
+/** Pure: how many running workers OTHER than the freshest overlap another running worker's cameras. Two workers that
+ *  are BOTH on the shared queue never clash (the claim is atomic: one job, one worker). */
 function conflicts(ws) {
   const run = ws.filter((w) => w.running);
   let n = 0;
   for (let i = 1; i < run.length; i++) {
-    const clash = run.slice(0, i).some((o) => o.cams === null || run[i].cams === null || o.cams.some((c) => run[i].cams.includes(c)));
+    const clash = run.slice(0, i).some((o) => !(o.shared && run[i].shared)
+      && (o.cams === null || run[i].cams === null || o.cams.some((c) => run[i].cams.includes(c))));
     if (clash) n++;
   }
   return n;
 }
 
-module.exports = { current, describe, applySchedule, camerasOf, conflicts, STALE_S, HEARTBEAT_S };
+module.exports = { current, describe, applySchedule, camerasOf, sharedOf, conflicts, STALE_S, HEARTBEAT_S };

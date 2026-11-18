@@ -1,5 +1,6 @@
 # SECOND production worker ON the SafeWatch server (owner 2026-11-18: "move some of the frame processing there 50/50").
-# Split by camera with gk's worker (WORKER_CAMERAS): this one takes camera 1 by default. It reads recordings from its own
+# 2026-11-19 (owner: "dynamic"): SHARED queue with gk's worker (JOB_QUEUE=shared): both take the newest job of any
+# camera, so this faster PC does more. -Cameras = the folders it SCANS ('' = all, the default: local disk). It reads recordings from its own
 # disk (no SMB) and writes clips straight into the production clips folder. Below-normal priority (the production API,
 # dashboards and EngiRent share this PC). Every action that changes the PC is production (P2: a yes each).
 #   vf-worker.ps1 setup      Python 3.12 (relocatable NuGet build) + venv + requirements, under D:\SafeWatchWorker
@@ -7,7 +8,7 @@
 #   vf-worker.ps1 install    NSSM service SafeWatchWorker (Manual start; -AutoStart = at boot)
 #   vf-worker.ps1 start | stop | status | remove
 param([ValidateSet('setup', 'env', 'install', 'start', 'stop', 'status', 'remove')][string]$Action = 'status',
-      [string]$Cameras = '1', [int]$Threads = 6, [switch]$AutoStart)
+      [string]$Cameras = '', [ValidateSet('shared', 'own')][string]$Queue = 'shared', [int]$Threads = 6, [switch]$AutoStart)
 $base = 'D:\SafeWatchWorker'; $prod = 'D:\SafeWatchProd'; $ai = "$prod\server\AIserver"
 $py = "$base\py312\python.exe"; $venvPy = "$base\venv\Scripts\python.exe"
 $nssm = 'D:\SafeWatchData\bin\nssm.exe'; $svc = 'SafeWatchWorker'; $logs = 'D:\SafeWatchData\logs\prod'
@@ -35,9 +36,9 @@ switch ($Action) {
       'RECORDINGS_DIR=D:\SafeWatchData\media\recordings'; "CLIPS_DIR=$(V 'CLIPS_DIR')"
       'APP_TZ=Asia/Manila'; 'PPE_BACKEND=openvino'; "OPENVINO_MODEL_DIR=$models\ppe_openvino_model"; "MODEL_PATH=$models\ppe.pt"
       "INSIGHTFACE_ROOT=$insight"; "OV_THREADS=$Threads"; 'PROCESS_FPS=5'; 'WORKER_WINDOW=06:00-06:00'
-      "WORKER_CAMERAS=$Cameras"; 'WORKER_ID=vf-desktop-vf3d79q'
+      "WORKER_CAMERAS=$Cameras"; "JOB_QUEUE=$Queue"; 'WORKER_ID=vf-desktop-vf3d79q'
     ) | Set-Content "$ai\.env" -Encoding ascii
-    "wrote $ai\.env (cameras $Cameras, $Threads threads)"
+    "wrote $ai\.env (scans cameras $(if ($Cameras) { $Cameras } else { 'all' }), queue $Queue, $Threads threads)"
   }
   'install' {
     foreach ($p in $venvPy, "$ai\.env", "$models\ppe_openvino_model", "$insight\models\buffalo_l") { if (-not (Test-Path $p)) { "missing: $p"; exit 3 } }
