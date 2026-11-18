@@ -181,6 +181,15 @@ const M = [
   { r: 'GET /api/media/crop/:token', roles: 'token', path: (c) => c.cropUrl,
     unauth: [{ path: '/api/media/crop/forged.token.value', expect: 401 }], happy: [{ expect: [200, 404], note: '404 = fixture crop file not on this host' }] },
 
+  // raw footage (owner 2026-11-18): a class's recorded segments; the video itself is token-only like a clip
+  { r: 'GET /api/recordings', roles: BOTH, path: (c) => `/api/recordings?schedule_id=${c.sA}`,
+    bad: [{ as: 'teacher', path: '/api/recordings?schedule_id=abc' }, { as: 'admin', path: '/api/recordings' }],
+    owner: [{ path: (c) => `/api/recordings?schedule_id=${c.sB}` }], happy: [{ as: 'teacher' }, { as: 'admin' }] },
+  { r: 'GET /api/recordings/:id/video', roles: 'token', path: '/api/recordings/1/video?token=forged.token.value',
+    unauth: [{ path: '/api/recordings/1/video?token=forged.token.value', expect: 401 }],
+    bad: [{ path: '/api/recordings/abc/video?token=x' }, { path: '/api/recordings/1/video' }],
+    happy: [{ path: '/api/recordings/1/video?token=forged.token.value', expect: [401], note: 'a real token needs a recorded segment: recordings-api covers 200/206' }] },
+
   // live view (owner 2026-11-17, R-14 amended): HLS through the API, teacher = own class camera inside its window
   { r: 'GET /api/live/cameras', roles: BOTH, path: '/api/live/cameras', happy: [{ as: 'teacher' }, { as: 'admin' }],
     scope: "teacher sees only cameras of their own class in its window" },

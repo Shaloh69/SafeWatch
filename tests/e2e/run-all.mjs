@@ -52,6 +52,7 @@ const SUITES = [
   ['teacher-scope-api', 'teacher-scope-api.mjs', [], false, false],
   ['roster-api', 'roster-api.mjs', [], false, false],   // R-1 / D-6 class roster
   ['live-api', 'live-api.mjs', [], false, false],       // live view through the API (owner 2026-11-17, R-14 amended)
+  ['recordings-api', 'recordings-api.mjs', [], false, false],   // raw footage of a class (owner 2026-11-18)
   ['cors-key-api', 'cors-key-api.mjs', [], false, false],
   ['route-matrix-api', 'route-matrix-api.mjs', [], false, true],   // S1.2; fresh: the access-request form counts every request per IP
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],
@@ -67,6 +68,7 @@ const SUITES = [
   ['saved-faces-ui', 'saved-faces-ui.mjs', ['@out'], true, false],
   ['roster-ui', 'roster-ui.mjs', ['@out'], true, false],   // R-1 roll + class-list editor
   ['live-ui', 'live-ui.mjs', ['@out'], true, false],       // Replays Live | Recordings (needs a dev MediaMTX + test pattern)
+  ['raw-footage-ui', 'raw-footage-ui.mjs', ['@out'], true, false],   // needs REC_FIXTURE (a synthetic dev recording)
   ['request-access-ui', 'request-access-ui.mjs', ['@out'], true, true],
   ['replays-ui', 'replays-ui.mjs', ['@out', 'shots'], true, false, true],
 ];

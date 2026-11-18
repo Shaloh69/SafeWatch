@@ -20,6 +20,7 @@ import { type Schedule, clock, dbWall, duration, localDate, scheduleStatuses, se
 import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
 import LiveView from '@/components/LiveView';
+import RawFootage from '@/components/RawFootage';
 
 type Role = 'admin' | 'teacher';
 type Tab = 'live' | 'recordings';
@@ -215,6 +216,7 @@ export default function ReplaysView({ role }: { role: Role }) {
             ))}
             {listState === 'ready' && shown.length === 0 && <li className="col-span-full rounded-xl border border-border bg-surface px-5 py-10 text-center text-sm text-foreground-muted">{events.length === 0 ? 'No replays for this class yet.' : 'No walk-bys match this filter.'}</li>}
           </ul>
+          {cls && <RawFootage scheduleId={cls.id} />}
         </section>
       </div>
       </>}
