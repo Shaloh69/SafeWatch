@@ -59,3 +59,18 @@ test('no window, or "always": nothing changes', () => {
   assert.equal(ws.applySchedule({ state: 'stopped' }, null, at('10:00')).state, 'stopped');
   assert.equal(ws.applySchedule({ state: 'running' }, cfg('19:00-06:00'), at('10:00')).state, 'running');
 });
+
+// 2026-11-18: two workers split by camera (WORKER_CAMERAS) are allowed; only an overlap is a conflict
+test('two workers on disjoint cameras are not a conflict; an overlap or an unfiltered worker is', () => {
+  const ws = require('../src/services/workerStatus');
+  const cfg = (v) => ({ values: [{ key: 'WORKER_CAMERAS', value: v }] });
+  assert.deepEqual(ws.camerasOf(cfg('1')), [1]);
+  assert.deepEqual(ws.camerasOf(cfg('2,3')), [2, 3]);
+  assert.equal(ws.camerasOf(cfg('all')), null);
+  assert.equal(ws.camerasOf(null), null);
+  assert.equal(ws.conflicts([{ running: true, cams: [1] }, { running: true, cams: [2] }]), 0);
+  assert.equal(ws.conflicts([{ running: true, cams: [1, 2] }, { running: true, cams: [2] }]), 1);
+  assert.equal(ws.conflicts([{ running: true, cams: [1] }, { running: true, cams: null }]), 1);
+  assert.equal(ws.conflicts([{ running: true, cams: null }]), 0);
+  assert.equal(ws.conflicts([{ running: true, cams: [1] }, { running: false, cams: [1] }]), 0);
+});

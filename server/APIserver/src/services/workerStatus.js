@@ -76,12 +76,34 @@ async function current() {
   const all = rows.map(describe);
   const config = parseConfig(rows[0].config);
   const minute = Math.floor(localNow().sec / 60);
+  const cams = rows.map((r) => camerasOf(parseConfig(r.config)));
   return {
     ...applySchedule(all[0], config, minute),
     stale_after_s: STALE_S,
     config,
-    others_running: all.slice(1).filter((w) => w.state === 'running').length,
+    // 2026-11-18: two workers may run when they split the cameras (WORKER_CAMERAS); only an OVERLAP is a conflict
+    others_running: conflicts(all.map((w, i) => ({ running: w.state === 'running', cams: cams[i] }))),
+    workers: all.filter((w) => w.state === 'running').map((w) => ({ worker_id: w.worker_id, cameras: cams[all.indexOf(w)] })),
   };
 }
 
-module.exports = { current, describe, applySchedule, STALE_S, HEARTBEAT_S };
+/** WORKER_CAMERAS from a worker's reported config: [ids], or null = every camera (unset / 'all' / older worker). */
+function camerasOf(config) {
+  const v = config?.values?.find?.((x) => x.key === 'WORKER_CAMERAS')?.value;
+  if (v == null || v === '' || v === 'all') return null;
+  const ids = String(v).split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
+  return ids.length ? ids : null;
+}
+
+/** Pure: how many running workers OTHER than the freshest overlap another running worker's cameras. */
+function conflicts(ws) {
+  const run = ws.filter((w) => w.running);
+  let n = 0;
+  for (let i = 1; i < run.length; i++) {
+    const clash = run.slice(0, i).some((o) => o.cams === null || run[i].cams === null || o.cams.some((c) => run[i].cams.includes(c)));
+    if (clash) n++;
+  }
+  return n;
+}
+
+module.exports = { current, describe, applySchedule, camerasOf, conflicts, STALE_S, HEARTBEAT_S };
