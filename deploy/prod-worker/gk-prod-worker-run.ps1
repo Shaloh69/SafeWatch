@@ -32,7 +32,9 @@ if (-not $Test) {
   $env:DB_HOST = '127.0.0.1'; $env:DB_PORT = '33066'
   $env:RECORDINGS_DIR = "\\$srv\SafeWatchRec"; $env:CLIPS_DIR = "\\$srv\SafeWatchClips"
   $env:PPE_BACKEND = 'openvino'; $env:MODEL_PATH = "$root\models\ppe.pt"; $env:OPENVINO_MODEL_DIR = "$root\models\ppe_openvino_model"
-  $env:INSIGHTFACE_ROOT = "$root\insightface"; $env:OV_THREADS = '4'
+  $env:INSIGHTFACE_ROOT = "$root\insightface"
+  # OpenVINO threads: OV_THREADS from prod-worker.env (owner 2026-11-18: 8 while testing), else 4
+  if (-not $env:OV_THREADS) { $env:OV_THREADS = '4' }
   $env:WORKER_ID = 'gk-gklhcri'; $env:APP_TZ = 'Asia/Manila'; $env:PYTHONUNBUFFERED = '1'
   $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
 }

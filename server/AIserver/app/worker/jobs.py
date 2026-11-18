@@ -72,11 +72,15 @@ def requeue_stale() -> int:
 
 
 def claim() -> dict | None:
-    """Oldest queued job (then failed ones with attempts left) -> 'processing'. Single worker: no race."""
+    """NEWEST queued job (then failed ones with attempts left) -> 'processing'. Single worker: no race.
+    Owner 2026-11-18: with a backlog, what was just recorded shows up first and the older footage fills in behind
+    (store.write_walkby already handles walk-bys written out of time order: the 300 s rule looks both ways).
+    JOB_ORDER=oldest restores the old order."""
+    order = "segment_start" if os.getenv("JOB_ORDER", "newest").lower() == "oldest" else "segment_start DESC"
     rows = _q(
-        """SELECT * FROM processing_jobs
+        f"""SELECT * FROM processing_jobs
            WHERE state = 'queued' OR (state = 'failed' AND attempts < %s)
-           ORDER BY state = 'failed', segment_start LIMIT 1""", (MAX_ATTEMPTS,), fetch=True)
+           ORDER BY state = 'failed', {order} LIMIT 1""", (MAX_ATTEMPTS,), fetch=True)
     if not rows:
         return None
     job = rows[0]
