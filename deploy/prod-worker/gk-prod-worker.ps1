@@ -59,7 +59,9 @@ switch ($cmd) {
     # Task times are this PC's local time; gk runs in UTC+8 like APP_TZ (checked below so a different zone is caught).
     if ([TimeZoneInfo]::Local.BaseUtcOffset.TotalHours -ne 8) { "refused: gk's time zone is not UTC+8; convert $($Matches[1]) first"; exit 7 }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File $repo\deploy\prod-worker\gk-prod-worker.ps1 start" -WorkingDirectory $root
-    $trigger = New-ScheduledTaskTrigger -Daily -At $Matches[1]
+    # daily at the window start + AT STARTUP (2026-11-18: gk rebooted 12:05 and the worker stayed down until 17:01;
+    # 'start' refuses outside the window and refuses a second run, so an extra trigger is harmless)
+    $trigger = @((New-ScheduledTaskTrigger -Daily -At $Matches[1]), (New-ScheduledTaskTrigger -AtStartup))
     # The token's own name: over OpenSSH gk reports USERDOMAIN=WORKGROUP, and 'WORKGROUP\transfer' maps to no SID (0x80070534).
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited

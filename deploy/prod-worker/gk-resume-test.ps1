@@ -19,6 +19,8 @@ $now = [DateTime]::UtcNow.AddHours(8); $end = $now.AddMinutes(2)
 $win = '{0:HH:mm}-{1:HH:mm}' -f $now.AddMinutes(-60), $end
 Run-Case "B: RAM never back, window $win closes" ($fast + @{ WORKER_WINDOW = $win; SW_STOP_FREE_GB = '999'; SW_RESUME_FREE_GB = '999'; SW_MAX_RESUMES = '6' })
 # C) the worker exits BY ITSELF (window close / crash): no marker -> logged with its code, never resumed
-Run-Case 'C: own exit is not resumed' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '5' })
-"leftover fake workers: " + @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Sleep*exit 0*' }).Count
+Run-Case 'C: own CLEAN exit (0) is not restarted' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '5'; SW_TEST_WORKER_EXIT = '0' })
+# D) 2026-11-18: a CRASH (exit 1, e.g. the recordings share dropped; 4 = hung scan) inside the window is restarted, capped
+Run-Case 'D: crash -> restart x2 -> give up' ($fast + @{ WORKER_WINDOW = '00:00-23:59'; SW_STOP_FREE_GB = '0'; SW_RESUME_FREE_GB = '0.1'; SW_MAX_RESUMES = '6'; SW_TEST_WORKER_S = '3'; SW_TEST_WORKER_EXIT = '1'; SW_MAX_CRASH_RESTARTS = '2'; SW_CRASH_PAUSE_S = '2' })
+"leftover fake workers: " + @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Sleep*exit*' }).Count
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue

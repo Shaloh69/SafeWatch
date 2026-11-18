@@ -41,7 +41,8 @@ $ids = @{ run = $PID }
 function Start-Worker {
   if ($Test) {   # stands in for python -m app.worker: just stays alive until stopped
     $secs = if ($env:SW_TEST_WORKER_S) { [int]$env:SW_TEST_WORKER_S } else { 3600 }   # >0: the fake worker exits by itself
-    $w = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep $secs; exit 0"
+    $code = if ($env:SW_TEST_WORKER_EXIT) { [int]$env:SW_TEST_WORKER_EXIT } else { 0 }   # tests: fake a crash
+    $w = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep $secs; exit $code"
   } else {
     # keep the previous run's logs (2026-11-18: each start overwrote prod-worker.err.log, which erased the traceback of
     # the 02:26 crash): rotate to a timestamped copy, keep the newest 10
@@ -74,34 +75,65 @@ function Wait-ForRam {
   }
 }
 
+# The share password stays in THIS process only (the worker never sees it): kept so the shares can be reconnected
+# after a drop (2026-11-18: gk lost the share 02:18-02:26 and nothing reconnected).
+$smbPw = $env:SMB_PASSWORD
+Remove-Item env:SMB_PASSWORD -ErrorAction SilentlyContinue
+
+function Open-Tunnel {
+  # MySQL forward-only key (the same restricted key gk's e2e runner uses: forwards to 127.0.0.1:3306, nothing else;
+  # the production DB is reached with the production DB user from prod-worker.env)
+  if ($script:tun -and -not $script:tun.HasExited) { return $true }
+  $script:tun = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
+    '-o', 'ServerAliveInterval=30', '-o', 'IdentitiesOnly=yes', '-i', "$env:USERPROFILE\.ssh\id_sw_tunnel", '-L', '127.0.0.1:33066:127.0.0.1:3306', "unkno@$srv")
+  $script:ids.tunnel = $script:tun.Id
+  $t = Get-Date
+  while (-not (Test-NetConnection 127.0.0.1 -Port 33066 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+    if ($script:tun.HasExited -or ((Get-Date) - $t).TotalSeconds -gt 20) { Log 'DB tunnel did not open'; return $false }
+    Start-Sleep 1
+  }
+  $true
+}
+function Connect-Shares([switch]$Fresh) {
+  foreach ($s in 'SafeWatchRec', 'SafeWatchClips') {
+    if ($Fresh) { net use "\\$srv\$s" /delete /y 2>&1 | Out-Null }
+    $out = net use "\\$srv\$s" $smbPw "/user:$env:SMB_USER" /persistent:no 2>&1
+    if ($LASTEXITCODE -ne 0 -and "$out" -notmatch 'already') { Log "net use \\$srv\$s failed: $out"; return $false }
+  }
+  $true
+}
+
 try {
   if (-not $Test) {
-    # MySQL forward-only key (the same restricted key gk's e2e runner uses: forwards to 127.0.0.1:3306, nothing else;
-    # the production DB is reached with the production DB user from prod-worker.env)
-    $tun = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
-      '-o', 'IdentitiesOnly=yes', '-i', "$env:USERPROFILE\.ssh\id_sw_tunnel", '-L', '127.0.0.1:33066:127.0.0.1:3306', "unkno@$srv")
-    $ids.tunnel = $tun.Id
-    $t = Get-Date
-    while (-not (Test-NetConnection 127.0.0.1 -Port 33066 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
-      if ($tun.HasExited -or ((Get-Date) - $t).TotalSeconds -gt 20) { Log 'DB tunnel did not open'; exit 2 }
-      Start-Sleep 1
-    }
-    foreach ($s in 'SafeWatchRec', 'SafeWatchClips') {
-      $out = net use "\\$srv\$s" $env:SMB_PASSWORD "/user:$env:SMB_USER" /persistent:no 2>&1
-      if ($LASTEXITCODE -ne 0 -and "$out" -notmatch 'already') { Log "net use \\$srv\$s failed: $out"; exit 3 }
-    }
-    Remove-Item env:SMB_PASSWORD
+    if (-not (Open-Tunnel)) { exit 2 }
+    if (-not (Connect-Shares)) { exit 3 }
     Log "tunnel pid $($tun.Id) up, production shares connected; worker window $env:WORKER_WINDOW"
   } else { Log "TEST run (fake worker, no tunnel/shares); window $env:WORKER_WINDOW; stop<$stopFree GB, resume>=$resumeFree GB for $sustainS s" }
 
-  $resumes = 0
+  $resumes = 0; $crashes = 0
+  $maxCrashes = if ($env:SW_MAX_CRASH_RESTARTS) { [int]$env:SW_MAX_CRASH_RESTARTS } else { 20 }
+  $crashPause = if ($env:SW_CRASH_PAUSE_S) { [int]$env:SW_CRASH_PAUSE_S } else { 60 }
   Remove-Item $flag -ErrorAction SilentlyContinue
   while ($true) {
     $w = Start-Worker
     $w.WaitForExit()
     Start-Sleep 2   # let the watchdog finish writing its marker/log line
     Log "worker exited ($($w.ExitCode))"
-    if (-not (Test-Path $flag)) { break }               # its own exit (window closed, or a crash): not retried
+    if (-not (Test-Path $flag)) {
+      # 2026-11-18: a crash (non-zero exit: share dropped, DB lost, hung scan = 4) is restarted inside the window with
+      # fresh share connections and a re-opened tunnel, capped; a clean exit (0 = window closed) is not.
+      if ($w.ExitCode -eq 0) { break }
+      if (-not (Inside $env:WORKER_WINDOW)) { Log 'crash at the end of the window: not restarted'; break }
+      if ($crashes -ge $maxCrashes) { Log "giving up: $crashes crash restarts already"; break }
+      $crashes++
+      Log "worker crashed ($($w.ExitCode)); reconnecting and restarting in $crashPause s ($crashes/$maxCrashes)"
+      Start-Sleep $crashPause
+      if (-not $Test) {
+        if (-not (Open-Tunnel)) { Log 'tunnel did not reopen; trying again after the next pause' }
+        [void](Connect-Shares -Fresh)
+      }
+      continue
+    }
     $why = (Get-Content $flag -Raw).Trim(); Remove-Item $flag -ErrorAction SilentlyContinue
     if ($resumes -ge $maxResumes) { Log "giving up for tonight: $resumes resumes already (last stop: $why)"; break }
     Log ("stopped for RAM ($why); waiting for >= {0} GB free held {1} s, inside the window" -f $resumeFree, $sustainS)

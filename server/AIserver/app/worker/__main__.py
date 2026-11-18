@@ -23,6 +23,7 @@ load_dotenv()
 
 from app.worker import jobs, nightwindow, status, watcher, windows  # noqa: E402
 from app.worker.process import Peak, process_job  # noqa: E402
+from app.worker.scanpace import ScanPacer  # noqa: E402
 
 logger = logging.getLogger("safewatch.worker")
 
@@ -68,12 +69,17 @@ def main() -> int:
         if n:
             logger.info(f"re-queued {n} job(s) left 'processing' by a previous run")
         hb.set("idle")
+        # 2026-11-18: paced + guarded (scanpace.py). A scan per job cost ~30 s on a share of tiny segments, and one
+        # failed scan (SMB share dropped) killed the worker. A hung scan exits 4 so the run script restarts it.
+        pacer = ScanPacer(watcher.scan, interval_s=float(os.getenv("SCAN_INTERVAL_S", "60")),
+                          timeout_s=float(os.getenv("SCAN_TIMEOUT_S", "300")))
         while True:
             if not nightwindow.inside(window, now_minute()):   # checked between jobs: a running job is finished
                 logger.info(f"WORKER_WINDOW {window} closed: exiting cleanly (queued jobs wait for the next night)")
                 return 0
-            if not a.no_scan:
-                watcher.scan()
+            if not a.no_scan and pacer.run() == "hung":
+                logger.error("exiting 4 so the run script restarts the worker with fresh share connections")
+                return 4
             job = jobs.claim()
             if job is None:
                 if a.drain and not watcher.waiting():   # a held newest segment may still finish: wait for it
