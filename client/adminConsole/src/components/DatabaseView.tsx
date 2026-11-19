@@ -384,6 +384,10 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
   const [confirm, setConfirm] = useState<null | 'delete' | 'dismiss' | 'instructor'>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  // 2026-11-19 (owner: the replay said 'lacking PPE', the list said 'Not checked'): a student's PPE check follows the
+  // walk-by shown in the replay (the attendance row only carries the walk-by that created it)
+  const [walk, setWalk] = useState<{ n: number; ppe: Row['ppe']; violations: string[] } | null>(null);
+  const shownPpe: Row = walk ? { ...row, ppe: walk.ppe, violations: walk.violations } : row;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !confirm) onClose(); };
@@ -416,7 +420,7 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
           {/* S6.3b: the walk-by itself (replay clip + boxes), so the person is seen walking, not just a crop. */}
-          <WalkByReplay row={row} />
+          <WalkByReplay row={row} onWalk={setWalk} />
 
           {row.events.length ? (
             /* the clip is the main evidence: the crops shrink to a strip so the actions stay above the fold */
@@ -442,7 +446,8 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
           {!isUnknown && (
             <section>
               <h3 className="text-sm font-semibold">PPE check</h3>
-              <PpeList row={row} />
+              {walk && row.events.length > 1 && <p className="mt-0.5 text-xs text-foreground-muted">On walk-by {walk.n}, the one in the replay above.</p>}
+              <PpeList row={shownPpe} />
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Attendance</dt><dd className="mt-0.5 font-medium">Present{row.source === 'manual' ? ' (manual)' : ''}</dd></div>
                 <div className="rounded-xl bg-canvas p-3"><dt className="text-xs text-foreground-muted">Student no.</dt><dd className="mt-0.5 font-medium tabular-nums">{row.number ?? '—'}</dd></div>
@@ -556,10 +561,15 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
 
 /** The replay clip(s) of one walk-by inside the detail sheet (S6.3b, R-14/R-15). Same player and
  *  signed-clip flow as the Replays page; names relabel live after an Unknown is named. */
-function WalkByReplay({ row }: { row: Row }) {
+function WalkByReplay({ row, onWalk }: { row: Row; onWalk?: (w: { n: number; ppe: Row['ppe']; violations: string[] } | null) => void }) {
   const [idx, setIdx] = useState(0);
   const evId = row.events[Math.min(idx, row.events.length - 1)] ?? null;
   const { detail, detailState, error, refreshClip } = useEvents(null, evId);
+  // tell the sheet which walk-by's verdict is on screen (its PPE check shows the same)
+  useEffect(() => {
+    if (!onWalk) return;
+    onWalk(detail && detail.id === evId ? { n: Math.min(idx, row.events.length - 1) + 1, ppe: ppeOf(detail.ppe_status), violations: detail.violations ?? [] } : null);
+  }, [detail, evId, idx, row.events.length, onWalk]);
 
   if (!row.events.length) {
     return (
