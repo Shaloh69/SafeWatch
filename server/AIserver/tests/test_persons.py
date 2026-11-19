@@ -55,3 +55,20 @@ def test_track_violation_needs_min_frames_and_never_reads_compliant():
     assert P.aggregate_track(three_bad, 3) == ("NON_COMPLIANT", ["eyeshield_improper"])
     assert P.aggregate_track([base] * 5, 3) == ("UNKNOWN", []), "eye shield never seen: undetermined"
     assert P.aggregate_track([], 3) == ("UNKNOWN", [])
+
+
+def test_majority_per_item(  # owner 2026-11-19 (AskUserQuestion "Majority wins"), seen on event 138
+):
+    ok = {"eyeshield": "proper", "lower_ppe": "proper", "upper_ppe": "proper", "steel_toe": "proper"}
+    # steel-toe seen OK on 24 frames and wrong on 11 (one foot misread): OK, not a violation
+    frames = [ok] * 24 + [{**ok, "steel_toe": "improper"}] * 11
+    assert P.aggregate_track(frames, 3) == ("COMPLIANT", [])
+    # coverall top wrong more often than OK (22 vs 17): still a violation
+    frames = [ok] * 17 + [{**ok, "upper_ppe": "improper"}] * 22
+    assert P.aggregate_track(frames, 3) == ("NON_COMPLIANT", ["upper_ppe_improper"])
+    # a tie is not "more often": OK
+    frames = [ok] * 5 + [{**ok, "eyeshield": "improper"}] * 5
+    assert P.aggregate_track(frames, 3) == ("COMPLIANT", [])
+    # never seen OK, wrong on 3: violation (unchanged)
+    frames = [{k: v for k, v in ok.items() if k != "eyeshield"}] * 10 + [{**ok, "eyeshield": "improper"}] * 3
+    assert P.aggregate_track(frames, 3) == ("NON_COMPLIANT", ["eyeshield_improper"])

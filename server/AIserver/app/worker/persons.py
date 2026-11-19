@@ -83,13 +83,14 @@ def status_of(cats: dict[str, str]) -> tuple[str, list[str]]:
 def aggregate_track(frames: list[dict[str, str]],
                     min_violation_frames: int = PPE_VIOLATION_MIN_FRAMES) -> tuple[str, list[str]]:
     """One walker's verdict from all their frames, per category:
-    improper on >= min_violation_frames frames -> violation; else seen proper at least once -> proper;
-    else undetermined. Any violation -> NON_COMPLIANT; all four proper -> COMPLIANT; else UNKNOWN."""
+    improper on >= min_violation_frames frames AND on more frames than proper -> violation (MAJORITY, owner
+    2026-11-19: a steel-toe seen OK on 24 frames and wrong on 11 was flagged); else seen proper at least once ->
+    proper; else undetermined. Any violation -> NON_COMPLIANT; all four proper -> COMPLIANT; else UNKNOWN."""
     verdict: dict[str, str] = {}
     for cat in REQUIRED_CATEGORIES:
         improper = sum(1 for f in frames if f.get(cat) == "improper")
         proper = sum(1 for f in frames if f.get(cat) == "proper")
-        if improper >= min_violation_frames:
+        if improper >= min_violation_frames and improper > proper:
             verdict[cat] = "improper"
         elif proper:
             verdict[cat] = "proper"
