@@ -18,6 +18,9 @@ const partLabel = (cls: string) => {
   const base = cls.replace(/_(im)?proper$/, '');
   return `${PART[base] ?? base} ${proper ? '✓' : '✗'}`;
 };
+// owner 2026-11-26: every box shows the detector's confidence (box JSON `conf`, 0-1) as a percentage
+const confPct = (c: number | undefined) => (typeof c === 'number' && Number.isFinite(c) ? `${Math.round(c * 100)}%` : '');
+const withPct = (text: string, c: number | undefined) => (confPct(c) ? `${text} · ${confPct(c)}` : text);
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
 
 /** Last frame at or before t (frames are sorted by t_ms). The video shows the frame whose timestamp
@@ -91,13 +94,15 @@ export default function ReplayPlayer({ detail, onClipError }: { detail: EventDet
         g.strokeStyle = subj ? col(subjCol) : col('--text-muted-rgb', 0.8);
         g.strokeRect(x, y, w2, h);
         g.setLineDash([]);
-        if (subj || !compact) tag(x, y, subj ? `${detail.label} · ${verdict}` : 'Other person', subj ? col(subjCol) : col('--text-muted-rgb', 0.9), subj && !compact ? 13 : 11);
+        if (subj || !compact) tag(x, y, withPct(subj ? `${detail.label} · ${verdict}` : 'Other person', b.conf), subj ? col(subjCol) : col('--text-muted-rgb', 0.9), subj && !compact ? 13 : 11);
       } else if (ppe) {
         const good = b.cls.endsWith('_proper');
         g.lineWidth = 2;
         g.strokeStyle = col(good ? '--status-compliant-rgb' : '--status-violation-rgb', subj ? 1 : 0.5);
         g.strokeRect(x, y, w2, h);
-        if (subj && !compact) tag(x + w2 + 2 > r.width - 90 ? x - 92 : x + w2 + 2, y + 18, partLabel(b.cls), col(good ? '--status-compliant-rgb' : '--status-violation-rgb'), 11);
+        if (subj && !compact) tag(x + w2 + 2 > r.width - 130 ? x - 132 : x + w2 + 2, y + 18, `${partLabel(b.cls)} ${confPct(b.conf)}`.trim(), col(good ? '--status-compliant-rgb' : '--status-violation-rgb'), 11);
+        // other people's items: a small confidence tag on top of the box (no name, so it stays readable)
+        else if (!subj && !compact && confPct(b.conf)) tag(x, y, confPct(b.conf), col(good ? '--status-compliant-rgb' : '--status-violation-rgb', 0.6), 10);
       }
     }
   }, [ann, detail.kind, detail.label, detail.ppe_status, others, ppe]);
