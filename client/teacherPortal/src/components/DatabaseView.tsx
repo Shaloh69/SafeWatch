@@ -23,7 +23,7 @@ import useRoll, { type Roll, hasStarted } from '@/lib/useRoll';
 import { type Attendance, type Schedule, clock, dbWall, localDate, sessionDay, timeAgo, violationLabel } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
 import ReplayPlayer from '@/components/ReplayPlayer';
-import useEvents from '@/lib/useEvents';
+import useEvents, { type EventDetail } from '@/lib/useEvents';
 
 type Role = 'admin' | 'teacher';
 type Outcome = 'compliant' | 'violation' | 'unchecked' | 'unknown';
@@ -34,7 +34,12 @@ interface Row {
   events: number[];   // S6.3b: replay clip ids of this walk-by (oldest first)
   ppe: 'compliant' | 'violation' | 'unchecked';   // D-27: PPE is checked for Unknowns too
   maybe?: { id: number | null; name: string | null; distance: number | null };
+  // per PPE item, from the selected walk-by's frames (2026-11-19): lets an undetermined walk-by still show what was seen
+  items?: Partial<Record<ItemKey, ItemState>>;
 }
+type ItemKey = 'coverall' | 'eye shield' | 'steel-toe shoes';
+type ItemState = 'ok' | 'missing' | 'unknown';
+type Walk = { n: number; ppe: Row['ppe']; violations: string[]; items: Row['items'] };
 const clean = (n: string) => n.replace(/^\[FX\]\s*/, '');
 const PPE_ITEMS = [
   { key: 'coverall', label: 'Coverall' },
@@ -51,10 +56,39 @@ const OUTCOME: Record<Outcome, { label: string; chip: string }> = {
 const ppeOf = (s: string | null | undefined): Row['ppe'] => (s === 'COMPLIANT' ? 'compliant' : s === 'NON_COMPLIANT' ? 'violation' : 'unchecked');
 
 /** Status of one PPE item for a row: ok / missing / unknown */
-function itemState(r: Row, item: string): 'ok' | 'missing' | 'unknown' {
+function itemState(r: Row, item: string): ItemState {
+  const seen = r.items?.[item as ItemKey];
+  if (seen) return seen;
   if (r.ppe === 'compliant') return 'ok';
   if (r.ppe !== 'violation') return 'unknown';
   return r.violations.some((v) => violationLabel(v).startsWith(item.split(' ')[0])) ? 'missing' : 'ok';
+}
+
+/** Per item for one walk-by, from its box JSON (the subject's track), with the worker's rule: within a frame improper
+ *  wins; an item is MISSING only if the stored verdict says so (majority, worker side), WORN if it was seen proper,
+ *  else not seen. Coverall = top + bottom: missing if the verdict names either, worn only if both were seen proper. */
+function itemsFromFrames(a: EventDetail['annotations'], violations: string[]): Row['items'] | undefined {
+  if (!a?.frames?.length) return undefined;
+  const seenProper: Record<string, boolean> = {};
+  for (const f of a.frames) {
+    const subj = new Set(f.boxes.filter((b) => b.cls === 'person' && b.subject).map((b) => b.track));
+    if (!subj.size) continue;
+    const cats: Record<string, string> = {};
+    for (const b of f.boxes) {
+      const m = /^(eyeshield|upper_ppe|lower_ppe|steel_toe)_(proper|improper)$/.exec(b.cls);
+      if (m && subj.has(b.track) && cats[m[1]] !== 'improper') cats[m[1]] = m[2];
+    }
+    for (const [c, st] of Object.entries(cats)) if (st === 'proper') seenProper[c] = true;
+  }
+  // MISSING exactly as the rest of the sheet reads a verdict (violationLabel knows the current *_improper names and the
+  // older *_missing ones); the frames only tell WORN from not seen
+  const missing = (item: ItemKey) => violations.some((v) => violationLabel(v).startsWith(item.split(' ')[0]));
+  const st = (item: ItemKey, proper: boolean): ItemState => (missing(item) ? 'missing' : proper ? 'ok' : 'unknown');
+  return {
+    'eye shield': st('eye shield', !!seenProper.eyeshield),
+    'steel-toe shoes': st('steel-toe shoes', !!seenProper.steel_toe),
+    coverall: st('coverall', !!seenProper.upper_ppe && !!seenProper.lower_ppe),
+  };
 }
 
 function PpeIcons({ row }: { row: Row }) {
@@ -386,8 +420,8 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
   const [busy, setBusy] = useState(false);
   // 2026-11-19 (owner: the replay said 'lacking PPE', the list said 'Not checked'): a student's PPE check follows the
   // walk-by shown in the replay (the attendance row only carries the walk-by that created it)
-  const [walk, setWalk] = useState<{ n: number; ppe: Row['ppe']; violations: string[] } | null>(null);
-  const shownPpe: Row = walk ? { ...row, ppe: walk.ppe, violations: walk.violations } : row;
+  const [walk, setWalk] = useState<Walk | null>(null);
+  const shownPpe: Row = walk ? { ...row, ppe: walk.ppe, violations: walk.violations, items: walk.items } : row;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !confirm) onClose(); };
@@ -516,8 +550,8 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
           {isUnknown && (
             <section>
               <h3 className="text-sm font-semibold">PPE check</h3>
-              <p className="mt-0.5 text-xs text-foreground-muted">{row.events.length > 1 ? 'Worst result across their walk-bys.' : 'Checked on this walk-by, before they were named.'}</p>
-              <PpeList row={row} />
+              <p className="mt-0.5 text-xs text-foreground-muted">{walk && row.events.length > 1 ? `On walk-by ${walk.n}, the one in the replay above.` : 'Checked on this walk-by, before they were named.'}</p>
+              <PpeList row={shownPpe} />
             </section>
           )}
         </div>
@@ -561,14 +595,15 @@ function DetailSheet({ row, role, students, pending, actions, onClose, onDone }:
 
 /** The replay clip(s) of one walk-by inside the detail sheet (S6.3b, R-14/R-15). Same player and
  *  signed-clip flow as the Replays page; names relabel live after an Unknown is named. */
-function WalkByReplay({ row, onWalk }: { row: Row; onWalk?: (w: { n: number; ppe: Row['ppe']; violations: string[] } | null) => void }) {
+function WalkByReplay({ row, onWalk }: { row: Row; onWalk?: (w: Walk | null) => void }) {
   const [idx, setIdx] = useState(0);
   const evId = row.events[Math.min(idx, row.events.length - 1)] ?? null;
   const { detail, detailState, error, refreshClip } = useEvents(null, evId);
   // tell the sheet which walk-by's verdict is on screen (its PPE check shows the same)
   useEffect(() => {
     if (!onWalk) return;
-    onWalk(detail && detail.id === evId ? { n: Math.min(idx, row.events.length - 1) + 1, ppe: ppeOf(detail.ppe_status), violations: detail.violations ?? [] } : null);
+    onWalk(detail && detail.id === evId ? { n: Math.min(idx, row.events.length - 1) + 1, ppe: ppeOf(detail.ppe_status), violations: detail.violations ?? [],
+      items: itemsFromFrames(detail.annotations, detail.violations ?? []) } : null);
   }, [detail, evId, idx, row.events.length, onWalk]);
 
   if (!row.events.length) {
@@ -615,7 +650,7 @@ function PpeList({ row }: { row: Row }) {
           <li key={it.key} className="flex items-center gap-3 px-4 py-3 text-sm">
             {s === 'ok' ? <ShieldCheck className="h-5 w-5 text-compliant" /> : s === 'missing' ? <ShieldX className="h-5 w-5 text-violation" /> : <CircleHelp className="h-5 w-5 text-foreground-muted" />}
             <span className="flex-1">{it.label}</span>
-            <span className={`text-xs font-semibold ${s === 'ok' ? 'text-compliant' : s === 'missing' ? 'text-violation' : 'text-foreground-muted'}`}>{s === 'ok' ? 'Worn' : s === 'missing' ? 'Missing' : 'Not checked'}</span>
+            <span className={`text-xs font-semibold ${s === 'ok' ? 'text-compliant' : s === 'missing' ? 'text-violation' : 'text-foreground-muted'}`}>{s === 'ok' ? 'Worn' : s === 'missing' ? 'Missing' : row.items ? 'Not seen' : 'Not checked'}</span>
           </li>
         );
       })}
