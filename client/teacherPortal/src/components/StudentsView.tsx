@@ -11,7 +11,7 @@ import CropImage from '@/components/CropImage';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowUpRight, Pencil, Plus, RefreshCw, Search, ShieldX, UserPlus, UserRound, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Pencil, Plus, RefreshCw, Search, ShieldX, Trash2, UserPlus, UserRound, X } from 'lucide-react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import { type Attendance, clock, dbWall, timeAgo, violationLabel } from '@/lib/format';
@@ -133,7 +133,7 @@ export default function StudentsView({ role }: { role: Role }) {
         {!loading && state !== 'error' && shown.length === 0 && <p className="px-5 py-12 text-center text-sm text-foreground-muted">{q || filter !== 'all' ? 'No student matches.' : 'No students yet. Faces appear here after a teacher names them.'}</p>}
       </div>
 
-      {open && <Profile s={open} role={role} rows={attendance.filter((a) => a.student_id === open.id)} onClose={() => setOpenId(null)} onSaved={load} />}
+      {open && <Profile s={open} role={role} rows={attendance.filter((a) => a.student_id === open.id)} onClose={() => setOpenId(null)} onSaved={load} onDeleted={() => { setOpenId(null); load(); }} />}
       {adding && <AddStudent onClose={() => setAdding(false)} onAdded={() => { setAdding(false); load(); }} />}
     </div>
   );
@@ -155,8 +155,18 @@ function Sheet({ kicker, title, onClose, children }: { kicker: string; title: st
   );
 }
 
-function Profile({ s, role, rows, onClose, onSaved }: { s: Student; role: Role; rows: Attendance[]; onClose: () => void; onSaved: () => void }) {
+function Profile({ s, role, rows, onClose, onSaved, onDeleted }: { s: Student; role: Role; rows: Attendance[]; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
   const [edit, setEdit] = useState(false);
+  // delete (owner 2026-11-26): erases EVERYTHING about the student; two steps, the second names what goes
+  const [confirmDel, setConfirmDel] = useState(false);
+  async function erase() {
+    setBusy(true);
+    try {
+      const { data } = await api.delete<{ deleted: { events: number; attendance: number; faces: number } }>(`/api/students/${s.id}`);
+      toast.success(`${s.name} deleted: ${data.deleted.events} walk-by${data.deleted.events === 1 ? '' : 's'}, ${data.deleted.attendance} attendance record${data.deleted.attendance === 1 ? '' : 's'} and ${data.deleted.faces} face photo${data.deleted.faces === 1 ? '' : 's'} erased`);
+      onDeleted();
+    } catch (e) { toast.error(errMsg(e)); setBusy(false); }
+  }
   const [name, setName] = useState(s.name === 'Unknown' ? '' : s.name);
   const [num, setNum] = useState(s.student_number ?? '');
   const [busy, setBusy] = useState(false);
@@ -202,6 +212,23 @@ function Profile({ s, role, rows, onClose, onSaved }: { s: Student; role: Role; 
       <section>
         <h3 className="mb-2 text-sm font-semibold">Face photos for recognition</h3>
         <EnrollmentPanel studentId={s.id} studentName={s.name} role={role} />
+      </section>
+      <section className="rounded-xl border border-violation/40 p-4">
+        <h3 className="text-sm font-semibold">Delete this student</h3>
+        {!confirmDel ? (
+          <>
+            <p className="mt-1 text-xs text-foreground-muted">Erases the student and everything recorded about them. This cannot be undone.</p>
+            <button onClick={() => setConfirmDel(true)} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-violation/60 px-3 text-sm font-semibold text-violation hover:bg-violation/10"><Trash2 className="h-4 w-4" /> Delete student</button>
+          </>
+        ) : (
+          <div role="alert" className="mt-2">
+            <p className="text-sm">Delete <b>{s.name}</b> for good? Their face photos, every attendance record, every walk-by replay and all their pictures are erased. They will be <b>Unknown</b> again if the camera sees them.</p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => setConfirmDel(false)} disabled={busy} className="h-9 rounded-lg border border-border px-3 text-sm">Cancel</button>
+              <button onClick={erase} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-lg bg-violation px-3 text-sm font-semibold text-white disabled:opacity-50"><Trash2 className="h-4 w-4" /> {busy ? 'Deleting…' : 'Yes, delete everything'}</button>
+            </div>
+          </div>
+        )}
       </section>
     </Sheet>
   );

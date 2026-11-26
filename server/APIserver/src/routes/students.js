@@ -2,10 +2,11 @@ const router  = require('express').Router();
 const axios   = require('axios');
 const multer  = require('multer');
 const { body, param } = require('express-validator');
-const { query } = require('../db');
+const fs = require('fs');
+const { query, getPool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
-const { cropUrl, withCropUrls } = require('../services/media');
+const { cropUrl, withCropUrls, insideClips } = require('../services/media');
 const { isAdmin, canStudent, MINE_SQL, mineParams } = require('../services/access');   // S-4, S-12
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -231,6 +232,80 @@ router.delete(
         headers: { 'x-internal-key': process.env.INTERNAL_API_KEY },
       }).catch(() => {});
       res.json({ success: true, deleted: Number(req.params.embeddingId) });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+// DELETE /api/students/:id — erase a student COMPLETELY (owner 2026-11-26, AskUserQuestion: "Delete directly" for
+// teachers, "Everything about them"). Admin: any student. Teacher: only a student canStudent() gives them (enrolled by
+// them, or seen by the camera in one of their classes). Gone: the student row, face samples, attendance, roster rows
+// (FK cascades), their walk-by events, the Unknown rows they were named from (and those Unknowns' walk-bys), and every
+// file of all of it under CLIPS_DIR (clips, box JSON, face/person crops, Unknown sample crops). Rows first in ONE
+// transaction, files after the commit (a file that fails to delete is counted, never blocks the erase).
+router.delete(
+  '/:id',
+  requireAuth(['admin', 'teacher']),
+  param('id').isInt({ min: 1 }).withMessage('id must be a positive integer'),
+  validate,
+  async (req, res, next) => {
+    const id = Number(req.params.id);
+    try {
+      const [st] = await query('SELECT id, thumbnail_url FROM students WHERE id = ?', [id]);
+      if (!st) return res.status(404).json({ error: 'Student not found' });
+      if (!(await canStudent(req.user, id))) return res.status(403).json({ error: 'Not your student' });
+
+      const files = new Set();
+      const add = (rel) => { if (typeof rel === 'string' && rel && !/^https?:/i.test(rel)) files.add(rel); };
+      add(st.thumbnail_url);
+      const unknowns = await query('SELECT id, clip_url, face_crop_url, person_crop_url, samples FROM unknown_detections WHERE student_id = ?', [id]);
+      for (const u of unknowns) {
+        add(u.clip_url); add(u.face_crop_url); add(u.person_crop_url);
+        let samples = u.samples;
+        if (typeof samples === 'string') { try { samples = JSON.parse(samples); } catch { samples = []; } }
+        for (const s of Array.isArray(samples) ? samples : []) { add(s.face_crop_url); add(s.person_crop_url); }
+      }
+      const uIds = unknowns.map((u) => u.id);
+      const evSql = `SELECT id, clip_path, boxes_path, face_crop_url, person_crop_url FROM events
+                     WHERE student_id = ?${uIds.length ? ` OR unknown_detection_id IN (${uIds.map(() => '?').join(',')})` : ''}`;
+      const events = await query(evSql, [id, ...uIds]);
+      for (const e of events) { add(e.clip_path); add(e.boxes_path); add(e.face_crop_url); add(e.person_crop_url); }
+      for (const a of await query('SELECT thumbnail_url, face_crop_url, person_crop_url FROM attendance_logs WHERE student_id = ?', [id])) {
+        add(a.thumbnail_url); add(a.face_crop_url); add(a.person_crop_url);
+      }
+      for (const f of await query('SELECT source_url FROM face_embeddings WHERE student_id = ?', [id])) add(f.source_url);
+
+      const counts = { events: events.length, unknowns: uIds.length };
+      const conn = await getPool().getConnection();
+      try {
+        await conn.beginTransaction();
+        if (events.length) await conn.query(`DELETE FROM events WHERE id IN (${events.map(() => '?').join(',')})`, events.map((e) => e.id));
+        if (uIds.length) await conn.query(`DELETE FROM unknown_detections WHERE id IN (${uIds.map(() => '?').join(',')})`, uIds);
+        const [[a]] = await conn.query('SELECT COUNT(*) AS n FROM attendance_logs WHERE student_id = ?', [id]);
+        const [[f]] = await conn.query('SELECT COUNT(*) AS n FROM face_embeddings WHERE student_id = ?', [id]);
+        counts.attendance = Number(a.n); counts.faces = Number(f.n);
+        await conn.query('DELETE FROM students WHERE id = ?', [id]);   // cascades: face_embeddings, attendance_logs, schedule_students
+        await conn.commit();
+      } catch (e) {
+        await conn.rollback();
+        throw e;
+      } finally {
+        conn.release();
+      }
+
+      let removed = 0, missing = 0, failed = 0;
+      for (const rel of files) {
+        const abs = insideClips(rel);
+        if (!abs) { failed++; continue; }
+        try { await fs.promises.unlink(abs); removed++; } catch (e) { if (e.code === 'ENOENT') missing++; else failed++; }
+      }
+      counts.files = { removed, missing, failed };
+      // no name in the log (P1): ids and counts only
+      console.log(`student ${id} erased by ${req.user.role} ${req.user.id}: ${JSON.stringify(counts)}`);
+      // the live AIserver (frame path) keeps an embeddings cache; the offline worker re-reads per job
+      axios.post(`${process.env.AI_SERVER_URL}/api/faces/refresh-cache`, null, { headers: { 'x-internal-key': process.env.INTERNAL_API_KEY } }).catch(() => {});
+      res.json({ success: true, deleted: counts });
     } catch (e) {
       next(e);
     }
