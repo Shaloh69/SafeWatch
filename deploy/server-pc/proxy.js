@@ -17,6 +17,7 @@
 'use strict';
 const http = require('http');
 const net = require('net');
+const { pipeline } = require('stream');
 
 const API = +(process.env.API_PORT || 4001);
 const ADMIN = +(process.env.ADMIN_PORT || 4100);
@@ -45,10 +46,15 @@ function make(mode, appPort) {
     const port = isApi(req.url) ? API : appPort;
     const up = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers: headersFor(req, mode) }, (r) => {
       res.writeHead(r.statusCode, r.headers);
-      r.pipe(res);
+      // pipeline, not pipe: if the browser goes away mid-response, the upstream response is destroyed too
+      pipeline(r, res, () => {});
     });
     up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'text/plain' }); } res.end('SafeWatch: service unavailable'); });
-    req.pipe(up);
+    // 2026-11-26 (vf out of memory, 15 GB of kernel socket buffers): a client that hangs up before the response is
+    // complete (video seek, tab closed, hls.js cancelling a segment) used to leave the API connection open forever,
+    // the API writing into a socket nobody read. Now the upstream request dies with the client.
+    res.on('close', () => { if (!res.writableFinished) up.destroy(); });
+    pipeline(req, up, () => {});
   });
   // WebSocket upgrades (Socket.IO) go to the API only.
   server.on('upgrade', (req, socket, head) => {
@@ -61,7 +67,9 @@ function make(mode, appPort) {
       up.pipe(socket); socket.pipe(up);
     });
     const close = () => { up.destroy(); socket.destroy(); };
+    // either side closing (cleanly or not) closes the other: no half-open relays left behind
     up.on('error', close); socket.on('error', close);
+    up.on('close', close); socket.on('close', close);
   });
   server.keepAliveTimeout = 65_000;
   return server;
