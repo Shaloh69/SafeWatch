@@ -75,6 +75,7 @@ C.alB = (await one("SELECT al.id FROM attendance_logs al JOIN schedules sc ON sc
 const student = async (name, by) => { const [r] = await db.query('INSERT INTO students (name, student_number, enrolled_by, is_enrolled) VALUES (?, ?, ?, 1)', [name, `FX-RM-${made.students.length}-${Date.now() % 100000}`, by]); made.students.push(r.insertId); return r.insertId; };
 const unknown = async (scheduleId, k) => { const [r] = await db.query("INSERT INTO unknown_detections (camera_id, schedule_id, clip_url, embedding, detected_at, status) VALUES (?, ?, 'fx/rm.jpg', ?, NOW(), 'pending')", [C.cam, scheduleId, vec(k)]); made.unknowns.push(r.insertId); return r.insertId; };
 C.mine = await student('[FX] RM Mine', tA);
+C.doomed = await student('[FX] RM Doomed', tA);   // DELETE /api/students/:id erases this one (2026-11-26)
 C.uA1 = await unknown(C.sA, 1); C.uA2 = await unknown(C.sA, 2); C.uA3 = await unknown(C.sA, 3); C.uB = await unknown(C.sB, 4);
 { const [r] = await db.query("INSERT INTO face_embeddings (student_id, embedding, source_url, angle) VALUES (?, ?, 'fx/rm.jpg', 'front')", [C.mine, vec(9)]); C.emb = r.insertId; }
 C.cropUrl = (await call('GET', `/api/students/${C.mine}`, { token: T.admin })).b?.thumbnail_url
@@ -124,6 +125,10 @@ const M = [
     bad: [{ as: 'admin', path: '/api/students/abc/embeddings' }], happy: [{ as: 'admin' }] },
   { r: 'DELETE /api/students/:id/embeddings/:embeddingId', roles: ['admin'], path: (c) => `/api/students/${c.mine}/embeddings/${c.emb}`,
     bad: [{ as: 'admin', path: '/api/students/1/embeddings/x' }], happy: [{ as: 'admin' }] },
+  // owner 2026-11-26: teachers delete their OWN students directly; another teacher's student is refused
+  { r: 'DELETE /api/students/:id', roles: BOTH, path: (c) => `/api/students/${c.doomed}`,
+    bad: [{ as: 'teacher', path: '/api/students/abc' }], owner: [{ path: (c) => `/api/students/${c.stuB}` }],
+    happy: [{ as: 'teacher' }] },
 
   // attendance
   { r: 'GET /api/attendance', roles: BOTH, path: '/api/attendance', bad: [{ as: 'teacher', path: '/api/attendance?schedule_id=abc' }],
@@ -234,6 +239,15 @@ const M = [
   { r: 'GET /api/subjects', roles: BOTH, path: '/api/subjects', happy: [{ as: 'teacher' }, { as: 'admin' }] },
   { r: 'POST /api/subjects', roles: ['admin'], path: '/api/subjects', bad: [{ as: 'admin', body: {} }],
     happy: [{ as: 'admin', body: (c) => ({ department_id: c.dept, code: `${rmCode}C`, title: '[FX] RM Subject C', edp_code: `${rmCode}C` }), expect: 201 }] },
+
+  // semesters (R-2, 2026-11-26): everyone reads (the schedule form), the admin writes
+  { r: 'GET /api/semesters', roles: BOTH, path: '/api/semesters', happy: [{ as: 'teacher' }, { as: 'admin' }] },
+  { r: 'POST /api/semesters', roles: ['admin'], path: '/api/semesters', bad: [{ as: 'admin', body: {} }],
+    happy: [{ as: 'admin', body: { name: '[FX] RM Semester', start_date: '2040-08-01', end_date: '2040-12-20' }, expect: 201, save: (c, b) => { c.sem = b.id; } }] },
+  { r: 'PATCH /api/semesters/:id', roles: ['admin'], path: (c) => `/api/semesters/${c.sem}`, bad: [{ as: 'admin', path: '/api/semesters/abc', body: {} }],
+    happy: [{ as: 'admin', body: { name: '[FX] RM Semester 2', start_date: '2040-08-01', end_date: '2040-12-21' } }] },
+  { r: 'DELETE /api/semesters/:id', roles: ['admin'], path: (c) => `/api/semesters/${c.sem}`, bad: [{ as: 'admin', path: '/api/semesters/abc' }],
+    happy: [{ as: 'admin' }] },
 
   { r: 'GET /api/system/detection', roles: ['admin'], path: '/api/system/detection', happy: [{ as: 'admin' }] },
 

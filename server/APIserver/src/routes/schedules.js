@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { isAdmin, canSchedule } = require('../services/access');   // S-3
 const roster = require('../services/roster');                      // R-1 / D-6
+const repeat = require('../services/repeat');                      // R-2 (ruled 2026-11-26)
 
 // GET /api/schedules — admin sees all, teacher sees only their own
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -107,6 +108,11 @@ router.post(
   body('camera_ids').isArray({ min: 1 }).withMessage('camera_ids must be a non-empty array'),
   body('camera_ids.*').isInt({ min: 1 }).withMessage('camera_ids must contain only positive integers'),
   body('subject_id').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('subject_id must be a positive integer'),
+  // R-2 (owner 2026-11-26): {days: [0-6], until: 'YYYY-MM-DD'} or {days, until_semester: true}; one class per date
+  body('repeat').optional({ values: 'null' }).isObject().withMessage('repeat must be an object'),
+  body('repeat.days').if(body('repeat').exists({ values: 'null' })).isArray({ min: 1, max: 7 }).withMessage('repeat.days must list 1-7 weekdays'),
+  body('repeat.until').optional({ values: 'null' }).isISO8601({ strict: true }).withMessage('repeat.until must be YYYY-MM-DD'),
+  body('repeat.until_semester').optional().isBoolean({ strict: true }).withMessage('repeat.until_semester must be true or false'),
   validate,
   async (req, res, next) => {
     try {
@@ -117,37 +123,67 @@ router.post(
         if (!su) return res.status(400).json({ error: 'Unknown subject' });
       }
 
-      // Reject two schedules that share a camera with overlapping time windows —
-      // without this, AIserver's get_active_schedule has no reliable way to know
-      // which schedule a frame belongs to (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.4).
-      const overlapping = await query(
-        `SELECT id, class_name FROM schedules
-         WHERE session_date = ?
-           AND start_time < ?
-           AND end_time   > ?
-           AND JSON_OVERLAPS(camera_ids, CAST(? AS JSON))
-         LIMIT 1`,
-        [session_date, end_time, start_time, JSON.stringify(camera_ids)]
-      );
-      if (overlapping.length) {
-        return res.status(409).json({
-          error: `Overlaps with existing schedule "${overlapping[0].class_name}" (id ${overlapping[0].id}) on a shared camera`,
-        });
+      const insert = async (date) => {
+        const result = await query(
+          `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [teacher_id, subject_id, class_name, date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
+        );
+        // R-1: a new session of an existing class starts with that class's latest list (the admin can change it).
+        return { id: result.insertId, roster_copied_from: await roster.copyFromEarlier(result.insertId) };
+      };
+
+      const rep = req.body.repeat;
+      if (!rep) {
+        const clash = await clashOf(session_date, start_time, end_time, camera_ids);
+        if (clash) return res.status(409).json({ error: `Overlaps with existing schedule "${clash.class_name}" (id ${clash.id}) on a shared camera` });
+        const one = await insert(session_date);
+        return res.status(201).json({ id: one.id, roster_copied_from: one.roster_copied_from });
       }
 
-      const result = await query(
-        `INSERT INTO schedules (teacher_id, subject_id, class_name, session_date, start_time, end_time, camera_ids, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [teacher_id, subject_id, class_name, session_date, start_time, end_time, JSON.stringify(camera_ids), req.user.id]
-      );
-      // R-1: a new session of an existing class starts with that class's latest list (the admin can change it).
-      const from = await roster.copyFromEarlier(result.insertId);
-      res.status(201).json({ id: result.insertId, roster_copied_from: from });
+      // ---- R-2 repeat: the ticked weekdays from session_date up to `until` or the end of its semester
+      let until = rep.until;
+      if (rep.until_semester) {
+        const sems = (await query('SELECT id, name, start_date, end_date FROM semesters ORDER BY start_date'))
+          .map((r) => ({ ...r, start_date: isoDay(r.start_date), end_date: isoDay(r.end_date) }));
+        const sem = repeat.semesterOf(session_date, sems);
+        if (!sem) return res.status(400).json({ error: `No semester covers ${session_date}. Set the semesters in Settings first.` });
+        until = sem.end_date;
+      }
+      if (!until) return res.status(400).json({ error: 'repeat needs an end date (until) or until_semester' });
+      let dates;
+      try { dates = repeat.expand(session_date, until, rep.days); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+      if (!dates.length) return res.status(400).json({ error: `None of the ticked days falls between ${session_date} and ${until}` });
+
+      const created = [], skipped = [];
+      for (const date of dates) {   // in date order, so each session copies the list of the one before
+        const clash = await clashOf(date, start_time, end_time, camera_ids);
+        if (clash) { skipped.push({ date, reason: `overlaps "${clash.class_name}" on a shared camera` }); continue; }
+        const one = await insert(date);
+        created.push({ id: one.id, date });
+      }
+      if (!created.length) return res.status(409).json({ error: 'Every date overlaps another class on a shared camera', skipped });
+      res.status(201).json({ id: created[0].id, created, skipped, until });
     } catch (e) {
       next(e);
     }
   }
 );
+
+// mysql2 returns DATE as a Date at UTC midnight (pool timezone '+00:00')
+const isoDay = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+
+// Two schedules that share a camera with overlapping windows: without this rule the worker has no reliable way to know
+// which class a recording belongs to (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.4). (Owner 2026-11-26 wants classes of
+// different teachers to share the entrance at the same time: item (c), which changes this rule together with the worker.)
+async function clashOf(date, start, end, cameraIds) {
+  const [row] = await query(
+    `SELECT id, class_name FROM schedules
+     WHERE session_date = ? AND start_time < ? AND end_time > ? AND JSON_OVERLAPS(camera_ids, CAST(? AS JSON))
+     LIMIT 1`,
+    [date, end, start, JSON.stringify(cameraIds)]);
+  return row || null;
+}
 
 // DELETE /api/schedules/:id — admin only
 router.delete(

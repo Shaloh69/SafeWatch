@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, BookOpen, Building2, CheckCircle2, Cpu, Hourglass, Lock, Monitor, Moon, Plus, RefreshCw, Sun, XCircle } from 'lucide-react';
+import { AlertTriangle, Archive, BookOpen, Building2, CalendarRange, CheckCircle2, Cpu, Hourglass, Lock, Monitor, Moon, Pencil, Plus, RefreshCw, Sun, Trash2, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { errMsg } from '@/lib/useDatabaseData';
 import type { RequestRow } from '@/lib/useAlertsData';
@@ -29,7 +29,7 @@ export default function SettingsView({ role }: { role: Role }) {
   const [proposals, setProposals] = useState<RequestRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [section, setSection] = useState<'subjects' | 'departments' | 'detection' | 'appearance'>('subjects');
+  const [section, setSection] = useState<'subjects' | 'departments' | 'semesters' | 'detection' | 'appearance'>('subjects');
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +43,7 @@ export default function SettingsView({ role }: { role: Role }) {
   const sections = [
     { id: 'subjects', label: 'Subjects', icon: BookOpen, hint: role === 'admin' ? 'Catalogue and EDP codes' : 'Propose a subject' },
     { id: 'departments', label: 'Departments', icon: Building2, hint: 'Where subjects belong' },
+    ...(role === 'admin' ? [{ id: 'semesters', label: 'Semesters', icon: CalendarRange, hint: 'Term dates for repeating classes' } as const] : []),
     ...(role === 'admin' ? [{ id: 'detection', label: 'Detection', icon: Cpu, hint: 'What the AI runs with' } as const] : []),
     { id: 'appearance', label: 'Appearance', icon: Monitor, hint: 'Theme on this device' },
   ] as const;
@@ -104,6 +105,7 @@ export default function SettingsView({ role }: { role: Role }) {
                 <li key={d.id} className="flex items-center justify-between px-5 py-3 text-sm"><span className="font-medium">{d.name}</span><span className="text-foreground-muted">{subjects.filter((s) => s.department_id === d.id).length} subjects</span></li>))}</ul>
             </Card>
           )}
+          {section === 'semesters' && role === 'admin' && <Semesters />}
           {section === 'detection' && role === 'admin' && <Detection />}
           {section === 'appearance' && <Appearance />}
         </div>
@@ -248,5 +250,85 @@ function Appearance() {
         ))}
       </div>
     </Card>
+  );
+}
+
+/** R-2 (owner 2026-11-26): the semesters a repeating class can run until. Two per school year: 1st August-December,
+ *  2nd January-May; the exact dates are the admin's. Classes already created are never changed by an edit here. */
+interface Semester { id: number; name: string; start_date: string; end_date: string }
+function Semesters() {
+  const [rows, setRows] = useState<Semester[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [form, setForm] = useState<{ id: number | null; name: string; start_date: string; end_date: string }>({ id: null, name: '', start_date: '', end_date: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    try { setRows((await api.get<Semester[]>('/api/semesters')).data); setState('ready'); } catch (e) { setErr(errMsg(e)); setState('error'); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const field = 'h-10 w-full rounded-lg border border-border bg-canvas px-3 text-sm focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/20';
+  const valid = form.name.trim() && form.start_date && form.end_date && form.end_date > form.start_date;
+  const blank = { id: null, name: '', start_date: '', end_date: '' };
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      const body = { name: form.name.trim(), start_date: form.start_date, end_date: form.end_date };
+      if (form.id) await api.patch(`/api/semesters/${form.id}`, body); else await api.post('/api/semesters', body);
+      toast.success(form.id ? 'Semester updated' : 'Semester added');
+      setForm(blank); load();
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  }
+  async function remove(s: Semester) {
+    try { await api.delete(`/api/semesters/${s.id}`); toast.success(`${s.name} removed`); load(); } catch (e) { toast.error(errMsg(e)); }
+  }
+  // one press: this school year's two semesters with the usual months (a school year starts in August)
+  async function addSchoolYear() {
+    const now = new Date();
+    const y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    setBusy(true); setErr('');
+    try {
+      await api.post('/api/semesters', { name: `1st Semester ${y}-${y + 1}`, start_date: `${y}-08-01`, end_date: `${y}-12-31` });
+      await api.post('/api/semesters', { name: `2nd Semester ${y}-${y + 1}`, start_date: `${y + 1}-01-01`, end_date: `${y + 1}-05-31` });
+      toast.success(`School year ${y}-${y + 1} added. Adjust the dates if your calendar differs.`);
+      load();
+    } catch (e) { setErr(errMsg(e)); load(); } finally { setBusy(false); }
+  }
+  const fmt = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return (
+    <>
+      <Card title={form.id ? 'Edit semester' : 'Add a semester'} sub="A repeating class can run until the end of the semester its first date falls in.">
+        <div className="grid gap-3 p-5 sm:grid-cols-3">
+          <label className="block sm:col-span-3"><span className="mb-1.5 block text-sm font-medium">Name</span><input className={field} value={form.name} placeholder="e.g. 1st Semester 2026-2027" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium">Starts</span><input type="date" className={field} value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></label>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium">Ends</span><input type="date" className={field} value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></label>
+          <div className="flex items-end gap-2">
+            {form.id && <button onClick={() => setForm(blank)} className="h-10 rounded-lg border border-border px-3 text-sm">Cancel</button>}
+            <button disabled={!valid || busy} onClick={save} className="h-10 flex-1 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">{busy ? 'Saving…' : form.id ? 'Save' : 'Add semester'}</button>
+          </div>
+          {form.start_date && form.end_date && form.end_date <= form.start_date && <p className="text-xs text-violation sm:col-span-3">The end must be after the start.</p>}
+          {err && <p role="alert" className="flex items-start gap-2 rounded-lg border border-violation/40 bg-violation/10 px-4 py-3 text-sm sm:col-span-3"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-violation" />{err}</p>}
+        </div>
+      </Card>
+      <Card title="Semesters" sub="1st semester August to December, 2nd semester January to May.">
+        {state === 'loading' ? <div className="p-5"><Skeleton className="h-16 w-full" /></div> : (
+          <ul className="divide-y divide-border">
+            {rows.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                <CalendarRange className="h-4 w-4 text-foreground-muted" />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{s.name}</span><span className="block text-xs text-foreground-muted">{fmt(s.start_date)} to {fmt(s.end_date)}</span></span>
+                <button onClick={() => setForm({ id: s.id, name: s.name, start_date: s.start_date, end_date: s.end_date })} aria-label={`Edit ${s.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-raised"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => remove(s)} aria-label={`Remove ${s.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-violation hover:bg-violation/10"><Trash2 className="h-4 w-4" /></button>
+              </li>
+            ))}
+            {rows.length === 0 && (
+              <li className="px-5 py-8 text-center text-sm text-foreground-muted">
+                No semesters yet.
+                <div className="mt-3"><button disabled={busy} onClick={addSchoolYear} className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-surface-raised"><Plus className="h-4 w-4" /> Add this school year (Aug-Dec, Jan-May)</button></div>
+              </li>
+            )}
+          </ul>
+        )}
+      </Card>
+    </>
   );
 }

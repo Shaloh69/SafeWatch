@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import {
   AlertTriangle, CalendarDays, CheckSquare, ChevronLeft, ChevronRight, LayoutGrid, List, ListChecks, Plus, RefreshCw, Search, Square, Trash2, Users, Video, X,
 } from 'lucide-react';
-import useSchedulesData, { type NewSchedule } from '@/lib/useSchedulesData';
+import useSchedulesData, { type NewSchedule, type Semester } from '@/lib/useSchedulesData';
 import { errMsg } from '@/lib/useDatabaseData';
 import { type Schedule, WEEKDAYS, localDate, scheduleStatuses, sessionDay, timeRange, toMin } from '@/lib/format';
 import { Skeleton } from '@/components/Skeleton';
@@ -52,7 +52,7 @@ function startOfWeek(d: Date) { const x = new Date(d); x.setHours(0, 0, 0, 0); x
 function addDays(d: Date, n: number) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 
 export default function ScheduleView({ role }: { role: Role }) {
-  const { schedules, subjects, departments, teachers, cameras, attendance, state, error, reload, actions } = useSchedulesData(role);
+  const { schedules, subjects, departments, teachers, cameras, attendance, semesters, state, error, reload, actions } = useSchedulesData(role);
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const [dept, setDept] = useState<number | 'all'>('all');
   const [view, setView] = useState<'week' | 'list'>('week');
@@ -231,8 +231,16 @@ export default function ScheduleView({ role }: { role: Role }) {
 
       {open && <ScheduleSheet s={open} all={schedules} role={role} st={stat(open)} counts={counts(open.id)} cameras={cameras} onClose={() => setOpenId(null)}
         onDelete={async () => { try { await actions.remove(open.id); toast.success('Schedule deleted'); setOpenId(null); reload(); } catch (e) { toast.error(errMsg(e)); } }} />}
-      {creating && <CreateSheet subjects={subjects} teachers={teachers} cameras={cameras} onClose={() => setCreating(false)}
-        onCreate={async (body) => { const r = await actions.create(body); toast.success(r.data.roster_copied_from ? 'Schedule created · class list copied from the last session' : 'Schedule created'); setCreating(false); setWeek(startOfWeek(new Date(body.session_date + 'T00:00'))); reload(); }} />}
+      {creating && <CreateSheet subjects={subjects} teachers={teachers} cameras={cameras} semesters={semesters} onClose={() => setCreating(false)}
+        onCreate={async (body) => {
+          const r = await actions.create(body);
+          if (r.data.created) {   // R-2 repeat: one class per date; dates that clash were skipped and are named
+            const n = r.data.created.length, k = r.data.skipped?.length ?? 0;
+            toast.success(`${n} class${n === 1 ? '' : 'es'} created, ${r.data.created[0].date} to ${r.data.created[n - 1].date}`);
+            if (k) toast.warning(`${k} date${k === 1 ? '' : 's'} skipped (another class on a shared camera): ${r.data.skipped!.slice(0, 4).map((x) => x.date).join(', ')}${k > 4 ? '…' : ''}`);
+          } else toast.success(r.data.roster_copied_from ? 'Schedule created · class list copied from the last session' : 'Schedule created');
+          setCreating(false); setWeek(startOfWeek(new Date(body.session_date + 'T00:00'))); reload();
+        }} />}
     </div>
   );
 }
@@ -415,27 +423,46 @@ function RosterEditor({ s, later, onClose, onSaved }: { s: Schedule; later: Sche
   );
 }
 
-function CreateSheet({ subjects, teachers, cameras, onClose, onCreate }: {
+// R-2 (owner 2026-11-26): weekdays in the order a school week reads, JS numbering (0 = Sunday)
+const REPEAT_DAYS: [number, string][] = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+/** The dates a repeat creates, same rule as the API (services/repeat.js): ticked weekdays from start to until. */
+function repeatDates(start: string, until: string, days: number[]) {
+  const out: string[] = [];
+  if (!start || !until || until < start || !days.length) return out;
+  for (let t = Date.parse(`${start}T00:00:00Z`), end = Date.parse(`${until}T00:00:00Z`); t <= end && out.length <= 400; t += 86400000) {
+    if (days.includes(new Date(t).getUTCDay())) out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+function CreateSheet({ subjects, teachers, cameras, semesters, onClose, onCreate }: {
   subjects: { id: number; code: string; title: string; edp_code: string; department_name: string }[]; teachers: { id: number; name: string }[];
-  cameras: { id: number; name: string; status: string }[]; onClose: () => void; onCreate: (b: NewSchedule) => Promise<void>;
+  cameras: { id: number; name: string; status: string }[]; semesters: Semester[]; onClose: () => void; onCreate: (b: NewSchedule) => Promise<void>;
 }) {
   const [f, setF] = useState({ subject: '', teacher: '', date: localDate(new Date()), start: '07:30', end: '09:00', cams: [] as number[] });
+  const [rep, setRep] = useState({ on: false, days: [] as number[], mode: 'semester' as 'semester' | 'date', until: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const subj = subjects.find((s) => String(s.id) === f.subject);
-  const valid = f.subject && f.teacher && f.date && f.start < f.end && f.cams.length > 0;
+  const sem = semesters.find((s) => s.start_date <= f.date && f.date <= s.end_date) ?? null;
+  const repUntil = rep.mode === 'semester' ? sem?.end_date ?? '' : rep.until;
+  const repDates = rep.on ? repeatDates(f.date, repUntil, rep.days) : [];
+  const repOk = !rep.on || (repDates.length > 0 && repDates.length <= 200);
+  const valid = f.subject && f.teacher && f.date && f.start < f.end && f.cams.length > 0 && repOk;
+  const startRepeat = () => setRep({ on: true, days: [new Date(`${f.date}T00:00:00Z`).getUTCDay()], mode: sem ? 'semester' : 'date', until: '' });
   const field = 'h-10 w-full rounded-lg border border-border bg-canvas px-3 text-sm focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/20';
   const depts = [...new Set(subjects.map((s) => s.department_name))];
   async function submit() {
     setBusy(true); setErr('');
     try {
       await onCreate({ teacher_id: Number(f.teacher), subject_id: subj?.id ?? null, class_name: subj ? `${subj.code} ${subj.title}` : 'Class',
-        session_date: f.date, start_time: f.start, end_time: f.end, camera_ids: f.cams });
+        session_date: f.date, start_time: f.start, end_time: f.end, camera_ids: f.cams,
+        ...(rep.on ? { repeat: rep.mode === 'semester' ? { days: rep.days, until_semester: true } : { days: rep.days, until: rep.until } } : {}) });
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   }
   return (
     <Sheet kicker="New schedule" title="Add a class window" onClose={onClose}
-      footer={<button disabled={!valid || busy} onClick={submit} className="h-10 w-full rounded-lg bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">{busy ? 'Saving…' : 'Create schedule'}</button>}>
+      footer={<button disabled={!valid || busy} onClick={submit} className="h-10 w-full rounded-lg bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">{busy ? 'Saving…' : rep.on ? `Create ${repDates.length} class${repDates.length === 1 ? '' : 'es'}` : 'Create schedule'}</button>}>
       <div className="space-y-4">
         <label className="block"><span className="mb-1.5 block text-sm font-medium">Subject</span>
           <select className={field} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })}>
@@ -447,11 +474,54 @@ function CreateSheet({ subjects, teachers, cameras, onClose, onCreate }: {
             <option value="">Choose an instructor…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select></label>
         <div className="grid grid-cols-3 gap-2">
-          <label className="col-span-3 block sm:col-span-1"><span className="mb-1.5 block text-sm font-medium">Date</span><input type="date" className={field} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
+          <label className="col-span-3 block sm:col-span-1"><span className="mb-1.5 block text-sm font-medium">{rep.on ? 'First date' : 'Date'}</span><input type="date" className={field} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
           <label className="block"><span className="mb-1.5 block text-sm font-medium">Start</span><input type="time" className={field} value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
           <label className="block"><span className="mb-1.5 block text-sm font-medium">End</span><input type="time" className={field} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
         </div>
         {f.start >= f.end && <p className="text-xs text-violation">End must be after start.</p>}
+        <fieldset className="rounded-xl border border-border p-4" aria-label="Repeat">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent-rgb))]" checked={rep.on} onChange={(e) => (e.target.checked ? startRepeat() : setRep({ ...rep, on: false }))} />
+            Repeat every week
+          </label>
+          {rep.on && (
+            <div className="mt-3 space-y-3">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2"><span className="text-sm">On</span>
+                  <span className="flex gap-1.5">
+                    {([['MWF', [1, 3, 5]], ['TThS', [2, 4, 6]]] as [string, number[]][]).map(([l, d]) => (
+                      <button type="button" key={l} onClick={() => setRep({ ...rep, days: d })} className="h-7 rounded-md border border-border px-2 text-xs font-semibold text-foreground-muted hover:text-foreground">{l}</button>
+                    ))}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Repeat on">
+                  {REPEAT_DAYS.map(([d, l]) => {
+                    const on = rep.days.includes(d);
+                    return <button type="button" key={d} aria-pressed={on} onClick={() => setRep({ ...rep, days: on ? rep.days.filter((x) => x !== d) : [...rep.days, d] })}
+                      className={`h-9 w-12 rounded-lg border text-sm ${on ? 'border-accent bg-accent/10 font-semibold' : 'border-border text-foreground-muted hover:text-foreground'}`}>{l}</button>;
+                  })}
+                </div>
+              </div>
+              <div className="space-y-2 text-sm">
+                <span className="block">Until</span>
+                <label className={`flex items-center gap-2 ${sem ? '' : 'opacity-50'}`}>
+                  <input type="radio" name="until" disabled={!sem} checked={rep.mode === 'semester'} onChange={() => setRep({ ...rep, mode: 'semester' })} />
+                  {sem ? <>End of the semester <span className="text-foreground-muted">({sem.name}, {sem.end_date})</span></> : 'End of the semester (no semester covers the first date: add it in Settings)'}
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="until" checked={rep.mode === 'date'} onChange={() => setRep({ ...rep, mode: 'date' })} />
+                  A date
+                  <input type="date" aria-label="Repeat until" min={f.date} className="h-9 rounded-lg border border-border bg-canvas px-2 text-sm" value={rep.until}
+                    onChange={(e) => setRep({ ...rep, mode: 'date', until: e.target.value })} />
+                </label>
+              </div>
+              <p className={`text-xs ${repOk ? 'text-foreground-muted' : 'text-violation'}`} aria-live="polite">
+                {!rep.days.length ? 'Tick at least one day.' : !repUntil ? 'Choose when it ends.' : repDates.length === 0 ? 'None of the ticked days falls in that range.'
+                  : repDates.length > 200 ? `That is ${repDates.length} classes; the limit is 200.` : `Creates ${repDates.length} class${repDates.length === 1 ? '' : 'es'}, ${repDates[0]} to ${repDates[repDates.length - 1]}. Each one can still be changed or cancelled on its own.`}
+              </p>
+            </div>
+          )}
+        </fieldset>
         <fieldset><legend className="mb-1.5 text-sm font-medium">Cameras</legend>
           <div className="flex flex-wrap gap-2">
             {cameras.map((c) => {

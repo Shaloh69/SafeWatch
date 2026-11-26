@@ -405,3 +405,16 @@ CREATE TABLE IF NOT EXISTS schedule_students (
     CONSTRAINT fk_ss_student  FOREIGN KEY (student_id)  REFERENCES students(id)    ON DELETE CASCADE,
     CONSTRAINT fk_ss_admin    FOREIGN KEY (added_by)    REFERENCES admin_users(id) ON DELETE SET NULL
 );
+
+-- ------------------------------------------------------------
+-- semesters (R-2 repeating schedules, 2026-11-26): see migrations/2026-11-26_r2_semesters.sql
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS semesters (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(60)  NOT NULL,
+  start_date  DATE         NOT NULL,
+  end_date    DATE         NOT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_semester_start (start_date),
+  CONSTRAINT chk_semester_dates CHECK (end_date > start_date)
+);

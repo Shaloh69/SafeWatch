@@ -53,6 +53,7 @@ app.use('/api/teachers',   teachersRoutes);
 app.use('/api/internal',   internalRoutes);
 app.use('/api/alerts',     alertsRoutes);
 app.use('/api/subjects',   require('./routes/subjects'));
+app.use('/api/semesters',  require('./routes/semesters'));   // R-2 (2026-11-26)
 app.use('/api/requests',   require('./routes/requests'));
 app.use('/api/events',     require('./routes/events'));
 app.use('/api/media',      require('./routes/media'));   // S2 R-25: signed worker crops (R-4)

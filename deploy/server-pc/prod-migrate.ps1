@@ -5,12 +5,13 @@
 #   s38   unknown_detections.samples       (D-23 best-K sightings; without it the worker's Unknown writes fail)
 #   s39   worker_status table              (heartbeat for Camera health / Settings; without it: "not tracked")
 #   r1    schedule_students table          (R-1 class roster, 2026-11-13; without it: no absent list, roster routes 500)
+#   r2    semesters table                  (R-2 repeating schedules, 2026-11-26; without it: no 'until end of semester')
 # Default = DRY RUN: says, per migration, whether it is already there. -Apply applies the missing ones in order (each is
 # checked in information_schema first, so a re-run is a no-op). -Only s37,s39 limits it. Rollback per migration:
 # -Rollback s38 (drops exactly what that migration added; refuses a table that has rows unless -Force).
-#   powershell -File D:\SafeWatchProd\deploy\server-pc\prod-migrate.ps1 [-Apply] [-Only s30b,s37,s38,s39,r1] [-Rollback s39 [-Force]]
+#   powershell -File D:\SafeWatchProd\deploy\server-pc\prod-migrate.ps1 [-Apply] [-Only s30b,s37,s38,s39,r1,r2] [-Rollback s39 [-Force]]
 # -Dev runs the same logic against safewatch_dev (the rehearsal; refused for any other name).
-param([switch]$Apply, [string]$Only = 's30b,s37,s38,s39,r1', [string]$Rollback = '', [switch]$Force, [string]$Root = 'D:\SafeWatchProd', [switch]$Dev)
+param([switch]$Apply, [string]$Only = 's30b,s37,s38,s39,r1,r2', [string]$Rollback = '', [switch]$Force, [string]$Root = 'D:\SafeWatchProd', [switch]$Dev)
 $ErrorActionPreference = 'Stop'
 $mysql = 'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe'
 $all = @{}; Get-Content D:\SafeWatchData\secrets\mysql.env | ForEach-Object { if ($_ -match '^([A-Z_]+)=(.*)$') { $all[$Matches[1]] = $Matches[2] } }
@@ -31,6 +32,7 @@ $Migrations = [ordered]@{
   s38  = @{ file = '2026-11-10_s38_unknown_samples.sql';  present = { HasCol 'unknown_detections' 'samples' }; undo = { 'ALTER TABLE unknown_detections DROP COLUMN samples' } }
   s39  = @{ file = '2026-11-10_s39_worker_status.sql';    present = { HasTable 'worker_status' }; undo = { 'worker_status' } }
   r1   = @{ file = '2026-11-13_r1_schedule_students.sql'; present = { HasTable 'schedule_students' }; undo = { 'schedule_students' } }
+  r2   = @{ file = '2026-11-26_r2_semesters.sql';         present = { HasTable 'semesters' }; undo = { 'semesters' } }
 }
 try {
   "database $($s.PROD_DB_NAME) as $($s.PROD_DB_USER): $(Q 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()') tables"
