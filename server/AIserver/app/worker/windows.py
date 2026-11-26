@@ -71,7 +71,7 @@ def windows_for(schedules: list[dict], lead: float | None = None) -> list[dict]:
         lst.sort(key=lambda c: c["start"])
         for c in lst:
             prev_end = max([0] + [p["end"] for p in lst if p is not c and p["end"] <= c["start"]])
-            out.append({"schedule_id": c["id"], "camera_id": cam,
+            out.append({"schedule_id": c["id"], "camera_id": cam, "start": c["start"],
                         "from": max(c["start"] - int(lead * 60), prev_end, 0), "to": c["end"]})
     return out
 
@@ -79,6 +79,24 @@ def windows_for(schedules: list[dict], lead: float | None = None) -> list[dict]:
 def window_at(windows: list[dict], camera_id: int, sec: int) -> dict | None:
     """The window covering second-of-day `sec` on `camera_id` (from <= sec < to), or None."""
     return next((w for w in windows if w["camera_id"] == camera_id and w["from"] <= sec < w["to"]), None)
+
+
+def windows_covering(windows: list[dict], camera_id: int, sec: int) -> list[dict]:
+    """EVERY window covering `sec` on `camera_id`. Owner 2026-11-26: the entrance is shared, so classes of different
+    teachers can run on one camera at the same time; pick_window() decides which one a walk-by belongs to."""
+    return [w for w in windows if w["camera_id"] == camera_id and w["from"] <= sec < w["to"]]
+
+
+def pick_window(candidates: list[dict], rostered: set[int] | frozenset = frozenset()) -> dict | None:
+    """The class a walk-by belongs to when several run on the camera at once:
+    1. a class whose roster lists the (recognised) student;
+    2. otherwise / among those: the class that STARTED most recently (someone walking in at 8:55 while an 8:00-10:00
+       class runs and a 9:00 class is in its lead time is arriving for the 9:00 one); ties by schedule id.
+    One candidate = that one; none = None."""
+    if not candidates:
+        return None
+    pool = [w for w in candidates if w["schedule_id"] in rostered] or candidates
+    return max(pool, key=lambda w: (w.get("start", w["from"]), w["schedule_id"]))
 
 
 def recording_cameras(windows: list[dict], sec: int) -> set[int]:

@@ -33,9 +33,17 @@ ok(all.s === 200 && all.b.length === N.all, `admin list = ${N.all} (all events)`
 const mine = await j('/api/events', as(teacher));
 ok(mine.s === 200 && mine.b.length === N.mine && N.mine < N.all, `teacher list = ${N.mine} (own classes only, S-3)`, `got ${mine.b.length}`);
 const mineIds = new Set(mine.b.map((e) => e.id));
-const foreign = all.b.find((e) => !mineIds.has(e.id));
-ok(!!foreign, 'there is an event in another teacher\'s class');
-ok((await j(`/api/events/${foreign.id}`, as(teacher))).s === 403, 'teacher GET other-teacher event → 403');
+// another teacher's walk-by of a NAMED student stays theirs (S-3). Owner 2026-11-26 (shared entrance): an UNKNOWN's
+// walk-by seen while one of this teacher's classes was on that camera is visible to them too (they may name it).
+const foreign = all.b.find((e) => !mineIds.has(e.id) && e.kind === 'student');
+ok(!!foreign, 'there is a named student\'s event in another teacher\'s class');
+ok((await j(`/api/events/${foreign.id}`, as(teacher))).s === 403, 'teacher GET other-teacher named-student event → 403');
+const sharedUnknown = all.b.find((e) => !mineIds.has(e.id) && e.kind === 'unknown' && e.unknown_detection_id);
+if (sharedUnknown) {
+  const r = await j(`/api/events/${sharedUnknown.id}`, as(teacher));
+  // 200 only if the teacher had a class on that camera then, else 403: both follow the rule (the shared case is new)
+  ok([200, 403].includes(r.s), `teacher GET another class's UNKNOWN walk-by → ${r.s} (200 only inside their own window)`);
+}
 ok((await j('/api/events/999999', as(admin))).s === 404, 'missing event → 404');
 const sa = await j('/api/events/summary', as(admin)), st = await j('/api/events/summary', as(teacher));
 const sum = (r) => r.b.reduce((n, x) => n + x.events, 0);

@@ -237,7 +237,7 @@ export default function ScheduleView({ role }: { role: Role }) {
           if (r.data.created) {   // R-2 repeat: one class per date; dates that clash were skipped and are named
             const n = r.data.created.length, k = r.data.skipped?.length ?? 0;
             toast.success(`${n} class${n === 1 ? '' : 'es'} created, ${r.data.created[0].date} to ${r.data.created[n - 1].date}`);
-            if (k) toast.warning(`${k} date${k === 1 ? '' : 's'} skipped (another class on a shared camera): ${r.data.skipped!.slice(0, 4).map((x) => x.date).join(', ')}${k > 4 ? '…' : ''}`);
+            if (k) toast.warning(`${k} date${k === 1 ? '' : 's'} skipped (the same instructor already has a class then): ${r.data.skipped!.slice(0, 4).map((x) => x.date).join(', ')}${k > 4 ? '…' : ''}`);
           } else toast.success(r.data.roster_copied_from ? 'Schedule created · class list copied from the last session' : 'Schedule created');
           setCreating(false); setWeek(startOfWeek(new Date(body.session_date + 'T00:00'))); reload();
         }} />}
@@ -530,7 +530,7 @@ function CreateSheet({ subjects, teachers, cameras, semesters, onClose, onCreate
                 className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm ${on ? 'border-accent bg-accent/10' : 'border-border text-foreground-muted hover:text-foreground'}`}><Video className="h-4 w-4" />{c.name}</button>;
             })}
           </div></fieldset>
-        <p className="rounded-lg bg-canvas px-4 py-3 text-xs text-foreground-muted">Recording and detection start at the class start minus the lead time and stop at the end. Two classes can&apos;t share a camera at the same time.</p>
+        <p className="rounded-lg bg-canvas px-4 py-3 text-xs text-foreground-muted">Recording and detection start at the class start minus the lead time and stop at the end. Different instructors&apos; classes can share a camera at the same time; one instructor can&apos;t have two at once on it.</p>
         {err && <p role="alert" className="flex items-start gap-2 rounded-lg border border-violation/40 bg-violation/10 px-4 py-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-violation" />{err}</p>}
       </div>
     </Sheet>

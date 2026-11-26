@@ -22,6 +22,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const backlog = require('../services/backlog');
 const { cropUrl } = require('../services/media');
+const { canUnknown } = require('../services/access');   // shared-entrance Unknowns (2026-11-26)
 
 const CLIPS_DIR = path.resolve(process.env.CLIPS_DIR || path.join(__dirname, '..', '..', '..', 'data', 'clips'));
 const CLIP_TOKEN_TTL_S = 300;
@@ -154,7 +155,9 @@ router.get(
     try {
       const [row] = await query(`${SELECT} WHERE e.id = ?`, [req.params.id]);
       if (!row) return res.status(404).json({ error: 'Event not found' });
-      if (req.user.role === 'teacher' && row.teacher_id !== req.user.id)
+      // a teacher: their own class, or (owner 2026-11-26, shared entrance) an Unknown's walk-by they may see and name
+      if (req.user.role === 'teacher' && row.teacher_id !== req.user.id
+        && !(row.unknown_detection_id && await canUnknown(req.user, { id: row.unknown_detection_id, schedule_id: row.schedule_id })))
         return res.status(403).json({ error: 'Not your class' });
 
       const [{ boxes_path }] = await query('SELECT boxes_path FROM events WHERE id = ?', [req.params.id]);

@@ -39,6 +39,16 @@ def known_paths(camera_id: int) -> set[str]:
         "SELECT segment_path FROM processing_jobs WHERE camera_id = %s", (camera_id,), fetch=True)}
 
 
+def rostered(schedule_ids: list[int], student_id: int) -> set[int]:
+    """Of these class sessions, the ones whose roster (schedule_students, R-1) lists the student."""
+    if not schedule_ids:
+        return set()
+    marks = ", ".join(["%s"] * len(schedule_ids))
+    return {int(r["schedule_id"]) for r in _q(
+        f"SELECT schedule_id FROM schedule_students WHERE student_id = %s AND schedule_id IN ({marks})",
+        (student_id, *schedule_ids), fetch=True)}
+
+
 def camera_exists(camera_id: int) -> bool:
     return bool(_q("SELECT 1 FROM cameras WHERE id = %s", (camera_id,), fetch=True))
 

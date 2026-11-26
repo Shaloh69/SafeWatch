@@ -53,6 +53,14 @@ const SUITES = [
   ['roster-api', 'roster-api.mjs', [], false, false],   // R-1 / D-6 class roster
   ['live-api', 'live-api.mjs', [], false, false],       // live view through the API (owner 2026-11-17, R-14 amended)
   ['recordings-api', 'recordings-api.mjs', [], false, false],   // raw footage of a class (owner 2026-11-18)
+  ['schedule-repeat-api', 'schedule-repeat-api.mjs', [], false, false],   // R-2 repeating classes + semesters (2026-11-26)
+  ['shared-entrance-api', 'shared-entrance-api.mjs', [], false, false],   // several classes on one camera (2026-11-26)
+  ['schedule-repeat-ui', 'schedule-repeat-ui.mjs', ['@out'], true, false],
+  ['student-delete-ui', 'student-delete-ui.mjs', ['@out'], true, false],   // delete a student (2026-11-26)
+  ['replay-conf-ui', 'replay-conf-ui.mjs', ['@out'], true, false],         // confidence on every box (2026-11-26)
+  ['ppe-items-ui', 'ppe-items-ui.mjs', ['@out'], true, false],             // sheet Worn / Missing / Not seen (2026-11-26)
+  // not here: camera-filter-ui (needs SCHEDULE + deploy/dev-hosts/vf-dev-twocam.ps1) and student-delete-api (runs ON vf,
+  // next to the dev API's CLIPS_DIR): run them by hand as their headers say
   ['cors-key-api', 'cors-key-api.mjs', [], false, false],
   ['route-matrix-api', 'route-matrix-api.mjs', [], false, true],   // S1.2; fresh: the access-request form counts every request per IP
   ['alerts-retired-api', 'alerts-retired-api.mjs', [], false, false],

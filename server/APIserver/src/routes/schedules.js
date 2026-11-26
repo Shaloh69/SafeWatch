@@ -135,8 +135,8 @@ router.post(
 
       const rep = req.body.repeat;
       if (!rep) {
-        const clash = await clashOf(session_date, start_time, end_time, camera_ids);
-        if (clash) return res.status(409).json({ error: `Overlaps with existing schedule "${clash.class_name}" (id ${clash.id}) on a shared camera` });
+        const clash = await clashOf(teacher_id, session_date, start_time, end_time, camera_ids);
+        if (clash) return res.status(409).json({ error: `Overlaps with "${clash.class_name}" (id ${clash.id}) of the same instructor on a shared camera` });
         const one = await insert(session_date);
         return res.status(201).json({ id: one.id, roster_copied_from: one.roster_copied_from });
       }
@@ -157,12 +157,12 @@ router.post(
 
       const created = [], skipped = [];
       for (const date of dates) {   // in date order, so each session copies the list of the one before
-        const clash = await clashOf(date, start_time, end_time, camera_ids);
-        if (clash) { skipped.push({ date, reason: `overlaps "${clash.class_name}" on a shared camera` }); continue; }
+        const clash = await clashOf(teacher_id, date, start_time, end_time, camera_ids);
+        if (clash) { skipped.push({ date, reason: `overlaps "${clash.class_name}" of the same instructor on a shared camera` }); continue; }
         const one = await insert(date);
         created.push({ id: one.id, date });
       }
-      if (!created.length) return res.status(409).json({ error: 'Every date overlaps another class on a shared camera', skipped });
+      if (!created.length) return res.status(409).json({ error: 'Every date overlaps another class of the same instructor on a shared camera', skipped });
       res.status(201).json({ id: created[0].id, created, skipped, until });
     } catch (e) {
       next(e);
@@ -173,15 +173,16 @@ router.post(
 // mysql2 returns DATE as a Date at UTC midnight (pool timezone '+00:00')
 const isoDay = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
 
-// Two schedules that share a camera with overlapping windows: without this rule the worker has no reliable way to know
-// which class a recording belongs to (SAFEWATCH_FUNCTIONALITY_REVAMP.md §2.4). (Owner 2026-11-26 wants classes of
-// different teachers to share the entrance at the same time: item (c), which changes this rule together with the worker.)
-async function clashOf(date, start, end, cameraIds) {
+// A clash = the SAME instructor's class on a shared camera at an overlapping time. Owner 2026-11-26: the entrance is
+// shared, so classes of DIFFERENT instructors may run on one camera at the same time; the worker then puts each walk-by
+// in the right running class (roster first, else the class that started most recently: app/worker/windows.py), and
+// every teacher whose class was on there may see and name the Unknowns from that time (services/access.js).
+async function clashOf(teacherId, date, start, end, cameraIds) {
   const [row] = await query(
     `SELECT id, class_name FROM schedules
-     WHERE session_date = ? AND start_time < ? AND end_time > ? AND JSON_OVERLAPS(camera_ids, CAST(? AS JSON))
+     WHERE teacher_id = ? AND session_date = ? AND start_time < ? AND end_time > ? AND JSON_OVERLAPS(camera_ids, CAST(? AS JSON))
      LIMIT 1`,
-    [date, end, start, JSON.stringify(cameraIds)]);
+    [teacherId, date, end, start, JSON.stringify(cameraIds)]);
   return row || null;
 }
 

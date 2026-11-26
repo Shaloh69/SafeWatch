@@ -117,7 +117,10 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
         for w in tracker.walkers():
             stats["walkbys"] += 1
             started = seg_start + timedelta(seconds=w.t0)
-            win = W.window_at(windows, camera_id, segments.sec_of_day(started))
+            # owner 2026-11-26: several classes can share the entrance at once; the walk-by's class is picked below,
+            # once its identity is known (the student's roster decides first)
+            cands = W.windows_covering(windows, camera_id, segments.sec_of_day(started))
+            win = cands[0] if cands else None
             if win is None:
                 stats["outside_window"] += 1     # R-9: no class owns this second, nothing is recorded
                 continue
@@ -135,6 +138,11 @@ def process_job(job: dict, engines, peak: Peak | None = None) -> dict:
                 stats["faceless"] += 1
                 logger.info(f"  walk-by {started:%H:%M:%S} track {w.track}: skipped (no face) {skip_reason(w)}")
                 continue
+            if len(cands) > 1:
+                ros = jobs.rostered([c["schedule_id"] for c in cands], ident["student_id"]) if ident.get("kind") == "known" else set()
+                win = W.pick_window(cands, ros)
+                logger.info(f"  walk-by {started:%H:%M:%S}: {len(cands)} classes on camera {camera_id} at once, "
+                            f"class {win['schedule_id']} ({'roster' if ros else 'latest start'})")
             status, violations = w.ppe()
             c0, c1 = max(0.0, w.t0 - CLIP_PAD_S), min(duration, w.t1 + CLIP_PAD_S)
             base = _rel("events", f"camera_{camera_id}", started.strftime("%Y-%m-%d"), f"{seg_tag}_{tag}")

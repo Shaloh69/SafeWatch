@@ -8,10 +8,14 @@
 //  - no class (R-9: outside every window) -> nothing
 // One transaction; re-running it adds nothing (every sighting then finds its own row).
 const { getPool } = require('../db');
+const { leadMinutes } = require('./classWindows');
 
 const RE_ENTRY_GAP_SECONDS = 300;   // = store.py / app/main.py (TRACK-RULES §1: ruled, not a calibration knob)
 
-async function backfillAttendance(unknownId, studentId) {
+// teacherId (owner 2026-11-26, shared entrance): when a TEACHER names the Unknown, a walk-by seen on a camera while one
+// of their own classes was on there counts for THAT class (several classes can share the entrance at once), and the
+// walk-by moves to it, so it replays under their class. An admin naming it keeps each walk-by's own class.
+async function backfillAttendance(unknownId, studentId, teacherId = null) {
   const conn = await getPool().getConnection();
   const created = [];
   try {
@@ -29,6 +33,16 @@ async function backfillAttendance(unknownId, studentId) {
       : [];
     let linked = 0;
     for (const s of sightings) {
+      if (teacherId) {
+        const [[mine]] = await conn.execute(
+          `SELECT id FROM schedules WHERE teacher_id = ? AND session_date = DATE(?) AND JSON_CONTAINS(camera_ids, CAST(? AS JSON))
+              AND TIME(?) >= SUBTIME(start_time, SEC_TO_TIME(? * 60)) AND TIME(?) < end_time
+            ORDER BY start_time DESC LIMIT 1`, [teacherId, s.at, String(s.camera_id), s.at, leadMinutes(), s.at]);
+        if (mine && mine.id !== s.schedule_id) {
+          s.schedule_id = mine.id;
+          if (s.id) await conn.execute('UPDATE events SET schedule_id = ? WHERE id = ?', [mine.id, s.id]);
+        }
+      }
       const [[same]] = await conn.execute(
         `SELECT id FROM attendance_logs WHERE student_id = ? AND schedule_id = ?
             AND ABS(TIMESTAMPDIFF(SECOND, detected_at, ?)) < ?

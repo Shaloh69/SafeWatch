@@ -7,7 +7,7 @@ const { query } = require('../db');
 const realtime = require('../services/realtime');   // S-1 scoped emits
 const { requireAuth } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
-const { isAdmin, canUnknown, canStudent } = require('../services/access');   // S-3 / S-4
+const { isAdmin, canUnknown, canStudent, concurrentSql, concurrentParams } = require('../services/access');   // S-3 / S-4
 
 // GET /api/unknowns?status=pending — teacher sees pending unknowns
 router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
@@ -16,13 +16,16 @@ router.get('/', requireAuth(['admin', 'teacher']), async (req, res, next) => {
     // S-3: a teacher sees unknowns from their own classes, plus ones with no class yet
     // (D-21: production rows still have schedule_id NULL; hiding them would hide everything).
     const teacher = req.user.role === 'teacher';
-    const scope = teacher ? ' AND (sc.teacher_id = ? OR ud.schedule_id IS NULL)' : '';
+    // Owner 2026-11-26: the entrance is shared, so also Unknowns seen on a camera while one of THIS teacher's classes
+    // was on there (another teacher's class may own the row; either teacher can name their own student).
+    const scope = teacher ? ` AND (sc.teacher_id = ? OR ud.schedule_id IS NULL OR ${concurrentSql('ud.camera_id', 'ud.detected_at')})` : '';
     // S6.3b: the replay clip(s) of this walk-by (events written by the offline worker), oldest
-    // first. A teacher only gets events inside their own classes (S-3), same rule as /api/events.
-    const evScope = teacher ? ' AND es.teacher_id = ?' : '';
+    // first. A teacher only gets events inside their own classes (S-3) or seen at a shared camera in their window.
+    const evScope = teacher ? ` AND (es.teacher_id = ? OR ${concurrentSql('e.camera_id', 'e.started_at')})` : '';
     // D-27: an Unknown's PPE is checked like anyone's. Report the worst walk-by verdict
     // (NON_COMPLIANT > COMPLIANT > UNKNOWN), with that walk-by's violations.
-    const params = teacher ? [req.user.id, req.user.id, status, req.user.id] : [status];
+    const ev = teacher ? [req.user.id, ...concurrentParams(req.user)] : [];   // evScope placeholders, once per subquery
+    const params = teacher ? [...ev, ...ev, status, req.user.id, ...concurrentParams(req.user)] : [status];
     const rows = await query(
       `SELECT ud.id, ud.camera_id, ud.schedule_id, ud.clip_url, ud.status, ud.student_id, ud.reviewed_by,
               ud.reviewed_at, ud.detected_at, ud.possible_match_student_id, ud.possible_match_distance,
@@ -151,7 +154,7 @@ router.post(
 
       // R-12: that class's walk-bys of this Unknown become the student's attendance (worker rules, one transaction).
       // Before the status change: if it fails the Unknown stays pending and naming can be retried (idempotent).
-      const backfill = await backfillAttendance(unknown.id, studentId);
+      const backfill = await backfillAttendance(unknown.id, studentId, req.user.role === 'teacher' ? req.user.id : null);
       if (backfill.created) {
         const [st] = await query('SELECT name FROM students WHERE id = ?', [studentId]);
         for (const r of backfill.rows) {
@@ -213,7 +216,7 @@ router.post(
   async (req, res, next) => {
     try {
       const admin = isAdmin(req.user);
-      const [row] = await query('SELECT schedule_id FROM unknown_detections WHERE id = ?', [req.params.id]);
+      const [row] = await query('SELECT id, schedule_id, camera_id, detected_at FROM unknown_detections WHERE id = ?', [req.params.id]);
       if (row && !(await canUnknown(req.user, row))) {
         return res.status(403).json({ error: 'That unknown is not from one of your classes' });
       }
