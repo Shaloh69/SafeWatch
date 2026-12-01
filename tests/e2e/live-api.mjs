@@ -61,7 +61,7 @@ if (LIVE_CAM) {
     const ch = await req(`/api/live/${LIVE_CAM}/${child}`, admin);
     const seg = ch.text.split('\n').find((l) => l && !l.startsWith('#'));
     check('media playlist through the proxy -> 200 with segments', ch.s === 200 && Boolean(seg), `${ch.s} ${child} first=${seg}`);
-    if (seg) { const sr = await fetch(`${API}/api/live/${LIVE_CAM}/${seg}`, { headers: { Authorization: `Bearer ${admin}` } }); const b = await sr.arrayBuffer(); check('a video segment through the proxy -> 200, bytes', sr.status === 200 && b.byteLength > 1000, `${sr.status} ${b.byteLength} B ${sr.headers.get('content-type')}`); }
+    if (seg) { const sr = await fetch(`${API}/api/live/${LIVE_CAM}/${seg}`, { headers: { Authorization: `Bearer ${admin}` } }); const b = await sr.arrayBuffer(); check('a video segment through the proxy -> 200, bytes (TS or LL-HLS fMP4)', sr.status === 200 && b.byteLength > 1000 && /video\/(mp2t|mp4)/.test(sr.headers.get('content-type') || ''), `${sr.status} ${b.byteLength} B ${sr.headers.get('content-type')}`); }
   }
 }
 const failed = results.filter((x) => !x).length;

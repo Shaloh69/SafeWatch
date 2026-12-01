@@ -52,7 +52,8 @@ rtspEncryption: "no"
 rtmp: false
 hls: true
 hlsAddress: 127.0.0.1:18888
-hlsVariant: mpegts
+hlsVariant: lowLatency
+hlsPartDuration: 200ms
 hlsAlwaysRemux: true
 hlsSegmentCount: 7
 hlsSegmentDuration: 1s

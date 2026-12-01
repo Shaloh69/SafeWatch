@@ -49,6 +49,14 @@ for (const theme of ['dark', 'light']) {
   const ok = await playing(o.page, LIVE_CAM);
   const t1 = await currentTime(o.page, LIVE_CAM); await o.page.waitForTimeout(2500); const t2 = await currentTime(o.page, LIVE_CAM);
   check(`[${theme}] camera ${LIVE_CAM} video plays and advances`, ok && t2 > t1, `currentTime ${t1.toFixed(1)} -> ${t2.toFixed(1)}`);
+  // realtime (owner 2026-11-17): low-latency HLS -> near the live edge, and a real frame rate >= 15 fps
+  await o.page.waitForTimeout(3000);
+  const lat = Number(await o.page.getAttribute(`[data-testid="live-video-${LIVE_CAM}"]`, 'data-latency'));
+  check(`[${theme}] live latency < 3.5 s (low-latency HLS)`, Number.isFinite(lat) && lat > 0 && lat < 3.5, `${lat} s`);
+  const f0 = await o.page.evaluate((i) => document.querySelector(`[data-testid="live-video-${i}"]`).getVideoPlaybackQuality().totalVideoFrames, LIVE_CAM);
+  await o.page.waitForTimeout(4000);
+  const f1 = await o.page.evaluate((i) => document.querySelector(`[data-testid="live-video-${i}"]`).getVideoPlaybackQuality().totalVideoFrames, LIVE_CAM);
+  check(`[${theme}] decoded frame rate >= 15 fps`, (f1 - f0) / 4 >= 15, `${((f1 - f0) / 4).toFixed(1)} fps`);
   check(`[${theme}] LIVE pill + Streaming status on the tile`, await o.page.getByText('LIVE', { exact: true }).first().isVisible() && await o.page.getByText('Streaming').first().isVisible());
   await o.page.screenshot({ path: path.join(out, `admin-replays-live-${theme}.png`) });
   if (theme === 'dark') {

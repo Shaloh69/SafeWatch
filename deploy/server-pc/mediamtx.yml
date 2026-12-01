@@ -36,10 +36,11 @@ rtspTransports: [tcp]
 rtspEncryption: "no"
 
 rtmp: false
-# live view: plain HLS, localhost only, remuxed (no transcode) while a camera publishes
+# live view: LOW-LATENCY HLS (owner 2026-11-17: "realtime", ~1-2 s), localhost only, remuxed (no transcode) while a camera publishes
 hls: true
 hlsAddress: 127.0.0.1:8888
-hlsVariant: mpegts
+hlsVariant: lowLatency
+hlsPartDuration: 200ms
 hlsAlwaysRemux: true
 hlsSegmentCount: 7
 hlsSegmentDuration: 1s

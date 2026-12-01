@@ -26,6 +26,7 @@ function LiveTile({ cam }: { cam: LiveCamera }) {
   const idle = cam.publishing === false;
   const [state, setState] = useState<TileState>(idle ? 'offline' : 'connecting');
   const [attempt, setAttempt] = useState(0);
+  const [delay, setDelay] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,13 +47,22 @@ function LiveTile({ cam }: { cam: LiveCamera }) {
       hls = new Hls({
         // the login travels as a header on every playlist and segment request (the API checks each one)
         xhrSetup: (xhr) => { const t = Cookies.get('token'); if (t) xhr.setRequestHeader('Authorization', `Bearer ${t}`); },
-        liveSyncDurationCount: 3,
+        // realtime (owner 2026-11-17): MediaMTX serves low-latency HLS (200 ms parts); play close to the live edge
+        lowLatencyMode: true,
+        backBufferLength: 10,
+        maxLiveSyncPlaybackRate: 1.5,
         manifestLoadingMaxRetry: 2,
       });
       hls.loadSource(src);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
-      hls.on(Hls.Events.FRAG_BUFFERED, () => { if (!cancelled) setState('playing'); });
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        if (cancelled) return;
+        setState('playing');
+        // how far behind live this tile is, in seconds (shown in the strip, read by the e2e test)
+        const lat = hls?.latency;
+        if (typeof lat === 'number' && Number.isFinite(lat)) { video.dataset.latency = lat.toFixed(2); setDelay(lat); }
+      });
       // a camera that is not publishing (relay down, PC asleep) is a normal state: show it and retry every 10 s
       hls.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) { hls?.destroy(); hls = undefined; again(); } });
     })();
@@ -89,7 +99,7 @@ function LiveTile({ cam }: { cam: LiveCamera }) {
           <span className="block truncate text-xs text-foreground-muted">{cam.location}</span>
         </span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${state === 'playing' ? 'bg-compliant/15 text-compliant' : state === 'offline' ? 'bg-surface-raised text-foreground-muted' : 'bg-pending/15 text-pending'}`}>
-          {state === 'playing' ? 'Streaming' : state === 'offline' ? 'Offline' : 'Connecting'}
+          {state === 'playing' ? (delay != null ? `Streaming · ${delay.toFixed(1)} s` : 'Streaming') : state === 'offline' ? 'Offline' : 'Connecting'}
         </span>
       </figcaption>
     </figure>
